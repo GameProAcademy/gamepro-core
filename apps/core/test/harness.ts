@@ -11,6 +11,8 @@ import { createTestDb } from './pglite.js';
 
 export const REDIRECT = 'http://localhost:5173/callback';
 export const PASSWORD = 'correct horse battery';
+/** Segredo de webhook só de teste (não é de nenhuma conta Stripe). */
+export const WEBHOOK_SECRET = 'whsec_testonly0123456789abcdef';
 
 export interface Harness {
   base: string;
@@ -57,6 +59,9 @@ export async function startHarness(
     CLIENT_SECRET_ENCRYPTION_KEY: key,
     MAIL_TRANSPORT: 'outbox',
     ALLOW_LOOPBACK_REDIRECTS: 'false',
+    STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    STRIPE_MODE: 'test',
+    BILLING_GRACE_DAYS: 7,
   };
   const core = await buildApp(env, db, opts);
   await core.app.listen({ host: '127.0.0.1', port: probe });
