@@ -505,6 +505,21 @@ describe('catálogo, checkout, portal e conta automática', () => {
     expect(params.client_reference_id).toBeUndefined();
     expect(params.locale).toBe('fr');
   });
+
+  it('Referrer-Policy no-referrer: navegador manda Origin null no POST do próprio site — aceito só com Sec-Fetch-Site same-origin', async () => {
+    const post = (headers: Record<string, string>) =>
+      fetch(`${h.base}/subscribe`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+        body: 'price=price_brlMonth',
+      });
+    const same = await post({ origin: 'null', 'sec-fetch-site': 'same-origin' });
+    expect(same.status).toBe(303);
+    expect(location(same)).toMatch(/^https:\/\/checkout\.stripe\.com\//);
+    expect((await post({ origin: 'null', 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    expect((await post({ origin: 'https://evil.example' })).status).toBe(403);
+  });
 });
 
 describe('disputas, reembolsos, reconciliação, cupons', () => {

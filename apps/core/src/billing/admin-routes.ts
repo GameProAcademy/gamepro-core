@@ -6,6 +6,7 @@ import type { Db } from '../db/db.js';
 import { normalizeEmail, type UserRecord } from '../identity/users.js';
 import { adminPage, alertBox, escapeHtml } from '../interaction/html.js';
 import { audit } from '../lib/audit.js';
+import { sameOriginRequest } from '../lib/same-origin.js';
 import { formatMoney } from '../mail/billing-templates.js';
 import { sessionUser } from './account-routes.js';
 import { syncCatalog } from './catalog.js';
@@ -160,7 +161,7 @@ export function registerAdminRoutes(
     reply: FastifyReply,
     perm: Permission,
   ): Promise<{ session: AdminSession; body: Record<string, unknown> } | null> {
-    if (req.headers.origin && req.headers.origin !== issuerOrigin) {
+    if (!sameOriginRequest(req, issuerOrigin)) {
       await reply.code(403).send({ error: 'forbidden' });
       return null;
     }
