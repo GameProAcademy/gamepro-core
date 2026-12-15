@@ -60,8 +60,17 @@ localmente (sem chamar a Stripe).
 | Tema | Decisão | Consequência técnica |
 | --- | --- | --- |
 | Convivência com WordPress/UAP | **Core assume tudo e migra as assinaturas atuais** | Vínculo cliente Stripe ↔ GamePro ID por importação auditada; o webhook do WordPress (`we_1TN9KAH3Z2Dy2a3YU8N8m01M`) só é desligado no fim, com aprovação explícita. Até lá, o Core roda em modo sombra (registra e calcula, não envia e-mails de cobrança). |
-| Test Mode | **O dono reconecta a Stripe com sandbox** | Pendente (ação humana). Até lá: testes com eventos assinados localmente; nenhuma chamada Live de escrita. |
+| Test Mode | **O dono reconectou a Stripe em modo de teste (11:18 BRT)** | **PASS** — a conexão agora expõe `acct_1J3sDcH3Z2Dy2a3Y` com `livemode: false`. Nenhuma chamada Live de escrita. |
 | Passe CS2 PRO (`prod_MtQPESsspzMqbw`) | **All Access** | Política de acesso: produto → `cs2pro`, `academy`, `community` (entitlement `all_access`). |
 | Carência em `past_due` | **7 dias** | Acesso mantido por 7 dias após a primeira falha; depois `suspended` (identidade nunca é suspensa). |
 
 Itens ainda sem decisão (não inventar): trial, política de reembolso, preço/moedas novos, cupons.
+
+## Stripe Test Mode (leitura, 15/12/2026 11:2x BRT)
+
+- Produtos: `prod_UIocMjISFJd6k3` "GamePro - Mensal" (USD 1490/mês, `price_1TKCz2H3Z2Dy2a3YdZGUnwlX`) e
+  `prod_UJ8H1bUUARHMIW` "GamePro Anual" (USD 17990/ano, `price_1TKW1DH3Z2Dy2a3YxLDcsAnm`). **Não espelham** o
+  catálogo Live (Passe CS2 PRO, 7 moedas). [AUSENTE] decisão sobre espelhar o Live no teste.
+- Assinaturas: nenhuma.
+- Webhooks: `we_1TKUcPH3Z2Dy2a3YPC4tzUWB` → `hub.gamepro.academy/wp-json/uap/v2/stripe-test`, **desativado**.
+- Próximo passo técnico: chave restrita de teste e endpoint de webhook de teste apontando para o staging do Core.
