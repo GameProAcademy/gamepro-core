@@ -1,4 +1,9 @@
-import Provider, { type Configuration, type JWKS, type KoaContextWithOIDC } from 'oidc-provider';
+import Provider, {
+  errors,
+  type Configuration,
+  type JWKS,
+  type KoaContextWithOIDC,
+} from 'oidc-provider';
 import type { Db } from '../db/db.js';
 import { loopbackRedirectsAllowed, type Env } from '../env.js';
 import { findUserById } from '../identity/users.js';
@@ -36,6 +41,13 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
     responseTypes: ['code'],
     pkce: { required: () => true },
     scopes: ['openid', 'offline_access', 'email', 'profile'],
+    // `gp_mode=register` abre a interação já na tela de cadastro (usado por /register). Só um valor aceito.
+    extraParams: {
+      gp_mode(_ctx, value) {
+        if (value !== undefined && value !== 'register')
+          throw new errors.InvalidRequest('gp_mode inválido');
+      },
+    },
     claims: {
       // `amr` (pwd, otp, email) vai no ID token: os apps podem exigir MFA.
       openid: ['sub', 'amr'],
@@ -105,7 +117,10 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
         },
       },
     },
-    interactions: { url: (_ctx, interaction) => `/interaction/${interaction.uid}` },
+    interactions: {
+      url: (_ctx, interaction) =>
+        `/interaction/${interaction.uid}${interaction.params.gp_mode === 'register' ? '?mode=register' : ''}`,
+    },
     clientBasedCORS(_ctx, origin, client) {
       return client.redirectUris?.some((uri) => new URL(uri).origin === origin) ?? false;
     },

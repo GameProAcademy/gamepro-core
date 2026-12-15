@@ -175,3 +175,30 @@ temporária `https://core-production-production-cc3ed162.up.railway.app`. Todos 
   `disabled`). O apagamento, que incluía 47 linhas de `audit_logs` dos testes, foi bloqueado pelo modo
   automático por apagar auditoria. Fica para decisão do dono.
 - [AUSENTE] Restauração de backup do Neon não testada; branch sem proteção (recurso pago).
+
+## Validação final e hardening da produção (15/12/2026, 09:52–10:15 BRT)
+
+Produção fixada em `994a2546d6bd…` durante toda a validação (deploy `7fe2e448`).
+
+| Item                      | Resultado                                                                                                                             | Evidência                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Domínio                   | `hub.gamepro.gg` verified; CNAME propagado; TXT `_railway-verify.hub` presente                                                        | `domain-status`; Google DNS                                            |
+| Certificado               | `CERTIFICATE_STATUS_TYPE_VALID`; navegador carrega `https://hub.gamepro.gg` sem aviso                                                 | Railway; navegador                                                     |
+| HTTP → HTTPS              | `http://hub.gamepro.gg/health` termina em `https://hub.gamepro.gg/health`                                                             | navegador                                                              |
+| `/health`, `/ready`       | `{"status":"ok"}`, `{"status":"ready"}` pelo domínio definitivo                                                                       | navegador                                                              |
+| Discovery / JWKS          | `issuer` e todos os endpoints em `https://hub.gamepro.gg`; PKCE só `S256`; JWKS 1 chave, sem campos privados                          | navegador                                                              |
+| CSP no domínio            | `fetch` dentro da página bloqueado (`default-src 'none'`), como esperado                                                              | navegador                                                              |
+| `/` antes da correção     | **404 em JSON** (`Route GET:/ not found`)                                                                                             | navegador → corrigido neste PR                                         |
+| RLS                       | ver `docs/security/rls-and-isolation.md`                                                                                              | SQL + testes                                                           |
+| Isolamento entre usuários | 17/17                                                                                                                                 | `scripts/smoke-cross-user.ts`                                          |
+| Contas/client de teste    | inertes 6/6; nada apagado                                                                                                             | `scripts/smoke-suspended.ts`; `docs/operations/test-data-retention.md` |
+| Logs                      | URL sem query string; 0 ocorrências de `token=`, `password`, `Bearer `, `refresh_token`, `code_verifier`, `_session=` desde 12:00 UTC | RailQL                                                                 |
+| Backup Neon               | sem agendamento (recurso pago); snapshot manual `snap-mute-cake-avvl1py7` criado (limite Free: 1)                                     | Neon API                                                               |
+| Deploy automático         | produção fixada no commit; staging segue a `main`                                                                                     | `describe-service` dos dois serviços                                   |
+
+**Correções deste PR:** homepage do GamePro ID (5 idiomas, VGL); `/login` e `/register`; páginas de erro HTML
+para navegador e JSON enxuto para API, sem mensagem interna (antes, `ZodError` virava 500 com detalhe); logo
+imagem + "HUB ID" nos e-mails e no cabeçalho; testes de RLS (com mutação) e de site/imagens.
+
+[AUSENTE] Emissor e validade do certificado: o crt.sh recusou a consulta automatizada (robots) e depois
+respondeu 404; a workspace não alcança `hub.gamepro.gg` para `openssl s_client`.

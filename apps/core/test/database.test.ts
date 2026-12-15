@@ -14,6 +14,45 @@ describe('banco do Core', () => {
     await db.close();
   });
 
+  it('RLS sem policies: outra role, mesmo com SELECT concedido, não vê nenhuma linha; sem GRANT, nem lê', async () => {
+    // Modelo documentado em docs/runbooks/neon-production.md: a role da aplicação é dona das tabelas (o dono
+    // ignora RLS sem FORCE) e o isolamento entre usuários é feito pela aplicação. O RLS fecha o banco para
+    // qualquer outra role (Data API, roles criadas por engano, credenciais vazadas de outra role).
+    const db = await createTestDb();
+    const [u] = await db.query<{ id: string }>('insert into users default values returning id');
+    await db.query(
+      `insert into user_emails (user_id, email, email_normalized, is_primary) values ($1, 'r@x.io', 'r@x.io', true)`,
+      [u?.id ?? ''],
+    );
+    await db.exec(`create role rls_probe nologin; grant usage on schema public to rls_probe;
+                   grant select on users, user_emails to rls_probe;`);
+    await db.exec('set role rls_probe');
+    const [seen] = await db.query<{ users: number; emails: number }>(
+      'select (select count(*) from users)::int as users, (select count(*) from user_emails)::int as emails',
+    );
+    expect(seen).toEqual({ users: 0, emails: 0 });
+    await expect(db.query('select * from credentials')).rejects.toThrow(/permission denied/);
+    await expect(db.query(`insert into users default values`)).rejects.toThrow(/permission denied/);
+    await db.exec('reset role');
+    const [owner] = await db.query<{ n: number }>('select count(*)::int as n from users');
+    expect(owner?.n).toBe(1);
+    await db.close();
+  });
+
+  it('nenhuma tabela usa FORCE RLS nem tem policies (mudar isso exige revisar o modelo e este teste)', async () => {
+    const db = await createTestDb();
+    const forced = await db.query<{ relname: string }>(
+      `select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+          and c.relforcerowsecurity`,
+    );
+    const policies = await db.query<{ policyname: string }>(
+      `select policyname from pg_policies where schemaname = 'public'`,
+    );
+    expect(forced).toEqual([]);
+    expect(policies).toEqual([]);
+    await db.close();
+  });
+
   it('migrations são idempotentes', async () => {
     const db = await createTestDb();
     expect(await migrate(db, MIGRATIONS_DIR)).toEqual([]);

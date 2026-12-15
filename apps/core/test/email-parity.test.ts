@@ -14,9 +14,20 @@ import { renderEmailLayout as origLayout } from './fixtures/cs2pro-email/email.l
 import { EMAIL_THEME as origTheme } from './fixtures/cs2pro-email/email.theme.js';
 import { renderSecondFactorCode } from './fixtures/cs2pro-email/secondFactorCode.templates.js';
 import { renderAuthEmail } from './fixtures/cs2pro-email/email.templates.js';
+import { EMAIL_BRAND } from '../src/mail/brand.js';
 
-const OUR_LOGO = 'GAMEPRO CORE';
 const CS2_LOGO = 'CS2 PRO INSIGHTS';
+/** Decisão do dono (15/12/2026): imagem da logo GamePro + "HUB ID" em verde lima, no lugar do wordmark. */
+const OUR_LOGO_IMG = `<img src="${EMAIL_BRAND.logoUrl}" width="${EMAIL_BRAND.logoWidth}" height="${EMAIL_BRAND.logoHeight}" alt="${EMAIL_BRAND.logoAlt}" style="display:block;border:0;outline:none;text-decoration:none;height:auto;max-width:${EMAIL_BRAND.logoWidth}px;">`;
+
+/** A célula do logo é a primeira do cabeçalho (padding 0 4px 18px) — igual nos dois templates. */
+const LOGO_CELL = /(<td style="padding:0 4px 18px;[^"]*">)([\s\S]*?)(<\/td>)/;
+function logoCell(html: string): string {
+  return LOGO_CELL.exec(html)?.[2]?.trim() ?? '';
+}
+function withoutLogo(html: string): string {
+  return html.replace(LOGO_CELL, '$1§LOGO§$3');
+}
 
 /** Esqueleto visual: tags e estilos preservados; texto, hrefs e o código substituídos por marcadores. */
 function skeleton(html: string): string {
@@ -60,8 +71,10 @@ describe('paridade com o template de e-mail do CS2 PRO', () => {
     const a = ourLayout(input);
     const b = origLayout(input);
     expect(a).not.toBe(b);
-    expect(a.split(OUR_LOGO).length - 1).toBe(1);
-    expect(a.replace(OUR_LOGO, CS2_LOGO)).toBe(b);
+    expect(logoCell(b)).toContain(CS2_LOGO);
+    expect(logoCell(a)).toBe(OUR_LOGO_IMG);
+    // Fora da célula do logo, byte a byte igual ao CS2 PRO.
+    expect(withoutLogo(a)).toBe(withoutLogo(b));
   });
 
   it('e-mail de código: mesmo esqueleto do renderSecondFactorCode real, nos 5 idiomas', () => {
@@ -74,7 +87,7 @@ describe('paridade com o template de e-mail do CS2 PRO', () => {
           issuer: 'https://id.example',
         });
         const cs2 = renderSecondFactorCode({ code: '123456', purpose, locale, minutes: 10 });
-        expect(skeleton(ourMail.html)).toBe(skeleton(cs2.html));
+        expect(skeleton(withoutLogo(ourMail.html))).toBe(skeleton(withoutLogo(cs2.html)));
       }
     }
   });
@@ -89,12 +102,12 @@ describe('paridade com o template de e-mail do CS2 PRO', () => {
       for (const [mine, theirs] of pairs) {
         const ourMail = renderEmail(mine, locale, { url: 'https://id.example/x?token=abc' });
         const cs2 = renderAuthEmail(theirs, locale);
-        expect(skeleton(ourMail.html)).toBe(skeleton(cs2.html));
+        expect(skeleton(withoutLogo(ourMail.html))).toBe(skeleton(withoutLogo(cs2.html)));
       }
     }
   });
 
-  it('todos os modelos existem nos 5 idiomas, com logo GamePro Core e sem imagens externas', () => {
+  it('todos os modelos existem nos 5 idiomas; a única imagem é a logo HUB ID, em https', () => {
     const names = [
       'verify_email',
       'password_reset',
@@ -113,11 +126,12 @@ describe('paridade com o template de e-mail do CS2 PRO', () => {
           date: '15/12/2026',
           issuer: 'https://id.example',
         });
-        expect(r.html).toContain(OUR_LOGO);
+        expect(logoCell(r.html)).toBe(OUR_LOGO_IMG);
+        expect(r.html.match(/<img/gi)?.length).toBe(1);
+        expect(r.html.match(/src="/gi)?.length).toBe(1);
+        expect(EMAIL_BRAND.logoUrl.startsWith('https://hub.gamepro.gg/assets/email/')).toBe(true);
         expect(r.html).not.toContain(CS2_LOGO);
-        expect(r.html).not.toContain('CS2 PRO INSIGHTS');
         expect(r.html).toContain(`lang="${l}"`);
-        expect(r.html).not.toMatch(/<img|src="http/i);
         expect(r.html).not.toContain('<b>x</b>');
         expect(r.subject).toContain('GamePro ID');
       }
