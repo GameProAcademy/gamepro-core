@@ -35,3 +35,10 @@ versão anterior roda sobre o schema novo (`production-rollback.md`).
 - Efeito visível de fora: `GET /` → **200** (homepage nova) no staging e **404** (código antigo) na URL de
   produção, no mesmo instante.
 - Staging com `31df0af`: OIDC 14/14, painel/MFA/link 24/24, e-mail de verificação gerado já com a logo nova.
+
+## Histórico de publicações em produção
+
+| Data (UTC)       | Commit    | Deploy     | Aprovação                         | Verificação                                                                |
+| ---------------- | --------- | ---------- | --------------------------------- | -------------------------------------------------------------------------- |
+| 15/12/2026 12:53 | `994a254` | `7fe2e448` | missão de produção (Neon/Railway) | OIDC 14/14, painel/MFA/link 24/24 (URL temporária)                         |
+| 15/12/2026 13:28 | `5821439` | `cc00639d` | dono, na conversa (10:28 BRT)     | `hub.gamepro.gg`: `/` homepage, `/register`, `/login`, 404, logo, `/ready` |
