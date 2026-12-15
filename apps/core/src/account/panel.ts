@@ -10,6 +10,7 @@ import type { MessageKey } from '../i18n/messages.js';
 import { resolveLocale, t } from '../i18n/messages.js';
 import { accountPage, alertBox, escapeHtml, primaryButton } from '../interaction/html.js';
 import { audit } from '../lib/audit.js';
+import { sameOriginRequest } from '../lib/same-origin.js';
 import type { MailConfig } from '../mail/outbox.js';
 import { enqueueEmail } from '../mail/outbox.js';
 import { formatDate } from '../mail/templates.js';
@@ -67,8 +68,7 @@ export function registerAccountPanel(
 
   /** Defesa em profundidade contra CSRF além do SameSite=Lax: Origin, quando presente, tem de ser o nosso. */
   function sameOrigin(req: FastifyRequest): boolean {
-    const origin = req.headers.origin;
-    return !origin || origin === issuerOrigin;
+    return sameOriginRequest(req, issuerOrigin);
   }
 
   function send(reply: FastifyReply, code: number, body: string) {

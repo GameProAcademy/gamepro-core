@@ -8,6 +8,7 @@ import { consumeToken, peekToken } from '../identity/tokens.js';
 import { findUserById, type Locale, type UserRecord } from '../identity/users.js';
 import { accountPage, alertBox, escapeHtml } from '../interaction/html.js';
 import { audit } from '../lib/audit.js';
+import { sameOriginRequest } from '../lib/same-origin.js';
 import { formatMoney } from '../mail/billing-templates.js';
 import { formatDate } from '../mail/templates.js';
 import { sellablePrices } from './catalog.js';
@@ -49,8 +50,7 @@ export function registerSubscriptionAccountRoutes(
   rt: BillingRuntime,
 ): void {
   const issuerOrigin = new URL(rt.issuer).origin;
-  const sameOrigin = (req: FastifyRequest) =>
-    !req.headers.origin || req.headers.origin === issuerOrigin;
+  const sameOrigin = (req: FastifyRequest) => sameOriginRequest(req, issuerOrigin);
   const localeOf = (req: FastifyRequest, user?: UserRecord | null): Locale => {
     const q = (req.query as { lang?: unknown } | undefined)?.lang;
     return resolveLocale(
