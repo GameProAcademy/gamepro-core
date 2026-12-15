@@ -1,0 +1,122 @@
+import type { Adapter, AdapterPayload } from 'oidc-provider';
+import type { Db } from '../db/db.js';
+import { one } from '../db/db.js';
+import type { SecretBox } from '../lib/secret-box.js';
+
+interface ClientRow {
+  client_id: string;
+  client_type: 'public' | 'confidential';
+  name: string;
+  first_party: boolean;
+  redirect_uris: string[];
+  post_logout_redirect_uris: string[];
+  allowed_scopes: string[];
+  secret_ciphertext: string | null;
+}
+
+/** Converte um registro de `oauth_clients` em metadados de cliente OIDC. */
+function clientMetadata(row: ClientRow, box: SecretBox): AdapterPayload {
+  const base: AdapterPayload = {
+    client_id: row.client_id,
+    client_name: row.name,
+    application_type: 'web',
+    redirect_uris: row.redirect_uris,
+    post_logout_redirect_uris: row.post_logout_redirect_uris,
+    grant_types: ['authorization_code', 'refresh_token'],
+    response_types: ['code'],
+    scope: row.allowed_scopes.join(' '),
+    gamepro_first_party: row.first_party,
+  };
+  if (row.client_type === 'confidential' && row.secret_ciphertext) {
+    return {
+      ...base,
+      client_secret: box.open(row.secret_ciphertext),
+      token_endpoint_auth_method: 'client_secret_basic',
+    };
+  }
+  return { ...base, token_endpoint_auth_method: 'none' };
+}
+
+/** Adapter PostgreSQL para todos os modelos do oidc-provider. */
+export function createAdapterClass(db: Db, box: SecretBox) {
+  return class PostgresAdapter implements Adapter {
+    readonly #model: string;
+
+    constructor(model: string) {
+      this.#model = model;
+    }
+
+    async upsert(id: string, payload: AdapterPayload, expiresIn?: number): Promise<void> {
+      if (this.#model === 'Client') throw new Error('Clientes são gerenciados pelo Admin do Core');
+      await db.query(
+        `insert into oidc_payloads (model, id, payload, grant_id, user_code, uid, expires_at)
+         values ($1, $2, $3, $4, $5, $6,
+                 case when $7::int is null then null else now() + make_interval(secs => $7::int) end)
+         on conflict (model, id) do update
+           set payload = excluded.payload, grant_id = excluded.grant_id,
+               user_code = excluded.user_code, uid = excluded.uid, expires_at = excluded.expires_at`,
+        [
+          this.#model,
+          id,
+          payload as Record<string, unknown>,
+          payload.grantId ?? null,
+          payload.userCode ?? null,
+          payload.uid ?? null,
+          expiresIn ?? null,
+        ],
+      );
+    }
+
+    async find(id: string): Promise<AdapterPayload | undefined> {
+      if (this.#model === 'Client') {
+        const row = await one<ClientRow>(
+          db,
+          `select client_id, client_type, name, first_party, redirect_uris,
+                  post_logout_redirect_uris, allowed_scopes, secret_ciphertext
+             from oauth_clients where client_id = $1 and status = 'active'`,
+          [id],
+        );
+        return row ? clientMetadata(row, box) : undefined;
+      }
+      return this.#findBy('id', id);
+    }
+
+    findByUid(uid: string) {
+      return this.#findBy('uid', uid);
+    }
+
+    findByUserCode(userCode: string) {
+      return this.#findBy('user_code', userCode);
+    }
+
+    async #findBy(
+      column: 'id' | 'uid' | 'user_code',
+      value: string,
+    ): Promise<AdapterPayload | undefined> {
+      const row = await one<{ payload: AdapterPayload; consumed: number | null }>(
+        db,
+        `select payload, extract(epoch from consumed_at)::int as consumed
+           from oidc_payloads
+          where model = $1 and ${column} = $2 and (expires_at is null or expires_at > now())`,
+        [this.#model, value],
+      );
+      if (!row) return undefined;
+      return row.consumed ? { ...row.payload, consumed: row.consumed } : row.payload;
+    }
+
+    async consume(id: string): Promise<void> {
+      await db.query('update oidc_payloads set consumed_at = now() where model = $1 and id = $2', [
+        this.#model,
+        id,
+      ]);
+    }
+
+    async destroy(id: string): Promise<void> {
+      await db.query('delete from oidc_payloads where model = $1 and id = $2', [this.#model, id]);
+    }
+
+    async revokeByGrantId(grantId: string): Promise<void> {
+      await db.query('delete from oidc_payloads where grant_id = $1', [grantId]);
+    }
+  };
+}

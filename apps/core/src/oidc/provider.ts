@@ -1,0 +1,126 @@
+import Provider, { type Configuration, type JWKS, type KoaContextWithOIDC } from 'oidc-provider';
+import type { Db } from '../db/db.js';
+import type { Env } from '../env.js';
+import { findUserById } from '../identity/users.js';
+import type { SecretBox } from '../lib/secret-box.js';
+import { createAdapterClass } from './adapter.js';
+import { escapeHtml, page } from '../interaction/html.js';
+
+export const OIDC_ROUTES = {
+  authorization: '/oauth/authorize',
+  token: '/oauth/token',
+  userinfo: '/oauth/userinfo',
+  revocation: '/oauth/revoke',
+  introspection: '/oauth/introspect',
+  jwks: '/oauth/jwks',
+  end_session: '/oauth/logout',
+} as const;
+
+/** Requisições tratadas pelo oidc-provider (e não pelo Fastify). */
+export function isOidcPath(url: string): boolean {
+  const path = url.split('?')[0] ?? '';
+  return path === '/.well-known/openid-configuration' || path.startsWith('/oauth/');
+}
+
+const DAY = 24 * 60 * 60;
+
+export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
+  const jwks = JSON.parse(env.OIDC_JWKS) as JWKS;
+  const secureCookies = env.NODE_ENV === 'production';
+
+  const configuration: Configuration = {
+    adapter: createAdapterClass(db, box),
+    jwks,
+    routes: OIDC_ROUTES,
+    responseTypes: ['code'],
+    pkce: { required: () => true },
+    scopes: ['openid', 'offline_access', 'email', 'profile'],
+    claims: {
+      openid: ['sub'],
+      email: ['email', 'email_verified'],
+      profile: ['name', 'locale'],
+    },
+    extraClientMetadata: {
+      properties: ['gamepro_first_party'],
+      validator(_ctx, key, value) {
+        if (key === 'gamepro_first_party' && typeof value !== 'boolean') {
+          throw new Error('gamepro_first_party deve ser booleano');
+        }
+      },
+    },
+    cookies: {
+      keys: env.COOKIE_KEYS.split(',').map((k) => k.trim()),
+      long: { signed: true, httpOnly: true, sameSite: 'lax', secure: secureCookies },
+      short: { signed: true, httpOnly: true, sameSite: 'lax', secure: secureCookies },
+    },
+    ttl: {
+      AccessToken: 600,
+      AuthorizationCode: 60,
+      IdToken: 3600,
+      Interaction: 3600,
+      Session: 14 * DAY,
+      Grant: 30 * DAY,
+      RefreshToken: 30 * DAY,
+    },
+    // Apps GamePro precisam de sessão renovável; o refresh token é rotacionado a cada uso.
+    issueRefreshToken: (_ctx, client) => client.grantTypeAllowed('refresh_token'),
+    rotateRefreshToken: true,
+    features: {
+      devInteractions: { enabled: false },
+      // Um client só revoga os próprios tokens.
+      revocation: {
+        enabled: true,
+        allowedPolicy: (_ctx, client, token) => token.clientId === client.clientId,
+      },
+      // Introspecção só para clients confidenciais (servidores), nunca para apps de navegador.
+      introspection: {
+        enabled: true,
+        allowedPolicy: (_ctx, client) => client.clientAuthMethod !== 'none',
+      },
+      userinfo: { enabled: true },
+      rpInitiatedLogout: {
+        enabled: true,
+        logoutSource(ctx: KoaContextWithOIDC, form: string) {
+          ctx.body = page(
+            'GamePro ID',
+            `<h1>Sair do GamePro ID?</h1>${form}
+             <button form="op.logoutForm" name="logout" value="yes" type="submit">Sair</button>`,
+          );
+        },
+        postLogoutSuccessSource(ctx: KoaContextWithOIDC) {
+          ctx.body = page('GamePro ID', '<h1>Você saiu do GamePro ID.</h1>');
+        },
+      },
+    },
+    interactions: { url: (_ctx, interaction) => `/interaction/${interaction.uid}` },
+    clientBasedCORS(_ctx, origin, client) {
+      return client.redirectUris?.some((uri) => new URL(uri).origin === origin) ?? false;
+    },
+    async findAccount(_ctx, sub) {
+      const user = await findUserById(db, sub);
+      if (!user || user.status !== 'active') return undefined;
+      return {
+        accountId: user.id,
+        claims: () => ({
+          sub: user.id,
+          email: user.email,
+          email_verified: user.email_verified,
+          name: user.display_name,
+          locale: user.preferred_locale,
+        }),
+      };
+    },
+    renderError(ctx, out) {
+      ctx.type = 'html';
+      ctx.body = page(
+        'GamePro ID',
+        `<h1>Não foi possível concluir a solicitação</h1>
+         <p><code>${escapeHtml(String(out.error))}</code></p>`,
+      );
+    },
+  };
+
+  const provider = new Provider(env.ISSUER, configuration);
+  provider.proxy = true;
+  return provider;
+}

@@ -1,0 +1,99 @@
+import { randomBytes } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { resolveLocale, t } from '../src/i18n/messages.js';
+import { MESSAGES } from '../src/i18n/messages.js';
+import { SecretBox } from '../src/lib/secret-box.js';
+import { isOidcPath } from '../src/oidc/provider.js';
+import { loadEnv } from '../src/env.js';
+import { createClient } from '../src/identity/clients.js';
+import { createTestDb } from './pglite.js';
+
+describe('SecretBox', () => {
+  const box = new SecretBox(randomBytes(32).toString('base64'));
+  it('cifra e decifra', () => {
+    const sealed = box.seal('s3cr3t');
+    expect(sealed).not.toContain('s3cr3t');
+    expect(box.open(sealed)).toBe('s3cr3t');
+  });
+  it('detecta adulteração', () => {
+    const parts = box.seal('s3cr3t').split('.');
+    parts[2] = Buffer.from('tampered').toString('base64url');
+    expect(() => box.open(parts.join('.'))).toThrow();
+  });
+  it('recusa chave de tamanho errado', () => {
+    expect(() => new SecretBox(randomBytes(16).toString('base64'))).toThrow();
+  });
+});
+
+describe('i18n', () => {
+  it('todos os idiomas têm todas as chaves', () => {
+    const keys = Object.keys(MESSAGES['pt-BR']).sort();
+    for (const m of Object.values(MESSAGES)) expect(Object.keys(m).sort()).toEqual(keys);
+  });
+  it('resolve idiomas', () => {
+    expect(resolveLocale('fr-CA')).toBe('fr');
+    expect(resolveLocale('pt-PT')).toBe('pt-PT');
+    expect(resolveLocale('pt')).toBe('pt-BR');
+    expect(resolveLocale(undefined, 'de-DE,en;q=0.8')).toBe('en');
+    expect(resolveLocale('xx')).toBe('pt-BR');
+    expect(t('en', 'signInLead', { app: 'Academy' })).toContain('Academy');
+  });
+});
+
+describe('roteamento e configuração', () => {
+  it('separa rotas OIDC', () => {
+    expect(isOidcPath('/.well-known/openid-configuration')).toBe(true);
+    expect(isOidcPath('/oauth/token?x=1')).toBe(true);
+    expect(isOidcPath('/interaction/abc')).toBe(false);
+    expect(isOidcPath('/oauthx')).toBe(false);
+  });
+  it('produção exige https e chaves de cookie longas', () => {
+    const base = {
+      NODE_ENV: 'production',
+      ISSUER: 'http://login.example',
+      DATABASE_URL: 'postgres://x',
+      COOKIE_KEYS: 'a'.repeat(40),
+      OIDC_JWKS: '{}',
+      CLIENT_SECRET_ENCRYPTION_KEY: 'k',
+    };
+    expect(() => loadEnv(base)).toThrow(/https/);
+    expect(() =>
+      loadEnv({ ...base, ISSUER: 'https://login.example', COOKIE_KEYS: 'short' }),
+    ).toThrow();
+    expect(loadEnv({ ...base, ISSUER: 'https://login.example' }).PORT).toBe(3000);
+  });
+});
+
+describe('cadastro de clients', () => {
+  it('recusa redirect http fora de localhost e com fragmento; cifra segredo', async () => {
+    const db = await createTestDb();
+    const box = new SecretBox(randomBytes(32).toString('base64'));
+    const base = { applicationKey: 'academy', name: 'Academy', type: 'public' as const };
+    await expect(
+      createClient(db, box, {
+        ...base,
+        clientId: 'bad1',
+        redirectUris: ['http://evil.example/cb'],
+      }),
+    ).rejects.toThrow();
+    await expect(
+      createClient(db, box, {
+        ...base,
+        clientId: 'bad2',
+        redirectUris: ['https://a.example/cb#x'],
+      }),
+    ).rejects.toThrow();
+    const out = await createClient(db, box, {
+      ...base,
+      clientId: 'academy-api',
+      type: 'confidential',
+      redirectUris: ['https://gamepro.academy/auth/callback'],
+    });
+    expect(out.clientSecret).toBeTruthy();
+    const rows = await db.query<{ secret_ciphertext: string }>(
+      `select secret_ciphertext from oauth_clients where client_id = 'academy-api'`,
+    );
+    expect(rows[0]?.secret_ciphertext).not.toContain(out.clientSecret ?? '!');
+    await db.close();
+  });
+});
