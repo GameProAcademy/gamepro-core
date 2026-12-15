@@ -25,7 +25,7 @@ Produção terá valores próprios — nunca reutilizar os do staging.
 
 ## Validar um deploy
 
-1. `GET /health` e `GET /ready` → 200 (`/ready` só prova conexão com o banco, não migrations).
+1. `GET /health` e `GET /ready` → 200 (`/ready` exige banco acessível **e** todas as migrations do build aplicadas; senão 503 `migrations_pending`).
 2. `select version from schema_migrations` no Supabase do Core.
 3. `STAGING_URL=<url> pnpm --filter @gamepro/core exec tsx scripts/smoke-staging.ts` → todos PASS
    (exige o client `staging-smoke`, redirect `http://localhost:5173/callback`, que nunca é chamado).

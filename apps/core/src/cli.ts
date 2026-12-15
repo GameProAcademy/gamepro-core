@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { createPgDb, sslFromEnv } from './db/pg.js';
+import { loopbackRedirectsAllowed } from './env.js';
 import { createClient } from './identity/clients.js';
 import { SecretBox } from './lib/secret-box.js';
 import { generateSigningJwks, randomSecret } from './oidc/keys.js';
@@ -29,14 +30,25 @@ if (command === 'keys:generate') {
   if (!url || !key) throw new Error('DATABASE_URL e CLIENT_SECRET_ENCRYPTION_KEY são obrigatórias');
   const db = createPgDb(url, sslFromEnv(process.env));
   try {
-    const out = await createClient(db, new SecretBox(key), {
-      clientId: values.id ?? '',
-      applicationKey: values.app ?? '',
-      name: values.name ?? '',
-      type: values.type === 'confidential' ? 'confidential' : 'public',
-      redirectUris: values.redirect ?? [],
-      postLogoutRedirectUris: values['post-logout'],
-    });
+    const out = await createClient(
+      db,
+      new SecretBox(key),
+      {
+        clientId: values.id ?? '',
+        applicationKey: values.app ?? '',
+        name: values.name ?? '',
+        type: values.type === 'confidential' ? 'confidential' : 'public',
+        redirectUris: values.redirect ?? [],
+        postLogoutRedirectUris: values['post-logout'],
+      },
+      {
+        allowLoopback: loopbackRedirectsAllowed({
+          NODE_ENV: process.env.NODE_ENV === 'production' ? 'production' : 'development',
+          ALLOW_LOOPBACK_REDIRECTS:
+            process.env.ALLOW_LOOPBACK_REDIRECTS === 'true' ? 'true' : 'false',
+        }),
+      },
+    );
     console.log(JSON.stringify(out, null, 2));
   } finally {
     await db.close();

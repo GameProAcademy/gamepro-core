@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Adapter, AdapterPayload } from 'oidc-provider';
 import type { Db } from '../db/db.js';
 import { one } from '../db/db.js';
+import { redirectUriAllowed } from '../identity/clients.js';
 import type { SecretBox } from '../lib/secret-box.js';
 
 interface ClientRow {
@@ -16,13 +17,23 @@ interface ClientRow {
 }
 
 /** Converte um registro de `oauth_clients` em metadados de cliente OIDC. */
-function clientMetadata(row: ClientRow, box: SecretBox): AdapterPayload {
+function clientMetadata(
+  row: ClientRow,
+  box: SecretBox,
+  allowLoopback: boolean,
+): AdapterPayload | undefined {
+  // Defesa em profundidade: mesmo que o banco tenha redirect http (ex.: client de teste), produção sem
+  // opt-in nunca o oferece ao provider. Client sem nenhum redirect válido deixa de existir.
+  const redirects = row.redirect_uris.filter((u) => redirectUriAllowed(u, allowLoopback));
+  if (!redirects.length) return undefined;
   const base: AdapterPayload = {
     client_id: row.client_id,
     client_name: row.name,
     application_type: 'web',
-    redirect_uris: row.redirect_uris,
-    post_logout_redirect_uris: row.post_logout_redirect_uris,
+    redirect_uris: redirects,
+    post_logout_redirect_uris: row.post_logout_redirect_uris.filter((u) =>
+      redirectUriAllowed(u, allowLoopback),
+    ),
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
     scope: row.allowed_scopes.join(' '),
@@ -60,7 +71,7 @@ export function storageId(model: string, id: string): string {
 }
 
 /** Adapter PostgreSQL para todos os modelos do oidc-provider. */
-export function createAdapterClass(db: Db, box: SecretBox) {
+export function createAdapterClass(db: Db, box: SecretBox, opts: { allowLoopback: boolean }) {
   return class PostgresAdapter implements Adapter {
     readonly #model: string;
 
@@ -101,7 +112,7 @@ export function createAdapterClass(db: Db, box: SecretBox) {
              from oauth_clients where client_id = $1 and status = 'active'`,
           [id],
         );
-        return row ? clientMetadata(row, box) : undefined;
+        return row ? clientMetadata(row, box, opts.allowLoopback) : undefined;
       }
       const found = await this.#findBy('id', storageId(this.#model, id));
       return found && BEARER_MODELS.has(this.#model) ? { ...found, jti: id } : found;

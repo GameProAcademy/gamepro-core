@@ -19,9 +19,19 @@ const schema = z.object({
   MAIL_TRANSPORT: z.enum(['outbox', 'smtp']).default('outbox'),
   SMTP_URL: z.string().optional(),
   MAIL_FROM: z.string().optional(),
+  /**
+   * Redirect URIs `http://localhost` (loopback) para clients de teste. Fora de produção são sempre aceitas;
+   * em produção só com `true` (o staging usa para o client de smoke). O padrão recusa.
+   */
+  ALLOW_LOOPBACK_REDIRECTS: z.enum(['true', 'false']).default('false'),
 });
 
 export type Env = z.infer<typeof schema>;
+
+/** Loopback http só fora de produção ou com opt-in explícito. */
+export function loopbackRedirectsAllowed(env: Pick<Env, 'NODE_ENV' | 'ALLOW_LOOPBACK_REDIRECTS'>) {
+  return env.NODE_ENV !== 'production' || env.ALLOW_LOOPBACK_REDIRECTS === 'true';
+}
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const env = schema.parse(source);

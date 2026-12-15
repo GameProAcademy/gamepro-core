@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import formbody from '@fastify/formbody';
 import helmet from '@fastify/helmet';
@@ -14,6 +15,7 @@ import { deriveMfaKey } from './identity/mfa.js';
 import type { MailConfig } from './mail/outbox.js';
 import { registerInteractionRoutes } from './interaction/routes.js';
 import { SecretBox } from './lib/secret-box.js';
+import { migrationFiles, pendingMigrations } from './db/migrate.js';
 import { createProvider, isOidcPath } from './oidc/provider.js';
 
 export interface CoreApp {
@@ -30,6 +32,8 @@ const BASE_SECURITY_HEADERS: Record<string, string> = {
 export interface BuildOptions {
   /** Tentativas de login por IP por minuto. Produção usa o padrão; só testes alteram. */
   loginRateLimit?: number;
+  /** Diretório das migrations esperadas (padrão: db/migrations do repositório). */
+  migrationsDir?: string;
   /** Pedidos de recuperação de senha por IP por minuto. */
   forgotRateLimit?: number;
   /** Pedidos de link de acesso por IP por minuto. */
@@ -82,9 +86,15 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
   await app.register(formbody, { bodyLimit: 16_384 });
 
   app.get('/health', async () => ({ status: 'ok' }));
+  // Readiness: banco acessível E com todas as migrations que este build conhece. Um deploy cujo
+  // pre-deploy não aplicou o schema nunca recebe tráfego (o healthcheck do Railway usa /ready).
+  const expectedMigrations = await migrationFiles(
+    opts.migrationsDir ?? fileURLToPath(new URL('../../../db/migrations', import.meta.url)),
+  );
   app.get('/ready', async (_req, reply) => {
     try {
-      await db.query('select 1');
+      const pending = await pendingMigrations(db, expectedMigrations);
+      if (pending.length) return reply.code(503).send({ status: 'migrations_pending' });
       return { status: 'ready' };
     } catch {
       return reply.code(503).send({ status: 'unavailable' });
