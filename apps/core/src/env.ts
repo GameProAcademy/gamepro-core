@@ -7,6 +7,8 @@ const schema = z.object({
   ISSUER: z.url(),
   DATABASE_URL: z.string().min(1),
   DATABASE_SSL: z.enum(['true', 'false']).default('true'),
+  /** `supabase`: confia só na CA raiz do Supabase (versionada em certs/); `system`: CAs do sistema. */
+  DATABASE_SSL_CA: z.enum(['supabase', 'system']).default('system'),
   /** Chaves de assinatura de cookies, separadas por vírgula (a primeira assina; as demais validam). */
   COOKIE_KEYS: z.string().min(1),
   /** JWKS privado (JSON `{ "keys": [...] }`) usado para assinar ID tokens. */

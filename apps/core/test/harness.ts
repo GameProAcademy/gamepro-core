@@ -44,6 +44,7 @@ export async function startHarness(): Promise<Harness> {
     ISSUER: base,
     DATABASE_URL: 'pglite://memory',
     DATABASE_SSL: 'false',
+    DATABASE_SSL_CA: 'system',
     COOKIE_KEYS: 'test-cookie-key-0123456789abcdef0123456789',
     OIDC_JWKS: jwksCache,
     CLIENT_SECRET_ENCRYPTION_KEY: key,

@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { createPgDb } from './pg.js';
+import { createPgDb, sslFromEnv } from './pg.js';
 import { migrate } from './migrate.js';
 
 const url = process.env.DATABASE_URL;
@@ -11,7 +11,7 @@ if (!url) {
 const dir =
   process.env.MIGRATIONS_DIR ??
   resolve(fileURLToPath(new URL('.', import.meta.url)), '../../../../db/migrations');
-const db = createPgDb(url, { ssl: process.env.DATABASE_SSL !== 'false' });
+const db = createPgDb(url, sslFromEnv(process.env));
 try {
   const applied = await migrate(db, dir);
   console.log(applied.length ? `Aplicadas: ${applied.join(', ')}` : 'Nenhuma migration pendente');

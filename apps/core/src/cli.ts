@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import { createPgDb } from './db/pg.js';
+import { createPgDb, sslFromEnv } from './db/pg.js';
 import { createClient } from './identity/clients.js';
 import { SecretBox } from './lib/secret-box.js';
 import { generateSigningJwks, randomSecret } from './oidc/keys.js';
@@ -27,7 +27,7 @@ if (command === 'keys:generate') {
   const url = process.env.DATABASE_URL;
   const key = process.env.CLIENT_SECRET_ENCRYPTION_KEY;
   if (!url || !key) throw new Error('DATABASE_URL e CLIENT_SECRET_ENCRYPTION_KEY são obrigatórias');
-  const db = createPgDb(url, { ssl: process.env.DATABASE_SSL !== 'false' });
+  const db = createPgDb(url, sslFromEnv(process.env));
   try {
     const out = await createClient(db, new SecretBox(key), {
       clientId: values.id ?? '',

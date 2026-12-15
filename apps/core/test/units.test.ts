@@ -97,3 +97,17 @@ describe('cadastro de clients', () => {
     await db.close();
   });
 });
+
+describe('TLS do banco', () => {
+  it('carrega a CA do Supabase e recusa sslmode na URL', async () => {
+    const { createPgDb, readSupabaseCa, sslFromEnv } = await import('../src/db/pg.js');
+    expect(readSupabaseCa()).toContain('BEGIN CERTIFICATE');
+    expect(sslFromEnv({ DATABASE_SSL: 'true', DATABASE_SSL_CA: 'supabase' }).ca).toBeTruthy();
+    expect(sslFromEnv({ DATABASE_SSL: 'false', DATABASE_SSL_CA: 'supabase' })).toEqual({
+      ssl: false,
+    });
+    expect(() => createPgDb('postgres://u:p@h/db?sslmode=require', { ssl: true })).toThrow(
+      /sslmode/,
+    );
+  });
+});
