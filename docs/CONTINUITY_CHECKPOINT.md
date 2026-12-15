@@ -51,5 +51,6 @@
    e de senha pelo painel, histórico de acessos, passkeys.
 2. Admin com RBAC, primeiro admin seguro, MFA obrigatória para admins, gestão de clients.
 3. Fase 3: `/v1` + entitlements; Stripe test mode (depende das chaves do dono).
-4. Produção: publicar o PR da auditoria final só com aprovação do dono (fixar o novo commit).
+4. Produção: publicar `31df0af` (homepage, logo, páginas de erro) **só com aprovação do dono**, fixando o
+   commit (`docs/runbooks/production-release.md`).
 5. Dono: conta Brevo + SPF/DKIM/DMARC no domínio remetente.

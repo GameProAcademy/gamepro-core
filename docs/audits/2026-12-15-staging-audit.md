@@ -202,3 +202,8 @@ imagem + "HUB ID" nos e-mails e no cabeçalho; testes de RLS (com mutação) e d
 
 [AUSENTE] Emissor e validade do certificado: o crt.sh recusou a consulta automatizada (robots) e depois
 respondeu 404; a workspace não alcança `hub.gamepro.gg` para `openssl s_client`.
+
+**Depois do merge do #16 (`31df0af`):** staging publicado (deploy `c0fb1f1d`) e produção **sem deploy novo**
+(continua `7fe2e448`/`994a254`): `GET /` 200 no staging × 404 na produção. Staging: OIDC 14/14,
+painel/MFA/link 24/24; `/login`, `/register` (303), imagens (200, `image/png`, CORP correto), 404 HTML e JSON.
+A homepage e a logo dos e-mails **ainda não estão em produção**: dependem do deploy aprovado.

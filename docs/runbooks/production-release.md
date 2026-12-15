@@ -29,5 +29,9 @@ versão anterior roda sobre o schema novo (`production-rollback.md`).
 
 ## Prova (15/12/2026)
 
-Com a produção fixada em `994a2546d6bd…`, o merge do PR da auditoria final na `main` gerou deploy **só** no
-staging; a produção continuou no mesmo commit (ver `docs/audits/2026-12-15-staging-audit.md`).
+- Produção fixada em `994a2546d6bd…` às 12:53 UTC (deploy `7fe2e448`).
+- Merge do PR #16 (`31df0af`, 13:16 UTC): o Railway criou o deploy `c0fb1f1d` **só** no serviço `core`
+  (staging). O serviço `core-production` não recebeu deploy: continuou em `7fe2e448` / `994a254`.
+- Efeito visível de fora: `GET /` → **200** (homepage nova) no staging e **404** (código antigo) na URL de
+  produção, no mesmo instante.
+- Staging com `31df0af`: OIDC 14/14, painel/MFA/link 24/24, e-mail de verificação gerado já com a logo nova.
