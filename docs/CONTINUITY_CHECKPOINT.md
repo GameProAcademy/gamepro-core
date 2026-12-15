@@ -5,6 +5,14 @@
 
 ## Estado atual (2026-12-15)
 
+- PRs abertos aguardando aprovação de merge do dono (o modo automático exige aprovação por PR):
+  - #4 `fix/hash-bearer-token-ids` — tokens bearer gravados como hash (ADR-0007).
+  - #5 `feat/design-system-cs2` — design system GamePro/CS2 (`docs/design/DESIGN_SYSTEM.md`).
+  - #6 `feat/id-email-verify-reset` (empilhado sobre o #5) — verificação de e-mail, recuperação de senha,
+    outbox de e-mail (ADR-0008), migration 0003. Validação em staging só depois do merge e do deploy.
+- Fase 2 restante: MFA (TOTP + recovery codes), passkeys, área da conta (perfil, sessões/dispositivos,
+  troca de senha e de e-mail).
+
 - `main` @ `3c4bc0f` (PRs #1 e #2 mergeados com aprovação do dono e CI verde).
 - **Staging no ar**: `https://core-staging-a5e20f92.up.railway.app` — Railway "GamePro Core"/`staging`,
   serviço `core`, deploy `3a42dfec` SUCCESS (commit `3c4bc0f`). Config do serviço: `docs/runbooks/deploy.md`.
