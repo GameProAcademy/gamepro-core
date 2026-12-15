@@ -1,0 +1,364 @@
+import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type Provider from 'oidc-provider';
+import { z } from 'zod';
+import type { Db } from '../db/db.js';
+import { createMfaChallenge, MFA_CODE_TTL_MINUTES, verifyMfaChallenge } from '../identity/mfa.js';
+import type { Locale, UserRecord } from '../identity/users.js';
+import { findUserById, maskEmail } from '../identity/users.js';
+import type { MessageKey } from '../i18n/messages.js';
+import { resolveLocale, t } from '../i18n/messages.js';
+import { accountPage, alertBox, escapeHtml, primaryButton } from '../interaction/html.js';
+import { audit } from '../lib/audit.js';
+import type { MailConfig } from '../mail/outbox.js';
+import { enqueueEmail } from '../mail/outbox.js';
+import { formatDate } from '../mail/templates.js';
+
+export const ACCOUNT_CLIENT_ID = 'gamepro-account';
+const STATE_COOKIE = 'gp_acct_state';
+
+/** O painel da conta é um app OIDC first-party como qualquer outro: client público com PKCE. */
+export async function ensureAccountClient(db: Db, issuer: string): Promise<void> {
+  await db.query(
+    `insert into oauth_clients (client_id, application_key, name, client_type, redirect_uris,
+                                post_logout_redirect_uris, allowed_scopes)
+     values ($1, 'gamepro-account', 'GamePro ID — Minha conta', 'public', $2, $3, '{openid,email,profile}')
+     on conflict (client_id) do update
+       set redirect_uris = excluded.redirect_uris,
+           post_logout_redirect_uris = excluded.post_logout_redirect_uris, updated_at = now()`,
+    [ACCOUNT_CLIENT_ID, [`${issuer}/account/callback`], [`${issuer}/account`]],
+  );
+}
+
+function readCookie(req: FastifyRequest, name: string): string | undefined {
+  const header = req.headers.cookie ?? '';
+  for (const part of header.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
+  }
+  return undefined;
+}
+
+export function registerAccountPanel(
+  app: FastifyInstance,
+  provider: Provider,
+  db: Db,
+  opts: { issuer: string; mail: MailConfig; mfaKey: Buffer; production: boolean },
+): void {
+  const issuerOrigin = new URL(opts.issuer).origin;
+
+  /** Usuário da sessão SSO do GamePro ID (mesma sessão dos apps conectados). */
+  async function currentUser(req: FastifyRequest, reply: FastifyReply): Promise<UserRecord | null> {
+    const ctx = provider.createContext(req.raw, reply.raw);
+    const session = await provider.Session.get(ctx);
+    if (!session.accountId) return null;
+    const user = await findUserById(db, session.accountId);
+    return user && user.status === 'active' ? user : null;
+  }
+
+  function localeFor(req: FastifyRequest, user?: UserRecord | null): Locale {
+    const q = (req.query as { lang?: unknown } | undefined)?.lang;
+    return resolveLocale(
+      typeof q === 'string' ? q : undefined,
+      user?.preferred_locale,
+      req.headers['accept-language'],
+    );
+  }
+
+  /** Defesa em profundidade contra CSRF além do SameSite=Lax: Origin, quando presente, tem de ser o nosso. */
+  function sameOrigin(req: FastifyRequest): boolean {
+    const origin = req.headers.origin;
+    return !origin || origin === issuerOrigin;
+  }
+
+  function send(reply: FastifyReply, code: number, body: string) {
+    return reply.code(code).type('text/html').header('cache-control', 'no-store').send(body);
+  }
+
+  async function requireUser(req: FastifyRequest, reply: FastifyReply): Promise<UserRecord | null> {
+    const user = await currentUser(req, reply);
+    if (!user) {
+      const lang = localeFor(req);
+      reply.redirect(`/account/login?lang=${encodeURIComponent(lang)}`, 303);
+      return null;
+    }
+    return user;
+  }
+
+  app.get('/account/login', async (req, reply) => {
+    const state = randomBytes(24).toString('base64url');
+    const challenge = createHash('sha256').update(randomBytes(32)).digest('base64url');
+    const cookie = [
+      `${STATE_COOKIE}=${state}`,
+      'Path=/account',
+      'HttpOnly',
+      'SameSite=Lax',
+      'Max-Age=600',
+      ...(opts.production ? ['Secure'] : []),
+    ].join('; ');
+    const params = new URLSearchParams({
+      client_id: ACCOUNT_CLIENT_ID,
+      response_type: 'code',
+      scope: 'openid',
+      redirect_uri: `${opts.issuer}/account/callback`,
+      state,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      ui_locales: localeFor(req),
+    });
+    return reply.header('set-cookie', cookie).redirect(`/oauth/authorize?${params}`, 303);
+  });
+
+  app.get('/account/callback', async (req, reply) => {
+    const q = req.query as { state?: unknown; error?: unknown };
+    const expected = readCookie(req, STATE_COOKIE) ?? '';
+    const got = typeof q.state === 'string' ? q.state : '';
+    const ok =
+      expected.length > 0 &&
+      expected.length === got.length &&
+      timingSafeEqual(Buffer.from(expected), Buffer.from(got));
+    reply.header(
+      'set-cookie',
+      `${STATE_COOKIE}=; Path=/account; Max-Age=0; HttpOnly; SameSite=Lax`,
+    );
+    if (!ok || q.error) return reply.redirect('/account/login', 303);
+    // A sessão SSO já foi criada pelo login; o code não é usado pelo painel e expira em 60 s.
+    return reply.redirect('/account', 303);
+  });
+
+  function overview(user: UserRecord, locale: Locale): string {
+    const tr = (k: MessageKey) => escapeHtml(t(locale, k));
+    const verified = user.email_verified
+      ? `<span class="badge badge-ok">${tr('verifiedYes')}</span>`
+      : `<span class="badge badge-warn">${tr('verifiedNo')}</span>`;
+    const mfa = user.mfa_email_enabled
+      ? `<span class="badge badge-ok">${tr('mfaStatusOn')}</span>`
+      : `<span class="badge badge-warn">${tr('mfaStatusOff')}</span>`;
+    return `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h1>${escapeHtml(user.display_name)}</h1></div>
+<dl class="kv">
+  <dt>${tr('accountId')}</dt><dd><code>${escapeHtml(user.id)}</code></dd>
+  <dt>${tr('emailLabel')}</dt><dd>${escapeHtml(user.email)} ${verified}</dd>
+  <dt>${tr('memberSince')}</dt><dd>${escapeHtml(formatDate(new Date(user.created_at), locale))}</dd>
+  <dt>${tr('navSecurity')}</dt><dd>${mfa}</dd>
+</dl>`;
+  }
+
+  function security(
+    user: UserRecord,
+    locale: Locale,
+    notice?: { kind: 'error' | 'success'; key: MessageKey },
+  ): string {
+    const tr = (k: MessageKey) => escapeHtml(t(locale, k));
+    const action = user.mfa_email_enabled ? 'disable' : 'enable';
+    const status = user.mfa_email_enabled
+      ? `<span class="badge badge-ok">${tr('mfaStatusOn')}</span>`
+      : `<span class="badge badge-warn">${tr('mfaStatusOff')}</span>`;
+    return `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h1>${tr('securityTitle')}</h1></div>
+${notice ? alertBox(notice.kind, t(locale, notice.key)) : ''}
+<section class="card-block">
+  <h2>${tr('mfaTitle')}</h2>
+  <p>${status}</p>
+  <p class="hint">${tr('mfaEnableLead')}</p>
+  <form method="post" action="/account/security/mfa/start?lang=${encodeURIComponent(locale)}">
+    <input type="hidden" name="action" value="${action}">
+    <button class="btn${action === 'disable' ? ' btn-ghost' : ''}" type="submit">${tr(action === 'enable' ? 'mfaEnable' : 'mfaDisable')}</button>
+  </form>
+</section>
+<section class="card-block">
+  <h2>${tr('password')}</h2>
+  <a class="btn btn-ghost" href="/account/password/forgot?lang=${encodeURIComponent(locale)}">${tr('changePasswordLink')}</a>
+</section>`;
+  }
+
+  function page(locale: Locale, active: 'overview' | 'security', title: string, content: string) {
+    return accountPage({
+      locale,
+      active,
+      title,
+      content,
+      signOutHref: `/oauth/logout?client_id=${ACCOUNT_CLIENT_ID}`,
+    });
+  }
+
+  app.get('/account', async (req, reply) => {
+    const user = await requireUser(req, reply);
+    if (!user) return reply;
+    const locale = localeFor(req, user);
+    return send(
+      reply,
+      200,
+      page(locale, 'overview', t(locale, 'accountTitle'), overview(user, locale)),
+    );
+  });
+
+  app.get('/account/security', async (req, reply) => {
+    const user = await requireUser(req, reply);
+    if (!user) return reply;
+    const locale = localeFor(req, user);
+    return send(
+      reply,
+      200,
+      page(locale, 'security', t(locale, 'securityTitle'), security(user, locale)),
+    );
+  });
+
+  const actionSchema = z.enum(['enable', 'disable']);
+
+  app.post(
+    '/account/security/mfa/start',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const user = await requireUser(req, reply);
+      if (!user) return reply;
+      const locale = localeFor(req, user);
+      if (!sameOrigin(req)) return reply.code(403).send();
+      const action = actionSchema.safeParse((req.body as { action?: unknown } | undefined)?.action);
+      if (!action.success || (action.data === 'enable') === user.mfa_email_enabled) {
+        return send(
+          reply,
+          400,
+          page(locale, 'security', t(locale, 'securityTitle'), security(user, locale)),
+        );
+      }
+      if (action.data === 'enable' && !user.email_verified) {
+        return send(
+          reply,
+          422,
+          page(
+            locale,
+            'security',
+            t(locale, 'securityTitle'),
+            security(user, locale, { kind: 'error', key: 'mfaNeedsVerified' }),
+          ),
+        );
+      }
+      const code = await createMfaChallenge(db, opts.mfaKey, user.id, action.data, null);
+      if (!code) {
+        return send(
+          reply,
+          429,
+          page(
+            locale,
+            'security',
+            t(locale, 'securityTitle'),
+            security(user, locale, { kind: 'error', key: 'mfaTooMany' }),
+          ),
+        );
+      }
+      await enqueueEmail(db, opts.mail, {
+        userId: user.id,
+        to: user.email,
+        template: 'mfa_code',
+        locale: user.preferred_locale,
+        vars: { code, purpose: action.data, minutes: MFA_CODE_TTL_MINUTES, issuer: opts.issuer },
+      });
+      return send(
+        reply,
+        200,
+        page(
+          locale,
+          'security',
+          t(locale, 'mfaConfirmTitle'),
+          confirmForm(locale, user, action.data),
+        ),
+      );
+    },
+  );
+
+  function confirmForm(
+    locale: Locale,
+    user: UserRecord,
+    action: 'enable' | 'disable',
+    notice?: MessageKey,
+  ): string {
+    const tr = (k: MessageKey, v?: Record<string, string>) => escapeHtml(t(locale, k, v));
+    return `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h1>${tr('mfaConfirmTitle')}</h1>
+<p>${tr('mfaConfirmLead', { email: maskEmail(user.email) })}</p></div>${notice ? alertBox('error', t(locale, notice)) : ''}
+<form method="post" action="/account/security/mfa/confirm?lang=${encodeURIComponent(locale)}" novalidate>
+  <input type="hidden" name="action" value="${action}">
+  <div class="field"><label for="code">${tr('mfaCode')}</label>
+  <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required class="code-input"></div>
+  ${primaryButton(t(locale, 'mfaConfirmSubmit'))}
+</form>
+<p class="alt"><a href="/account/security?lang=${encodeURIComponent(locale)}">${tr('cancel')}</a></p>`;
+  }
+
+  app.post(
+    '/account/security/mfa/confirm',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const user = await requireUser(req, reply);
+      if (!user) return reply;
+      const locale = localeFor(req, user);
+      if (!sameOrigin(req)) return reply.code(403).send();
+      const body = (req.body ?? {}) as { action?: unknown; code?: unknown };
+      const action = actionSchema.safeParse(body.action);
+      const code = z.string().max(16).safeParse(body.code);
+      if (!action.success) return reply.code(400).send();
+      const result = code.success
+        ? await verifyMfaChallenge(
+            db,
+            opts.mfaKey,
+            { userId: user.id, purpose: action.data },
+            code.data,
+          )
+        : 'invalid';
+      await audit(db, {
+        actorUserId: user.id,
+        actorType: 'user',
+        action: action.data === 'enable' ? 'account.mfa_enable' : 'account.mfa_disable',
+        outcome: result === 'ok' ? 'success' : 'failure',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+        metadata: result === 'ok' ? {} : { reason: result },
+      });
+      if (result !== 'ok') {
+        return send(
+          reply,
+          401,
+          page(
+            locale,
+            'security',
+            t(locale, 'mfaConfirmTitle'),
+            confirmForm(
+              locale,
+              user,
+              action.data,
+              result === 'locked' ? 'mfaLocked' : 'mfaInvalid',
+            ),
+          ),
+        );
+      }
+      const enabled = action.data === 'enable';
+      await db.query('update users set mfa_email_enabled = $2, updated_at = now() where id = $1', [
+        user.id,
+        enabled,
+      ]);
+      await enqueueEmail(db, opts.mail, {
+        userId: user.id,
+        to: user.email,
+        template: enabled ? 'mfa_enabled' : 'mfa_disabled',
+        locale: user.preferred_locale,
+        vars: {
+          name: user.display_name,
+          date: formatDate(new Date(), user.preferred_locale),
+          issuer: opts.issuer,
+        },
+      });
+      const updated = { ...user, mfa_email_enabled: enabled };
+      return send(
+        reply,
+        200,
+        page(
+          locale,
+          'security',
+          t(locale, 'securityTitle'),
+          security(updated, locale, {
+            kind: 'success',
+            key: enabled ? 'mfaEnabledDone' : 'mfaDisabledDone',
+          }),
+        ),
+      );
+    },
+  );
+}

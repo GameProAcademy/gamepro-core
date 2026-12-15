@@ -174,4 +174,27 @@ const ART = `
 .mark-cross{stroke:var(--primary);stroke-width:2.5;stroke-linecap:square}.mark-dot{fill:var(--primary)}
 .rank{color:var(--primary)}`;
 
-export const ID_CSS = [FONT_FACES, TOKENS, BASE, SHELL, HERO, PANEL, MOTION, ART].join('\n');
+const ACCOUNT = `
+.account{max-width:var(--content-max);margin:0 auto;padding:8px clamp(16px,3vw,40px) 40px;display:grid;grid-template-columns:260px minmax(0,1fr);gap:clamp(16px,2.5vw,32px);align-items:start}
+.side-nav{gap:6px;justify-content:flex-start;padding:20px}
+.side-nav .eyebrow{margin-bottom:8px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--radius-sm);color:var(--muted-foreground);text-decoration:none;font:600 14px/1.2 var(--font-sans);border:1px solid transparent;transition:background-color .15s,color .15s,border-color .15s}
+.nav-item svg{width:16px;height:16px;flex:none}
+.nav-item:hover{background:var(--muted);color:var(--foreground)}
+.nav-item.active{background:oklch(0.9 0.19 131 / 10%);border-color:oklch(0.9 0.19 131 / 35%);color:var(--primary)}
+.account-content{justify-content:flex-start;min-height:420px}
+.kv{display:grid;grid-template-columns:minmax(140px,220px) minmax(0,1fr);gap:14px 24px;margin:0}
+.kv dt{color:var(--muted-foreground);font-size:14px}
+.kv dd{margin:0;word-break:break-word}
+.kv code{font-family:var(--font-mono);font-size:13px;color:var(--context)}
+.badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font:700 11px/1.4 var(--font-display);letter-spacing:.12em;text-transform:uppercase;border:1px solid}
+.badge-ok{color:var(--success);border-color:oklch(0.72 0.15 155 / 45%);background:oklch(0.72 0.15 155 / 12%)}
+.badge-warn{color:var(--warning);border-color:oklch(0.75 0.16 52 / 45%);background:oklch(0.75 0.16 52 / 12%)}
+.card-block{border:1px solid var(--border);border-radius:var(--radius-sm);padding:18px;display:flex;flex-direction:column;gap:12px;background:oklch(0.17 0.013 252 / 70%);max-width:720px}
+.card-block .btn{width:auto;align-self:flex-start}
+.code-input{font:700 24px/1 var(--font-mono);letter-spacing:.4em;text-align:center}
+@media (max-width:860px){.account{grid-template-columns:minmax(0,1fr)}.side-nav{flex-direction:row;flex-wrap:wrap;align-items:center}.side-nav .eyebrow{width:100%}.kv{grid-template-columns:minmax(0,1fr)}.kv dd{margin-bottom:6px}}`;
+
+export const ID_CSS = [FONT_FACES, TOKENS, BASE, SHELL, HERO, PANEL, ACCOUNT, MOTION, ART].join(
+  '\n',
+);

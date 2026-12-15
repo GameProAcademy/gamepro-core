@@ -19,6 +19,8 @@ export interface UserRecord {
   email_verified: boolean;
   display_name: string;
   preferred_locale: Locale;
+  mfa_email_enabled: boolean;
+  created_at: string;
 }
 
 export const registrationSchema = z.object({
@@ -35,10 +37,24 @@ export function normalizeEmail(email: string): string {
 
 const SELECT_USER = `
   select u.id, u.status, e.email, (e.verified_at is not null) as email_verified,
-         p.display_name, p.preferred_locale
+         p.display_name, p.preferred_locale, u.mfa_email_enabled, u.created_at
     from users u
     join user_emails e on e.user_id = u.id and e.is_primary
     join user_profiles p on p.user_id = u.id`;
+
+export async function findUserByEmail(db: Db, email: string): Promise<UserRecord | undefined> {
+  return one<UserRecord>(db, `${SELECT_USER} where e.email_normalized = $1`, [
+    normalizeEmail(email),
+  ]);
+}
+
+/** p***r@example.com — para mostrar onde o código foi enviado sem expor o endereço inteiro. */
+export function maskEmail(email: string): string {
+  const [local = '', domain = ''] = email.split('@');
+  const head = local.slice(0, 1);
+  const tail = local.length > 2 ? local.slice(-1) : '';
+  return `${head}***${tail}@${domain}`;
+}
 
 export async function findUserById(db: Db, id: string): Promise<UserRecord | undefined> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;

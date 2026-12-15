@@ -115,6 +115,39 @@ ${footer(opts.locale)}`,
   );
 }
 
+/** Painel da conta: navegação lateral + conteúdo amplo (empilha no mobile). */
+export function accountPage(opts: {
+  locale: Locale;
+  active: 'overview' | 'security';
+  title: string;
+  content: string;
+  signOutHref: string;
+}): string {
+  const l = encodeURIComponent(opts.locale);
+  const item = (
+    key: 'overview' | 'security',
+    href: string,
+    label: MessageKey,
+    ic: 'rank' | 'shield',
+  ) =>
+    `<a class="nav-item${opts.active === key ? ' active' : ''}" href="${href}?lang=${l}"${opts.active === key ? ' aria-current="page"' : ''}>${icon(ic)}${tr(opts.locale, label)}</a>`;
+  return document(
+    opts.title,
+    opts.locale,
+    `${topbar(opts.locale)}
+<main id="main" class="account">
+  <nav class="side-nav panel" aria-label="${tr(opts.locale, 'accountTitle')}">
+    <span class="eyebrow">${tr(opts.locale, 'accountTitle')}</span>
+    ${item('overview', '/account', 'navOverview', 'rank')}
+    ${item('security', '/account/security', 'navSecurity', 'shield')}
+    <a class="nav-item" href="${escapeHtml(opts.signOutHref)}">${icon('arrow')}${tr(opts.locale, 'signOut')}</a>
+  </nav>
+  <section class="panel hud-corners rise account-content">${opts.content}</section>
+</main>
+${footer(opts.locale)}`,
+  );
+}
+
 /** Página simples (compatibilidade): mesmo shell, conteúdo livre num painel. */
 export function page(title: string, body: string, lang: Locale = 'pt-BR'): string {
   return document(

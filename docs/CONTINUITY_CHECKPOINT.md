@@ -8,8 +8,15 @@
 - `main`: PRs #1–#6 mergeados com aprovação explícita do dono e CI verde (#4 hash de tokens bearer,
   ADR-0007; #5 design system GamePro/CS2, `docs/design/DESIGN_SYSTEM.md`; #6 verificação de e-mail,
   recuperação de senha e outbox, ADR-0008, migration 0003). Auditoria: `docs/audits/2026-12-15-staging-audit.md`.
-- Fase 2 restante: MFA (TOTP + recovery codes), passkeys, área da conta (perfil, sessões/dispositivos,
-  troca de senha e de e-mail).
+- PRs abertos (aguardando aprovação de merge do dono):
+  - #8 `feat/email-cs2pro-template` — e-mails com o template real do CS2 PRO (só o logo muda).
+  - #9 `feat/id-mfa-email-autologin` (empilhado sobre o #8) — MFA por e-mail, autologin por link, painel
+    `/account` e `/account/security` (ADR-0009, migration 0004).
+- Decisão do dono (15/12): MFA por código enviado por e-mail (não TOTP); autologin.
+- Domínio de produção informado `hub.gaamepro.gg`: **NXDOMAIN** em 15/12 (o domínio não existe no DNS do .gg);
+  `gamepro.gg` existe (Cloudflare) e `hub.gamepro.gg` não tem registro. Aguardando confirmação do dono.
+- Fase 2 restante: passkeys, sessões/dispositivos, apps conectados, perfil/preferências, troca de e-mail,
+  MFA obrigatória para admins (com RBAC).
 - **Staging validado após #4–#6** (deploy `aecee0e3`): OIDC 14/14, hash de tokens, verificação de e-mail e
   recuperação de senha completas em staging (`docs/audits/2026-12-15-staging-audit.md`). Nenhum e-mail real
   enviado (`MAIL_TRANSPORT=outbox`).

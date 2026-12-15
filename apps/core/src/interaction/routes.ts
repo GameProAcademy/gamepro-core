@@ -4,8 +4,24 @@ import type { InteractionResults } from 'oidc-provider';
 import { z } from 'zod';
 import type { Db } from '../db/db.js';
 import type { Locale } from '../identity/users.js';
-import { authenticate, LOCALES, registerUser, registrationSchema } from '../identity/users.js';
+import {
+  authenticate,
+  findUserByEmail,
+  findUserById,
+  LOCALES,
+  maskEmail,
+  registerUser,
+  registrationSchema,
+} from '../identity/users.js';
 import { audit } from '../lib/audit.js';
+import {
+  createMfaChallenge,
+  MFA_CODE_TTL_MINUTES,
+  signInUserForInteraction,
+  verifyMfaChallenge,
+} from '../identity/mfa.js';
+import { consumeToken, issueToken, peekToken } from '../identity/tokens.js';
+import { enqueueEmail } from '../mail/outbox.js';
 import { sendVerificationEmail } from '../account/routes.js';
 import type { MailConfig } from '../mail/outbox.js';
 import { LANGUAGE_NAMES, resolveLocale, t } from '../i18n/messages.js';
@@ -66,7 +82,7 @@ function renderForm(
        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256"></div>
        ${primaryButton(t(locale, 'signIn'))}
      </form>
-     <p class="alt"><a href="/account/password/forgot?lang=${encodeURIComponent(locale)}">${tr('forgotLink')}</a></p>
+     <p class="alt"><a href="/account/password/forgot?lang=${encodeURIComponent(locale)}">${tr('forgotLink')}</a> · <a href="${base}/link">${tr('linkRequest')}</a></p>
      <div class="divider">${tr('noAccount')}</div>
      <a class="btn btn-ghost" href="${base}?mode=register">${tr('createAccount')}</a>
      <p class="alt"><a href="${base}/abort">${tr('cancel')}</a></p>`,
@@ -77,7 +93,13 @@ export function registerInteractionRoutes(
   app: FastifyInstance,
   provider: Provider,
   db: Db,
-  limits: { loginRateLimit: number; issuer: string; mail: MailConfig },
+  limits: {
+    loginRateLimit: number;
+    issuer: string;
+    mail: MailConfig;
+    mfaKey: Buffer;
+    linkRateLimit: number;
+  },
 ): void {
   async function load(req: FastifyRequest, reply: FastifyReply): Promise<Interaction | null> {
     try {
@@ -184,7 +206,9 @@ export function registerInteractionRoutes(
       outcome: result.ok ? 'success' : 'failure',
       ip: req.ip,
       userAgent: req.headers['user-agent'] ?? null,
-      metadata: result.ok ? {} : { reason: result.reason },
+      metadata: result.ok
+        ? { mfa_required: result.user.mfa_email_enabled }
+        : { reason: result.reason },
     });
     if (!result.ok) {
       const key: MessageKey =
@@ -194,7 +218,320 @@ export function registerInteractionRoutes(
         .type('text/html')
         .send(renderForm(uid, locale, await appName(interaction), 'login', key, email));
     }
-    return finish(req, reply, { login: { accountId: result.user.id, remember: true } });
+    if (result.user.mfa_email_enabled) {
+      const sent = await sendSignInCode(
+        result.user.id,
+        result.user.email,
+        result.user.preferred_locale,
+        uid,
+      );
+      if (!sent) {
+        return reply
+          .code(429)
+          .type('text/html')
+          .send(renderForm(uid, locale, await appName(interaction), 'login', 'mfaTooMany', email));
+      }
+      return reply.redirect(`/interaction/${encodeURIComponent(uid)}/mfa`, 303);
+    }
+    return finish(req, reply, {
+      login: { accountId: result.user.id, remember: true, amr: ['pwd'] },
+    });
+  });
+
+  async function sendSignInCode(
+    userId: string,
+    email: string,
+    userLocale: Locale,
+    uid: string,
+  ): Promise<boolean> {
+    const code = await createMfaChallenge(db, limits.mfaKey, userId, 'sign_in', uid);
+    if (!code) return false;
+    await enqueueEmail(db, limits.mail, {
+      userId,
+      to: email,
+      template: 'mfa_code',
+      locale: userLocale,
+      vars: { code, purpose: 'sign_in', minutes: MFA_CODE_TTL_MINUTES, issuer: limits.issuer },
+    });
+    await audit(db, {
+      actorUserId: userId,
+      actorType: 'user',
+      action: 'auth.mfa_code_sent',
+      outcome: 'success',
+    });
+    return true;
+  }
+
+  function mfaForm(
+    uid: string,
+    locale: Locale,
+    email: string,
+    notice?: { kind: 'error' | 'success'; key: MessageKey },
+  ): string {
+    const tr = (k: MessageKey, v?: Record<string, string>) => escapeHtml(t(locale, k, v));
+    const base = `/interaction/${encodeURIComponent(uid)}`;
+    return authPage({
+      locale,
+      title: t(locale, 'mfaTitle'),
+      panel: `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h2>${tr('mfaTitle')}</h2>
+       <p>${tr('mfaLead', { email: maskEmail(email) })}</p></div>${notice ? alertBox(notice.kind, t(locale, notice.key)) : ''}
+       <form method="post" action="${base}/mfa" novalidate>
+         <div class="field"><label for="code">${tr('mfaCode')}</label>
+         <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" required class="code-input"></div>
+         ${primaryButton(t(locale, 'mfaSubmit'))}
+       </form>
+       <form method="post" action="${base}/mfa/resend"><button class="btn btn-ghost" type="submit">${tr('mfaResend')}</button></form>
+       <p class="alt"><a href="${base}/abort">${tr('cancel')}</a></p>`,
+    });
+  }
+
+  async function mfaContext(req: FastifyRequest, reply: FastifyReply) {
+    const { uid } = uidParams.parse(req.params);
+    const interaction = await load(req, reply);
+    if (!interaction) return null;
+    if (interaction.uid !== uid || interaction.prompt.name !== 'login') {
+      reply.code(400).send();
+      return null;
+    }
+    const userId = await signInUserForInteraction(db, uid);
+    if (!userId) {
+      reply.redirect(`/interaction/${encodeURIComponent(uid)}`, 303);
+      return null;
+    }
+    const user = await findUserById(db, userId);
+    if (!user || user.status !== 'active') {
+      reply.redirect(`/interaction/${encodeURIComponent(uid)}`, 303);
+      return null;
+    }
+    return { uid, interaction, user, locale: localeOf(req, interaction) };
+  }
+
+  app.get('/interaction/:uid/mfa', async (req, reply) => {
+    const c = await mfaContext(req, reply);
+    if (!c) return reply;
+    return reply.type('text/html').send(mfaForm(c.uid, c.locale, c.user.email));
+  });
+
+  app.post('/interaction/:uid/mfa', strict, async (req, reply) => {
+    const c = await mfaContext(req, reply);
+    if (!c) return reply;
+    const code = z
+      .string()
+      .max(16)
+      .safeParse((req.body as { code?: unknown } | undefined)?.code);
+    const result = code.success
+      ? await verifyMfaChallenge(
+          db,
+          limits.mfaKey,
+          { userId: c.user.id, purpose: 'sign_in', interactionUid: c.uid },
+          code.data,
+        )
+      : 'invalid';
+    await audit(db, {
+      actorUserId: c.user.id,
+      actorType: 'user',
+      action: 'auth.mfa_verify',
+      outcome: result === 'ok' ? 'success' : 'failure',
+      ip: req.ip,
+      userAgent: req.headers['user-agent'] ?? null,
+      metadata: result === 'ok' ? {} : { reason: result },
+    });
+    if (result === 'ok') {
+      return finish(req, reply, {
+        login: { accountId: c.user.id, remember: true, amr: ['pwd', 'otp'] },
+      });
+    }
+    return reply
+      .code(401)
+      .type('text/html')
+      .send(
+        mfaForm(c.uid, c.locale, c.user.email, {
+          kind: 'error',
+          key: result === 'locked' ? 'mfaLocked' : 'mfaInvalid',
+        }),
+      );
+  });
+
+  app.post(
+    '/interaction/:uid/mfa/resend',
+    { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const c = await mfaContext(req, reply);
+      if (!c) return reply;
+      const sent = await sendSignInCode(c.user.id, c.user.email, c.user.preferred_locale, c.uid);
+      return reply
+        .code(sent ? 200 : 429)
+        .type('text/html')
+        .send(
+          mfaForm(
+            c.uid,
+            c.locale,
+            c.user.email,
+            sent ? { kind: 'success', key: 'mfaResent' } : { kind: 'error', key: 'mfaTooMany' },
+          ),
+        );
+    },
+  );
+
+  // ── Link de acesso por e-mail (autologin) ──────────────────────────────────
+  // Preso à interação OIDC (cookie de interação com path /interaction/<uid>): só funciona no navegador que
+  // pediu. Contas com MFA não recebem link (o link provaria só o e-mail, um fator).
+  function linkForm(
+    uid: string,
+    locale: Locale,
+    notice?: { kind: 'error' | 'success'; key: MessageKey },
+  ): string {
+    const tr = (k: MessageKey) => escapeHtml(t(locale, k));
+    const base = `/interaction/${encodeURIComponent(uid)}`;
+    return authPage({
+      locale,
+      title: t(locale, 'linkTitle'),
+      panel: `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h2>${tr('linkTitle')}</h2><p>${tr('linkLead')}</p></div>
+       ${notice ? alertBox(notice.kind, t(locale, notice.key)) : ''}
+       <form method="post" action="${base}/link" novalidate>
+         <div class="field"><label for="email">${tr('email')}</label>
+         <input id="email" name="email" type="email" autocomplete="email" required maxlength="254"></div>
+         ${primaryButton(t(locale, 'linkSubmit'))}
+       </form>
+       <p class="alt"><a href="${base}">${tr('signIn')}</a></p>`,
+    });
+  }
+
+  app.get('/interaction/:uid/link', async (req, reply) => {
+    const { uid } = uidParams.parse(req.params);
+    const interaction = await load(req, reply);
+    if (!interaction) return reply;
+    if (interaction.uid !== uid || interaction.prompt.name !== 'login')
+      return reply.code(400).send();
+    return reply.type('text/html').send(linkForm(uid, localeOf(req, interaction)));
+  });
+
+  app.post(
+    '/interaction/:uid/link',
+    { config: { rateLimit: { max: limits.linkRateLimit, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { uid } = uidParams.parse(req.params);
+      const interaction = await load(req, reply);
+      if (!interaction) return reply;
+      if (interaction.uid !== uid || interaction.prompt.name !== 'login')
+        return reply.code(400).send();
+      const locale = localeOf(req, interaction);
+      const email = z
+        .email()
+        .max(254)
+        .safeParse((req.body as { email?: unknown } | undefined)?.email);
+      if (email.success) {
+        const user = await findUserByEmail(db, email.data);
+        if (user && user.status === 'active' && !user.mfa_email_enabled) {
+          const token = await issueToken(db, user.id, 'login_link', req.ip, uid);
+          if (token) {
+            const url = `${limits.issuer}/interaction/${encodeURIComponent(uid)}/link/confirm?token=${token}`;
+            await enqueueEmail(db, limits.mail, {
+              userId: user.id,
+              to: user.email,
+              template: 'login_link',
+              locale: user.preferred_locale,
+              vars: { url },
+            });
+          }
+          await audit(db, {
+            actorUserId: user.id,
+            actorType: 'user',
+            action: 'auth.login_link_requested',
+            outcome: token ? 'success' : 'denied',
+            ip: req.ip,
+            userAgent: req.headers['user-agent'] ?? null,
+          });
+        }
+      }
+      // Resposta idêntica exista ou não a conta (anti-enumeração).
+      return reply
+        .type('text/html')
+        .send(linkForm(uid, locale, { kind: 'success', key: 'linkSent' }));
+    },
+  );
+
+  function linkError(reply: FastifyReply, locale: Locale, key: MessageKey) {
+    return reply
+      .code(400)
+      .type('text/html')
+      .send(
+        statePage({
+          locale,
+          kind: 'error',
+          heading: t(locale, 'linkConfirmTitle'),
+          lead: t(locale, key),
+        }),
+      );
+  }
+
+  app.get('/interaction/:uid/link/confirm', async (req, reply) => {
+    const { uid } = uidParams.parse(req.params);
+    const locale = resolveLocale(req.headers['accept-language']);
+    const raw = z
+      .string()
+      .max(64)
+      .safeParse((req.query as { token?: unknown }).token);
+    const peek = raw.success ? await peekToken(db, raw.data, 'login_link') : null;
+    if (!peek || peek.context !== uid) return linkError(reply, locale, 'tokenInvalid');
+    // GET não consome (scanners de link em e-mail).
+    return reply.type('text/html').send(
+      authPage({
+        locale,
+        title: t(locale, 'linkConfirmTitle'),
+        panel: `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h2>${escapeHtml(t(locale, 'linkConfirmTitle'))}</h2><p>${escapeHtml(t(locale, 'linkConfirmLead'))}</p></div>
+         <form method="post" action="/interaction/${encodeURIComponent(uid)}/link/confirm">
+         <input type="hidden" name="token" value="${escapeHtml(raw.success ? raw.data : '')}">
+         ${primaryButton(t(locale, 'linkConfirmSubmit'))}</form>`,
+      }),
+    );
+  });
+
+  app.post('/interaction/:uid/link/confirm', strict, async (req, reply) => {
+    const { uid } = uidParams.parse(req.params);
+    const raw = z
+      .string()
+      .max(64)
+      .safeParse((req.body as { token?: unknown } | undefined)?.token);
+    const interaction: Interaction | null = await provider
+      .interactionDetails(req.raw, reply.raw)
+      .catch(() => null);
+    const locale = interaction
+      ? localeOf(req, interaction)
+      : resolveLocale(req.headers['accept-language']);
+    const peek = raw.success ? await peekToken(db, raw.data, 'login_link') : null;
+    if (!peek || peek.context !== uid) return linkError(reply, locale, 'tokenInvalid');
+    // Navegador diferente do que pediu o link: não consome, não entra.
+    if (!interaction || interaction.uid !== uid || interaction.prompt.name !== 'login') {
+      await audit(db, {
+        actorUserId: peek.userId,
+        actorType: 'user',
+        action: 'auth.login_link_used',
+        outcome: 'denied',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+        metadata: { reason: 'browser_mismatch' },
+      });
+      return linkError(reply, locale, 'linkWrongBrowser');
+    }
+    const userId = raw.success ? await consumeToken(db, raw.data, 'login_link', uid) : null;
+    const user = userId ? await findUserById(db, userId) : undefined;
+    if (!user || user.status !== 'active' || user.mfa_email_enabled)
+      return linkError(reply, locale, 'tokenInvalid');
+    // Quem abriu o link provou posse do e-mail.
+    await db.query(
+      'update user_emails set verified_at = coalesce(verified_at, now()) where user_id = $1 and is_primary',
+      [user.id],
+    );
+    await audit(db, {
+      actorUserId: user.id,
+      actorType: 'user',
+      action: 'auth.login_link_used',
+      outcome: 'success',
+      ip: req.ip,
+      userAgent: req.headers['user-agent'] ?? null,
+    });
+    return finish(req, reply, { login: { accountId: user.id, remember: true, amr: ['email'] } });
   });
 
   app.post(
