@@ -29,6 +29,8 @@ Produção terá valores próprios — nunca reutilizar os do staging.
 2. `select version from schema_migrations` no Supabase do Core.
 3. `STAGING_URL=<url> pnpm --filter @gamepro/core exec tsx scripts/smoke-staging.ts` → todos PASS
    (exige o client `staging-smoke`, redirect `http://localhost:5173/callback`, que nunca é chamado).
+4. Fluxos de conta: `STAGE=register|verify|forgot|reset tsx scripts/smoke-staging-account.ts`; os links
+   (`VERIFY_TOKEN`, `RESET_TOKEN`) vêm do `email_outbox` (`set local role core_app`).
 
 ## Operar o banco como administrador
 

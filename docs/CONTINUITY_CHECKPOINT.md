@@ -9,10 +9,13 @@
   ADR-0007; #5 design system GamePro/CS2, `docs/design/DESIGN_SYSTEM.md`; #6 verificação de e-mail,
   recuperação de senha e outbox, ADR-0008, migration 0003). Auditoria: `docs/audits/2026-12-15-staging-audit.md`.
 - Fase 2 restante: MFA (TOTP + recovery codes), passkeys, área da conta (perfil, sessões/dispositivos,
-  troca de senha e de e-mail); validação em staging dos fluxos de e-mail após o deploy do #6.
+  troca de senha e de e-mail).
+- **Staging validado após #4–#6** (deploy `aecee0e3`): OIDC 14/14, hash de tokens, verificação de e-mail e
+  recuperação de senha completas em staging (`docs/audits/2026-12-15-staging-audit.md`). Nenhum e-mail real
+  enviado (`MAIL_TRANSPORT=outbox`).
 - **Staging no ar**: `https://core-staging-a5e20f92.up.railway.app` — Railway "GamePro Core"/`staging`,
-  serviço `core`, deploy `d767bd08` SUCCESS (commit `09304c6`). Config do serviço: `docs/runbooks/deploy.md`.
-- **Banco**: Supabase `gamepro-core` (ref `cmnzbrvyxocsesmklwgw`, us-east-1, free). Migrations 0001–0002
+  serviço `core`, deploy `aecee0e3` SUCCESS (commit `c9cbca9`). Config do serviço: `docs/runbooks/deploy.md`.
+- **Banco**: Supabase `gamepro-core` (ref `cmnzbrvyxocsesmklwgw`, us-east-1, free). Migrations 0001–0003
   aplicadas pelo pre-deploy; todas as tabelas com RLS, donas `core_app`, 0 grants para anon/authenticated;
   Data API testada de fora com a chave pública → 401/42501 em todas as tabelas.
 - **Validação E2E em staging**: `scripts/smoke-staging.ts` 14/14 PASS (cadastro pela tela, code+PKCE,
