@@ -498,6 +498,14 @@ describe('catálogo, checkout, portal e conta automática', () => {
   it('visitante assina pela página pública sem referência (conta criada só após pagamento)', async () => {
     const page = await new Browser(h.base).request('/subscribe?lang=fr');
     expect(page.status).toBe(200);
+    // O navegador bloqueia o redirect do formulário para a Stripe se a CSP não liberar o destino.
+    const csp = page.headers.get('content-security-policy') ?? '';
+    expect(csp).toMatch(
+      /form-action 'self'[^;]* https:\/\/checkout\.stripe\.com https:\/\/billing\.stripe\.com/,
+    );
+    expect(
+      (await new Browser(h.base).request('/account')).headers.get('content-security-policy'),
+    ).not.toContain('stripe.com');
     expect(await page.text()).toContain('price_brlMonth');
     const res = await new Browser(h.base).post('/subscribe?lang=fr', { price: 'price_brlMonth' });
     expect(location(res)).toMatch(/^https:\/\/checkout\.stripe\.com\//);
