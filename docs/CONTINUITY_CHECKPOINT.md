@@ -5,9 +5,10 @@
 
 ## Estado atual (2026-12-15)
 
-- `main` @ `3c4bc0f` (PRs #1 e #2 mergeados com aprovação do dono e CI verde).
+- `main` @ `09304c6` (PRs #1–#3 mergeados com aprovação do dono e CI verde). Auditoria: `docs/audits/2026-12-15-staging-audit.md`.
+- PR #4 `fix/hash-bearer-token-ids`: tokens bearer gravados como hash (ADR-0007).
 - **Staging no ar**: `https://core-staging-a5e20f92.up.railway.app` — Railway "GamePro Core"/`staging`,
-  serviço `core`, deploy `3a42dfec` SUCCESS (commit `3c4bc0f`). Config do serviço: `docs/runbooks/deploy.md`.
+  serviço `core`, deploy `d767bd08` SUCCESS (commit `09304c6`). Config do serviço: `docs/runbooks/deploy.md`.
 - **Banco**: Supabase `gamepro-core` (ref `cmnzbrvyxocsesmklwgw`, us-east-1, free). Migrations 0001–0002
   aplicadas pelo pre-deploy; todas as tabelas com RLS, donas `core_app`, 0 grants para anon/authenticated;
   Data API testada de fora com a chave pública → 401/42501 em todas as tabelas.

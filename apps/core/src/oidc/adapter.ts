@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Adapter, AdapterPayload } from 'oidc-provider';
 import type { Db } from '../db/db.js';
 import { one } from '../db/db.js';
@@ -37,6 +38,27 @@ function clientMetadata(row: ClientRow, box: SecretBox): AdapterPayload {
   return { ...base, token_endpoint_auth_method: 'none' };
 }
 
+/**
+ * Modelos cujo id É a credencial bearer entregue ao cliente. Guardamos só SHA-256(id): quem ler o
+ * banco (backup, operador, SQL injection) não obtém tokens utilizáveis. O `jti` é removido do payload
+ * gravado e reconstruído na leitura a partir do id apresentado. Ver ADR-0007.
+ */
+export const BEARER_MODELS = new Set([
+  'AccessToken',
+  'RefreshToken',
+  'AuthorizationCode',
+  'ClientCredentials',
+  'DeviceCode',
+  'BackchannelAuthenticationRequest',
+  'PushedAuthorizationRequest',
+]);
+
+export function storageId(model: string, id: string): string {
+  return BEARER_MODELS.has(model)
+    ? `sha256:${createHash('sha256').update(id).digest('base64url')}`
+    : id;
+}
+
 /** Adapter PostgreSQL para todos os modelos do oidc-provider. */
 export function createAdapterClass(db: Db, box: SecretBox) {
   return class PostgresAdapter implements Adapter {
@@ -48,6 +70,9 @@ export function createAdapterClass(db: Db, box: SecretBox) {
 
     async upsert(id: string, payload: AdapterPayload, expiresIn?: number): Promise<void> {
       if (this.#model === 'Client') throw new Error('Clientes são gerenciados pelo Admin do Core');
+      const hashed = BEARER_MODELS.has(this.#model);
+      const stored: AdapterPayload = hashed ? { ...payload } : payload;
+      if (hashed) delete stored.jti;
       await db.query(
         `insert into oidc_payloads (model, id, payload, grant_id, user_code, uid, expires_at)
          values ($1, $2, $3, $4, $5, $6,
@@ -57,8 +82,8 @@ export function createAdapterClass(db: Db, box: SecretBox) {
                user_code = excluded.user_code, uid = excluded.uid, expires_at = excluded.expires_at`,
         [
           this.#model,
-          id,
-          payload as Record<string, unknown>,
+          storageId(this.#model, id),
+          stored as Record<string, unknown>,
           payload.grantId ?? null,
           payload.userCode ?? null,
           payload.uid ?? null,
@@ -78,7 +103,8 @@ export function createAdapterClass(db: Db, box: SecretBox) {
         );
         return row ? clientMetadata(row, box) : undefined;
       }
-      return this.#findBy('id', id);
+      const found = await this.#findBy('id', storageId(this.#model, id));
+      return found && BEARER_MODELS.has(this.#model) ? { ...found, jti: id } : found;
     }
 
     findByUid(uid: string) {
@@ -107,12 +133,15 @@ export function createAdapterClass(db: Db, box: SecretBox) {
     async consume(id: string): Promise<void> {
       await db.query('update oidc_payloads set consumed_at = now() where model = $1 and id = $2', [
         this.#model,
-        id,
+        storageId(this.#model, id),
       ]);
     }
 
     async destroy(id: string): Promise<void> {
-      await db.query('delete from oidc_payloads where model = $1 and id = $2', [this.#model, id]);
+      await db.query('delete from oidc_payloads where model = $1 and id = $2', [
+        this.#model,
+        storageId(this.#model, id),
+      ]);
     }
 
     async revokeByGrantId(grantId: string): Promise<void> {
