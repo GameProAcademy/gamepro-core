@@ -37,7 +37,20 @@ export async function sessionUser(
   return { user, amr, loginTs: typeof session.loginTs === 'number' ? session.loginTs : 0 };
 }
 
+/** Páginas com formulários que redirecionam para a Stripe (Checkout/Portal): a CSP libera só esses destinos. */
+export const STRIPE_FORM_TARGETS = 'https://checkout.stripe.com https://billing.stripe.com';
+
 function send(reply: FastifyReply, code: number, body: string) {
+  const csp = reply.getHeader('content-security-policy');
+  if (typeof csp === 'string') {
+    reply.header(
+      'content-security-policy',
+      csp.replace(
+        /form-action ([^;]*)/,
+        (_m, v: string) => `form-action ${v} ${STRIPE_FORM_TARGETS}`,
+      ),
+    );
+  }
   return reply.code(code).type('text/html').header('cache-control', 'no-store').send(body);
 }
 
