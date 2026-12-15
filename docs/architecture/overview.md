@@ -28,10 +28,10 @@
 
 ## Estado por fase
 
-| Fase             | Estado                                                                                                                                     | Evidência                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| 0 Auditoria/ADRs | concluída                                                                                                                                  | ADRs 0001–0006, `operations/external-actions.md` |
-| 1 Fundação       | concluída localmente; CI no PR                                                                                                             | `pnpm verify` verde; workflow `ci.yml`           |
-| 2 GamePro ID     | **parcial**: OIDC/PKCE/SSO, login, cadastro, refresh com rotação, revogação, logout, i18n                                                  | 40 testes em `apps/core/test`                    |
-| 2 pendente       | verificação de e-mail, recuperação de senha, MFA (TOTP, recovery codes, passkeys), sessões/dispositivos, área de conta, backchannel logout | —                                                |
-| 3–10             | não iniciadas                                                                                                                              | —                                                |
+| Fase             | Estado                                                                                                                                     | Evidência                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| 0 Auditoria/ADRs | concluída                                                                                                                                  | ADRs 0001–0006, `operations/external-actions.md`                             |
+| 1 Fundação       | concluída                                                                                                                                  | CI verde na `main`; staging publicado e validado (`docs/runbooks/deploy.md`) |
+| 2 GamePro ID     | **parcial**: OIDC/PKCE/SSO, login, cadastro, refresh com rotação, revogação, logout, i18n                                                  | 40 testes em `apps/core/test`                                                |
+| 2 pendente       | verificação de e-mail, recuperação de senha, MFA (TOTP, recovery codes, passkeys), sessões/dispositivos, área de conta, backchannel logout | —                                                                            |
+| 3–10             | não iniciadas                                                                                                                              | —                                                                            |
