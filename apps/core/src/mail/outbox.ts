@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer';
 import type { Db } from '../db/db.js';
 import type { Locale } from '../identity/users.js';
-import type { TemplateName } from './templates.js';
+import type { EmailVars, TemplateName } from './templates.js';
 import { renderEmail } from './templates.js';
 
 export interface MailConfig {
@@ -36,7 +36,7 @@ export async function enqueueEmail(
     to: string;
     template: TemplateName;
     locale: Locale;
-    vars: { name?: string; url?: string };
+    vars: EmailVars;
   },
 ): Promise<void> {
   const rendered = renderEmail(msg.template, msg.locale, msg.vars);

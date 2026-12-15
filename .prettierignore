@@ -1,3 +1,5 @@
 pnpm-lock.yaml
 dist
 coverage
+apps/core/src/mail/cs2pro
+apps/core/test/fixtures/cs2pro-email

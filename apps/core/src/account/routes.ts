@@ -12,6 +12,7 @@ import { alertBox, authPage, escapeHtml, primaryButton, statePage } from '../int
 import { audit } from '../lib/audit.js';
 import type { MailConfig } from '../mail/outbox.js';
 import { enqueueEmail } from '../mail/outbox.js';
+import { formatDate } from '../mail/templates.js';
 
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 
@@ -276,7 +277,7 @@ ${primaryButton(t(locale, 'resetSubmit'))}
           to: user.email,
           template: 'password_changed',
           locale: user.preferred_locale,
-          vars: {},
+          vars: { date: formatDate(new Date(), user.preferred_locale), issuer: opts.issuer },
         });
       }
       await audit(db, {

@@ -257,6 +257,7 @@ describe('e-mails transacionais', () => {
           url: 'https://id.example/x?token=abc',
         });
         expect(r.subject.length).toBeGreaterThan(5);
+        expect(r.html).toContain('GAMEPRO CORE');
         expect(r.html).toContain(`lang="${l}"`);
         expect(r.html).not.toContain('<script>x</script>');
         expect(r.html).not.toMatch(/<img|src="http/i);
