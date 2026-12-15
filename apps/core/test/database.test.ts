@@ -102,6 +102,36 @@ describe('banco do Core', () => {
     await db.close();
   });
 
+  it('0007: tabela criada depois da policy de runtime também recebe core_app_runtime (ordem real do staging)', async () => {
+    const db = await createTestDbWithRuntimeRole();
+    // Simula a ordem do staging: tabela nova chega depois de o laço de policies já ter rodado.
+    await db.exec(
+      `create table late_table (id int primary key); alter table late_table enable row level security;`,
+    );
+    const before = await db.query(
+      `select 1 from pg_policies where tablename = 'late_table' and policyname = 'core_app_runtime'`,
+    );
+    expect(before).toEqual([]);
+    const { readFile } = await import('node:fs/promises');
+    const { join } = await import('node:path');
+    await db.exec(
+      await readFile(join(MIGRATIONS_DIR, '0007_runtime_policies_billing.sql'), 'utf8'),
+    );
+    const after = await db.query<{ roles: string }>(
+      `select array_to_string(roles, ',') as roles from pg_policies
+        where tablename = 'late_table' and policyname = 'core_app_runtime'`,
+    );
+    expect(after).toEqual([{ roles: 'core_app' }]);
+    // E a role de runtime grava nas tabelas de billing novas.
+    await db.exec(`grant select, insert, update, delete on late_table to core_app`);
+    await db.exec('set role core_app');
+    await db.query(`update billing_settings set value = '0' where key = 'trial_days'`);
+    const [s] = await db.query<{ n: number }>('select count(*)::int as n from billing_settings');
+    expect(s?.n).toBe(2);
+    await db.exec('reset role');
+    await db.close();
+  });
+
   it('migrations são idempotentes', async () => {
     const db = await createTestDb();
     expect(await migrate(db, MIGRATIONS_DIR)).toEqual([]);

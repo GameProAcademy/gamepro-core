@@ -23,7 +23,7 @@ const mailTimer = sender
     }, 5_000)
   : undefined;
 
-// Processador de eventos Stripe e expiração de carências (mesmo processo; ver ADR-0010).
+// Processador de eventos Stripe e expiração de carências (mesmo processo; ver ADR-0011).
 const billingCtx: BillingContext = {
   issuer: env.ISSUER,
   mail: { transport: env.MAIL_TRANSPORT, smtpUrl: env.SMTP_URL, from: env.MAIL_FROM },

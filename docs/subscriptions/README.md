@@ -1,7 +1,7 @@
 # GamePro Subscriptions & Billing 1.0
 
 Fontes da verdade: a **Stripe** para o financeiro, o **GamePro ID** para a identidade e o módulo Subscriptions
-do Core (`apps/core/src/billing/`) como controlador comercial. Decisões em `docs/adr/0010-subscriptions-billing.md`.
+do Core (`apps/core/src/billing/`) como controlador comercial. Decisões em `docs/adr/0011-subscriptions-billing.md`.
 
 | Documento                                            | Conteúdo                                                          |
 | ---------------------------------------------------- | ----------------------------------------------------------------- |
