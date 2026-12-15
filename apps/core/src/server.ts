@@ -1,9 +1,9 @@
 import { loadEnv } from './env.js';
-import { createPgDb } from './db/pg.js';
+import { createPgDb, sslFromEnv } from './db/pg.js';
 import { buildApp } from './app.js';
 
 const env = loadEnv();
-const db = createPgDb(env.DATABASE_URL, { ssl: env.DATABASE_SSL === 'true' });
+const db = createPgDb(env.DATABASE_URL, sslFromEnv(env));
 const { app } = await buildApp(env, db);
 
 const shutdown = async () => {
