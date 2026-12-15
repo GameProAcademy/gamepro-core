@@ -7,6 +7,7 @@ import type Provider from 'oidc-provider';
 import type { Db } from './db/db.js';
 import type { Env } from './env.js';
 import { ID_CSS } from './interaction/html.js';
+import { loadFont } from './ui/fonts.js';
 import { registerInteractionRoutes } from './interaction/routes.js';
 import { SecretBox } from './lib/secret-box.js';
 import { createProvider, isOidcPath } from './oidc/provider.js';
@@ -59,6 +60,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       directives: {
         defaultSrc: ["'none'"],
         styleSrc: ["'self'"],
+        fontSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
         formAction: ["'self'", ...(production ? [] : ['http:'])],
         frameAncestors: ["'none'"],
@@ -79,6 +81,15 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     } catch {
       return reply.code(503).send({ status: 'unavailable' });
     }
+  });
+  app.get('/assets/fonts/:file', async (req, reply) => {
+    const font = await loadFont((req.params as { file: string }).file);
+    if (!font) return reply.code(404).send();
+    return reply
+      .type('font/woff2')
+      .header('cache-control', 'public, max-age=31536000, immutable')
+      .header('access-control-allow-origin', '*')
+      .send(font);
   });
   app.get('/assets/id.css', async (_req, reply) =>
     reply.type('text/css').header('cache-control', 'public, max-age=3600').send(ID_CSS),

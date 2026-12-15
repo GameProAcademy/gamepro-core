@@ -44,6 +44,12 @@ importers:
       '@fastify/rate-limit':
         specifier: ^11.3.0
         version: 11.3.0
+      '@fontsource/chakra-petch':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource/ibm-plex-sans':
+        specifier: 5.3.1
+        version: 5.3.1
       '@node-rs/argon2':
         specifier: ^2.0.2
         version: 2.2.2
@@ -331,6 +337,12 @@ packages:
 
   '@fastify/rate-limit@11.3.0':
     resolution: {integrity: sha512-n+gmOdTRReRA+UGI/cPAvG4bW4FCDLofInXNkTX42/rkMPy/8ii8LsLWHUU1KC+jJRdBtOD9Zs+Js8168eS/4A==}
+
+  '@fontsource/chakra-petch@5.3.1':
+    resolution: {integrity: sha512-iaiiswPq+z+jp4eNJBheTqhEnU3ykOHTqHBVYqk/g1qOJBfWAFdzTR7d1iFGmL38ZEFdNIPw7PbYkADYdwb7UA==}
+
+  '@fontsource/ibm-plex-sans@5.3.1':
+    resolution: {integrity: sha512-hoPG0UApEs3Ih291ylTaf0nRsX8XJOC6xixDJrjyycEUtsNaEG7u4d2YSljBtxfeMtyBJYITGZXq2ssa1J4nQA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -1940,6 +1952,10 @@ snapshots:
       fastify-plugin: 6.0.1
       ip-address: 10.7.7
       toad-cache: 3.7.4
+
+  '@fontsource/chakra-petch@5.3.1': {}
+
+  '@fontsource/ibm-plex-sans@5.3.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:
