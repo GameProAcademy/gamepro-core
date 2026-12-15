@@ -9,11 +9,13 @@ import type { Db } from './db/db.js';
 import type { Env } from './env.js';
 import { ID_CSS } from './interaction/html.js';
 import { loadFont } from './ui/fonts.js';
+import { loadImage } from './ui/images.js';
 import { registerAccountRoutes } from './account/routes.js';
 import { ensureAccountClient, registerAccountPanel } from './account/panel.js';
 import { deriveMfaKey } from './identity/mfa.js';
 import type { MailConfig } from './mail/outbox.js';
 import { registerInteractionRoutes } from './interaction/routes.js';
+import { registerSiteRoutes } from './site/routes.js';
 import { SecretBox } from './lib/secret-box.js';
 import { migrationFiles, pendingMigrations } from './db/migrate.js';
 import { createProvider, isOidcPath } from './oidc/provider.js';
@@ -109,6 +111,18 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       .header('access-control-allow-origin', '*')
       .send(font);
   });
+  for (const dir of ['brand', 'email'] as const) {
+    app.get(`/assets/${dir}/:file`, async (req, reply) => {
+      const img = await loadImage(`${dir}/${(req.params as { file: string }).file}`);
+      if (!img) return reply.code(404).send({ error: 'not_found' });
+      reply
+        .type('image/png')
+        .header('cache-control', 'public, max-age=31536000, immutable')
+        .header('x-content-type-options', 'nosniff');
+      if (img.crossOrigin) reply.header('cross-origin-resource-policy', 'cross-origin');
+      return reply.send(img.body);
+    });
+  }
   app.get('/assets/id.css', async (_req, reply) =>
     reply.type('text/css').header('cache-control', 'public, max-age=3600').send(ID_CSS),
   );
@@ -128,6 +142,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
   });
   await ensureAccountClient(db, env.ISSUER);
   registerAccountPanel(app, provider, db, { issuer: env.ISSUER, mail, mfaKey, production });
+  registerSiteRoutes(app);
   registerAccountRoutes(app, db, {
     issuer: env.ISSUER,
     mail,

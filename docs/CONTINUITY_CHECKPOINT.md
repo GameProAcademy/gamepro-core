@@ -13,14 +13,14 @@
   `gamepro-core` sem pedir um a um, desde que `pnpm verify` e o CI estejam verdes. Não cobre produção, DNS,
   Lovable nem bancos do CS2 PRO/Academy.
 - Decisão do dono (15/12): MFA por código enviado por e-mail (não TOTP); autologin.
-- **Produção (15/12)**: Railway ambiente `production` (`5154e1be-…`), serviço `core-production`
-  (`f389461d-…`), banco **Neon** `gamepro-core-production` (`steep-sound-93144951`, aws-us-east-1, Free).
-  Deploy `aa22a099` (commit `7bcac74`) SUCCESS; migrations 0001–0004; OIDC 14/14 e painel/MFA/link 24/24 pela
-  URL temporária `https://core-production-production-cc3ed162.up.railway.app`. `ISSUER=https://hub.gamepro.gg`.
-  Domínio `hub.gamepro.gg` adicionado no Railway; **aguardando o dono criar CNAME/TXT na Cloudflare**
-  (`docs/runbooks/production-dns.md`). **Não é produção operacional**: sem DNS/certificado, e-mail em
-  `outbox`, plano Free sem SLA. Client `prod-smoke-temp` desativado e 4 contas de teste `suspended` (a remoção
-  com apagamento de auditoria foi bloqueada pelo modo automático; decisão do dono).
+- **Produção (15/12)**: `https://hub.gamepro.gg` com **certificado válido** (Railway: verified + VALID), serviço
+  `core-production` no ambiente `production`, banco Neon `gamepro-core-production` (Free). **Produção fixada num
+  commit**: merge na `main` só publica o staging; produção exige aprovação por versão
+  (`docs/runbooks/production-release.md`). Isolamento entre usuários 17/17; contas de teste inertes 6/6
+  (`docs/security/rls-and-isolation.md`, `docs/operations/test-data-retention.md`). Contas, clients e 57
+  linhas de auditoria de teste **retidos por decisão do dono** (não apagar). Snapshot Neon
+  `snap-mute-cake-avvl1py7`. E-mail ainda em `outbox` (`docs/email/SENDING_SETUP.md`). **Não está pronto para
+  usuários reais**: envio de e-mail, backup testado, admin/RBAC e decisão sobre o plano Free pendentes.
 - Fase 2 restante: passkeys, sessões/dispositivos, apps conectados, perfil/preferências, troca de e-mail,
   MFA obrigatória para admins (com RBAC).
 - **Staging validado após #4–#6** (deploy `aecee0e3`): OIDC 14/14, hash de tokens, verificação de e-mail e
@@ -51,5 +51,5 @@
    e de senha pelo painel, histórico de acessos, passkeys.
 2. Admin com RBAC, primeiro admin seguro, MFA obrigatória para admins, gestão de clients.
 3. Fase 3: `/v1` + entitlements; Stripe test mode (depende das chaves do dono).
-4. Produção: quando o DNS existir → `domain-status` verificado + certificado, testes pela URL definitiva.
+4. Produção: publicar o PR da auditoria final só com aprovação do dono (fixar o novo commit).
 5. Dono: conta Brevo + SPF/DKIM/DMARC no domínio remetente.

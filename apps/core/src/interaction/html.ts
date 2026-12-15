@@ -1,7 +1,8 @@
 import type { Locale } from '../identity/users.js';
 import type { MessageKey } from '../i18n/messages.js';
-import { t } from '../i18n/messages.js';
-import { brandMark, heroRadar, icon, stateIcon } from '../ui/art.js';
+import { LANGUAGE_NAMES, t } from '../i18n/messages.js';
+import { LOCALES } from '../identity/users.js';
+import { heroRadar, icon, stateIcon } from '../ui/art.js';
 
 export { ID_CSS } from '../ui/styles.js';
 
@@ -44,7 +45,7 @@ ${content}
 
 function topbar(locale: Locale): string {
   return `<header class="topbar">
-  <span class="brand">${brandMark()}<span class="brand-word">GamePro <b>ID</b></span></span>
+  <a class="brand" href="/?lang=${encodeURIComponent(locale)}" aria-label="GamePro HUB ID"><img class="brand-logo" src="/assets/brand/gamepro-logo.png" alt="" width="130" height="28"><span class="brand-hub">HUB ID</span></a>
   <nav class="apps" aria-label="${tr(locale, 'ecosystem')}">
     <span class="chip">CS2 PRO</span><span class="chip">Academy</span><span class="chip">Community</span>
     <span class="chip"><span class="chip-dot" aria-hidden="true"></span>${tr(locale, 'statusOnline')}</span>
@@ -89,6 +90,38 @@ export function authPage(opts: { locale: Locale; title: string; panel: string })
   <section class="panel hud-corners rise">${opts.panel}</section>
 </main>
 ${footer(opts.locale)}`,
+  );
+}
+
+/** Página inicial do GamePro ID (`/`): o que é, entrar/criar conta, onde funciona, idioma. */
+export function homePage(locale: Locale): string {
+  const l = encodeURIComponent(locale);
+  const langs = LOCALES.map(
+    (code) =>
+      `<a href="/?lang=${encodeURIComponent(code)}" hreflang="${escapeHtml(code)}" lang="${escapeHtml(code)}"${code === locale ? ' aria-current="true" class="active"' : ''}>${escapeHtml(LANGUAGE_NAMES[code])}</a>`,
+  ).join('');
+  const app = (name: string, key: MessageKey) =>
+    `<li><span class="app-name">${escapeHtml(name)}</span><span class="app-desc">${tr(locale, key)}</span></li>`;
+  return document(
+    'GamePro ID',
+    locale,
+    `${topbar(locale)}
+<main id="main" class="split">
+  ${hero(locale)}
+  <section class="panel hud-corners rise home" aria-labelledby="home-title">
+    <div class="panel-head"><span class="eyebrow">${tr(locale, 'homeEyebrow')}</span>
+      <h2 id="home-title">${tr(locale, 'homeTitle')}</h2><p>${tr(locale, 'homeLead')}</p></div>
+    <div class="home-actions">
+      <a class="btn" href="/login?lang=${l}">${tr(locale, 'signIn')}${icon('arrow', 'arrow')}</a>
+      <a class="btn btn-ghost" href="/register?lang=${l}">${tr(locale, 'createAccount')}</a>
+      <a class="home-link" href="/account?lang=${l}">${tr(locale, 'homeAccount')}</a>
+    </div>
+    <div class="home-block"><span class="eyebrow">${tr(locale, 'homeAppsTitle')}</span>
+      <ul class="app-list">${app('CS2 PRO', 'homeAppCs2')}${app('GamePro Academy', 'homeAppAcademy')}${app('Community', 'homeAppCommunity')}</ul></div>
+    <nav class="home-block lang-switch" aria-label="${tr(locale, 'homeLangTitle')}"><span class="eyebrow">${tr(locale, 'homeLangTitle')}</span><div class="langs">${langs}</div></nav>
+  </section>
+</main>
+${footer(locale)}`,
   );
 }
 

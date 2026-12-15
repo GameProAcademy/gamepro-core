@@ -257,10 +257,14 @@ describe('e-mails transacionais', () => {
           url: 'https://id.example/x?token=abc',
         });
         expect(r.subject.length).toBeGreaterThan(5);
-        expect(r.html).toContain('GAMEPRO CORE');
+        expect(r.html).toContain('alt="GamePro HUB ID"');
         expect(r.html).toContain(`lang="${l}"`);
         expect(r.html).not.toContain('<script>x</script>');
-        expect(r.html).not.toMatch(/<img|src="http/i);
+        // Única imagem permitida: a logo HUB ID servida pelo próprio Core (decisão do dono, 15/12/2026).
+        expect(r.html.match(/<img/gi)?.length).toBe(1);
+        expect([...r.html.matchAll(/src="([^"]*)"/g)].map((m) => m[1])).toEqual([
+          'https://hub.gamepro.gg/assets/email/gamepro-hub-id-logo-v1.png',
+        ]);
       }
     }
   });

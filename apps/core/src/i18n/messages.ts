@@ -108,6 +108,23 @@ const pt_BR = {
   mfaEnabledDone: 'Verificação em duas etapas ativada.',
   mfaDisabledDone: 'Verificação em duas etapas desativada.',
   changePasswordLink: 'Alterar senha por e-mail',
+  homeEyebrow: 'Identidade do ecossistema GamePro',
+  homeTitle: 'Sua conta GamePro em um só lugar.',
+  homeLead:
+    'Entre uma vez e use CS2 PRO, GamePro Academy e Community. Verificação de e-mail, código de segurança por e-mail e controle das suas sessões.',
+  homeAccount: 'Minha conta',
+  homeAppsTitle: 'Onde o GamePro ID funciona',
+  homeAppCs2: 'Análise de desempenho no CS2.',
+  homeAppAcademy: 'Cursos e treinamentos.',
+  homeAppCommunity: 'Comunidade GamePro.',
+  homeLangTitle: 'Idioma',
+  notFoundTitle: 'Página não encontrada',
+  notFoundLead: 'Este endereço não existe no GamePro ID.',
+  serverErrorTitle: 'Algo deu errado',
+  serverErrorLead: 'Não conseguimos concluir sua solicitação. Tente novamente em instantes.',
+  badRequestTitle: 'Solicitação inválida',
+  badRequestLead: 'O endereço ou os dados enviados não são válidos.',
+  backHome: 'Voltar ao início',
 };
 type Messages = typeof pt_BR;
 
@@ -214,6 +231,23 @@ const pt_PT: Messages = {
   mfaEnabledDone: 'Verificação em dois passos ativada.',
   mfaDisabledDone: 'Verificação em dois passos desativada.',
   changePasswordLink: 'Alterar palavra-passe por e-mail',
+  homeEyebrow: 'Identidade do ecossistema GamePro',
+  homeTitle: 'A sua conta GamePro num só lugar.',
+  homeLead:
+    'Inicie sessão uma vez e utilize o CS2 PRO, a GamePro Academy e a Community. Verificação de e-mail, código de segurança por e-mail e controlo das suas sessões.',
+  homeAccount: 'A minha conta',
+  homeAppsTitle: 'Onde o GamePro ID funciona',
+  homeAppCs2: 'Análise de desempenho no CS2.',
+  homeAppAcademy: 'Cursos e formações.',
+  homeAppCommunity: 'Comunidade GamePro.',
+  homeLangTitle: 'Idioma',
+  notFoundTitle: 'Página não encontrada',
+  notFoundLead: 'Este endereço não existe no GamePro ID.',
+  serverErrorTitle: 'Algo correu mal',
+  serverErrorLead: 'Não foi possível concluir o seu pedido. Tente novamente dentro de instantes.',
+  badRequestTitle: 'Pedido inválido',
+  badRequestLead: 'O endereço ou os dados enviados não são válidos.',
+  backHome: 'Voltar ao início',
 };
 
 const en: Messages = {
@@ -324,6 +358,23 @@ const en: Messages = {
   mfaEnabledDone: 'Two-step verification turned on.',
   mfaDisabledDone: 'Two-step verification turned off.',
   changePasswordLink: 'Change password by email',
+  homeEyebrow: 'GamePro ecosystem identity',
+  homeTitle: 'Your GamePro account in one place.',
+  homeLead:
+    'Sign in once and use CS2 PRO, GamePro Academy and Community. Email verification, email security codes and control over your sessions.',
+  homeAccount: 'My account',
+  homeAppsTitle: 'Where GamePro ID works',
+  homeAppCs2: 'CS2 performance analysis.',
+  homeAppAcademy: 'Courses and training.',
+  homeAppCommunity: 'GamePro community.',
+  homeLangTitle: 'Language',
+  notFoundTitle: 'Page not found',
+  notFoundLead: 'This address does not exist on GamePro ID.',
+  serverErrorTitle: 'Something went wrong',
+  serverErrorLead: 'We could not complete your request. Please try again in a moment.',
+  badRequestTitle: 'Invalid request',
+  badRequestLead: 'The address or the data sent are not valid.',
+  backHome: 'Back to start',
 };
 
 const es: Messages = {
@@ -435,6 +486,23 @@ const es: Messages = {
   mfaEnabledDone: 'Verificación en dos pasos activada.',
   mfaDisabledDone: 'Verificación en dos pasos desactivada.',
   changePasswordLink: 'Cambiar contraseña por correo',
+  homeEyebrow: 'Identidad del ecosistema GamePro',
+  homeTitle: 'Tu cuenta GamePro en un solo lugar.',
+  homeLead:
+    'Inicia sesión una vez y usa CS2 PRO, GamePro Academy y Community. Verificación de correo, código de seguridad por correo y control de tus sesiones.',
+  homeAccount: 'Mi cuenta',
+  homeAppsTitle: 'Dónde funciona GamePro ID',
+  homeAppCs2: 'Análisis de rendimiento en CS2.',
+  homeAppAcademy: 'Cursos y entrenamientos.',
+  homeAppCommunity: 'Comunidad GamePro.',
+  homeLangTitle: 'Idioma',
+  notFoundTitle: 'Página no encontrada',
+  notFoundLead: 'Esta dirección no existe en GamePro ID.',
+  serverErrorTitle: 'Algo salió mal',
+  serverErrorLead: 'No pudimos completar tu solicitud. Inténtalo de nuevo en unos momentos.',
+  badRequestTitle: 'Solicitud no válida',
+  badRequestLead: 'La dirección o los datos enviados no son válidos.',
+  backHome: 'Volver al inicio',
 };
 
 const fr: Messages = {
@@ -548,6 +616,23 @@ const fr: Messages = {
   mfaEnabledDone: 'Vérification en deux étapes activée.',
   mfaDisabledDone: 'Vérification en deux étapes désactivée.',
   changePasswordLink: 'Changer le mot de passe par e-mail',
+  homeEyebrow: 'Identité de l’écosystème GamePro',
+  homeTitle: 'Ton compte GamePro au même endroit.',
+  homeLead:
+    'Connecte-toi une fois et utilise CS2 PRO, GamePro Academy et Community. Vérification de l’e-mail, code de sécurité par e-mail et contrôle de tes sessions.',
+  homeAccount: 'Mon compte',
+  homeAppsTitle: 'Où GamePro ID fonctionne',
+  homeAppCs2: 'Analyse de performance sur CS2.',
+  homeAppAcademy: 'Cours et entraînements.',
+  homeAppCommunity: 'Communauté GamePro.',
+  homeLangTitle: 'Langue',
+  notFoundTitle: 'Page introuvable',
+  notFoundLead: 'Cette adresse n’existe pas sur GamePro ID.',
+  serverErrorTitle: 'Une erreur est survenue',
+  serverErrorLead: 'Nous n’avons pas pu traiter ta demande. Réessaie dans un instant.',
+  badRequestTitle: 'Requête invalide',
+  badRequestLead: 'L’adresse ou les données envoyées ne sont pas valides.',
+  backHome: 'Retour à l’accueil',
 };
 
 export const MESSAGES: Record<Locale, Messages> = { 'pt-BR': pt_BR, 'pt-PT': pt_PT, en, es, fr };

@@ -64,6 +64,8 @@ extensões (só `plpgsql`); a 0002 só revoga `anon`/`authenticated` se existire
 - 1 GB de storage por projeto; 5 GB de transferência pública por mês.
 - Cold start medido: primeira requisição depois da suspensão em ~1 s (`/ready`); o pool se reconectou sem erro.
 - PITR de só 6 h; sem branch protegida; sem SLA. **Não é produção crítica de alta disponibilidade.**
+- Snapshot manual (o Free permite 1, sem agendamento): `snap-mute-cake-avvl1py7`
+  (`baseline-2026-12-15-pos-auditoria`, 13:08 UTC). Restauração **não testada**.
 - Antes de usuários reais: decidir plano pago ou aceitar os riscos por escrito, e testar uma restauração.
 
 ## Operação

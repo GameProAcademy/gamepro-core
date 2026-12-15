@@ -1,7 +1,8 @@
 /*
  * VENDORED de GameProAcademy/cs2-pro-hub @ 9eabb41 — src/lib/email/email.layout.ts (somente leitura na origem).
  * Regra do dono (Missão Core 2.0 §8): mesmo template do CS2 PRO; a ÚNICA alteração visual é o logo
- * (legenda do wordmark em email.layout.ts). Não editar o design aqui: o teste
+ * (célula do cabeçalho: imagem de ../brand.ts no lugar do wordmark em texto, decisão de 15/12/2026, com a
+ * mesma marcação de imagem da GamePro Academy). Não editar o design aqui: o teste
  * test/email-parity.test.ts compara a saída com a cópia intacta em test/fixtures/cs2pro-email/.
  */
 /**
@@ -10,6 +11,7 @@
  * One shell for every message: dark background, centred card, wordmark header,
  * legal/contextual footer, preheader text for the inbox preview.
  */
+import { EMAIL_BRAND } from "../brand.js";
 import { EMAIL_THEME as T, escapeHtml } from "./email.theme.js";
 
 export interface EmailLayoutInput {
@@ -49,8 +51,7 @@ export function renderEmailLayout({
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:${T.maxWidth};">
         <tr>
           <td style="padding:0 4px 18px;font-family:${T.fontFamily};font-size:18px;font-weight:800;letter-spacing:1px;color:${T.textPrimary};">
-            <span style="color:${T.primary};">GAME</span>PRO
-            <span style="display:block;margin-top:4px;font-size:11px;font-weight:600;letter-spacing:2px;color:${T.textMuted};">GAMEPRO CORE</span>
+            <img src="${EMAIL_BRAND.logoUrl}" width="${EMAIL_BRAND.logoWidth}" height="${EMAIL_BRAND.logoHeight}" alt="${escapeHtml(EMAIL_BRAND.logoAlt)}" style="display:block;border:0;outline:none;text-decoration:none;height:auto;max-width:${EMAIL_BRAND.logoWidth}px;">
           </td>
         </tr>
         <tr>

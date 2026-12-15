@@ -106,6 +106,8 @@ export function registerAccountPanel(
       code_challenge_method: 'S256',
       ui_locales: localeFor(req),
     });
+    if ((req.query as { mode?: unknown } | undefined)?.mode === 'register')
+      params.set('gp_mode', 'register');
     return reply.header('set-cookie', cookie).redirect(`/oauth/authorize?${params}`, 303);
   });
 

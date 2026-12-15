@@ -68,6 +68,8 @@ const SHELL = `
 .topbar{max-width:var(--content-max);margin:0 auto;padding:18px clamp(16px,3vw,40px);display:flex;align-items:center;justify-content:space-between;gap:16px}
 .brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--foreground)}
 .brand-mark{width:38px;height:38px;flex:none}
+.brand-logo{display:block;height:28px;width:auto;flex:none}
+.brand-hub{font:600 12px/1 var(--font-sans);letter-spacing:.25em;color:var(--primary)}
 .brand-word{font:700 18px/1 var(--font-display);letter-spacing:.14em;text-transform:uppercase}
 .brand-word b{color:var(--primary);font-weight:700}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--border);border-radius:999px;font:600 11px/1.4 var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground);background:oklch(0.2 0.013 252 / 70%)}
@@ -195,6 +197,31 @@ const ACCOUNT = `
 .code-input{font:700 24px/1 var(--font-mono);letter-spacing:.4em;text-align:center}
 @media (max-width:860px){.account{grid-template-columns:minmax(0,1fr)}.side-nav{flex-direction:row;flex-wrap:wrap;align-items:center}.side-nav .eyebrow{width:100%}.kv{grid-template-columns:minmax(0,1fr)}.kv dd{margin-bottom:6px}}`;
 
-export const ID_CSS = [FONT_FACES, TOKENS, BASE, SHELL, HERO, PANEL, ACCOUNT, MOTION, ART].join(
-  '\n',
-);
+const HOME = `
+.home{gap:22px}
+.home-actions{display:flex;flex-direction:column;gap:10px}
+.home-actions .btn{text-decoration:none;justify-content:center}
+.home-link{align-self:center;color:var(--context);font:600 14px/1.4 var(--font-sans);text-decoration:none;padding:6px 4px}
+.home-link:hover,.home-link:focus-visible{text-decoration:underline}
+.home-block{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--border);padding-top:16px}
+.app-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.app-list li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.app-name{font:700 14px/1.3 var(--font-display);letter-spacing:.04em;color:var(--foreground)}
+.app-desc{color:var(--muted-foreground);font-size:14px}
+.langs{display:flex;flex-wrap:wrap;gap:8px}
+.langs a{padding:6px 12px;border:1px solid var(--border);border-radius:999px;color:var(--muted-foreground);text-decoration:none;font:600 13px/1.2 var(--font-sans)}
+.langs a:hover,.langs a:focus-visible{border-color:var(--border-strong);color:var(--foreground)}
+.langs a.active{border-color:oklch(0.9 0.19 131 / 45%);color:var(--primary);background:oklch(0.9 0.19 131 / 10%)}`;
+
+export const ID_CSS = [
+  FONT_FACES,
+  TOKENS,
+  BASE,
+  SHELL,
+  HERO,
+  PANEL,
+  ACCOUNT,
+  HOME,
+  MOTION,
+  ART,
+].join('\n');
