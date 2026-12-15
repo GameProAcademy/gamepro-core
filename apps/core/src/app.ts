@@ -9,6 +9,8 @@ import type { Env } from './env.js';
 import { ID_CSS } from './interaction/html.js';
 import { loadFont } from './ui/fonts.js';
 import { registerAccountRoutes } from './account/routes.js';
+import { ensureAccountClient, registerAccountPanel } from './account/panel.js';
+import { deriveMfaKey } from './identity/mfa.js';
 import type { MailConfig } from './mail/outbox.js';
 import { registerInteractionRoutes } from './interaction/routes.js';
 import { SecretBox } from './lib/secret-box.js';
@@ -30,6 +32,8 @@ export interface BuildOptions {
   loginRateLimit?: number;
   /** Pedidos de recuperação de senha por IP por minuto. */
   forgotRateLimit?: number;
+  /** Pedidos de link de acesso por IP por minuto. */
+  linkRateLimit?: number;
 }
 
 export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promise<CoreApp> {
@@ -104,11 +108,16 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     smtpUrl: env.SMTP_URL,
     from: env.MAIL_FROM,
   };
+  const mfaKey = deriveMfaKey(env.CLIENT_SECRET_ENCRYPTION_KEY);
   registerInteractionRoutes(app, provider, db, {
     loginRateLimit: opts.loginRateLimit ?? 10,
     issuer: env.ISSUER,
     mail,
+    mfaKey,
+    linkRateLimit: opts.linkRateLimit ?? 5,
   });
+  await ensureAccountClient(db, env.ISSUER);
+  registerAccountPanel(app, provider, db, { issuer: env.ISSUER, mail, mfaKey, production });
   registerAccountRoutes(app, db, {
     issuer: env.ISSUER,
     mail,

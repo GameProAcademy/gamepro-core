@@ -37,7 +37,8 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
     pkce: { required: () => true },
     scopes: ['openid', 'offline_access', 'email', 'profile'],
     claims: {
-      openid: ['sub'],
+      // `amr` (pwd, otp, email) vai no ID token: os apps podem exigir MFA.
+      openid: ['sub', 'amr'],
       email: ['email', 'email_verified'],
       profile: ['name', 'locale'],
     },

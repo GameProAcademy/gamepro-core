@@ -24,7 +24,7 @@ export interface Harness {
 let jwksCache: string | undefined;
 
 export async function startHarness(
-  opts: { loginRateLimit?: number; forgotRateLimit?: number } = {},
+  opts: { loginRateLimit?: number; forgotRateLimit?: number; linkRateLimit?: number } = {},
 ): Promise<Harness> {
   const db = await createTestDb();
   jwksCache ??= await generateSigningJwks();
