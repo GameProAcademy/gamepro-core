@@ -298,8 +298,8 @@ describe('codificação e CSV', () => {
   });
 });
 
-describe('Admin: RBAC e MFA obrigatória', () => {
-  it('sem sessão redireciona; sem papel 403; papel sem MFA 403; super_admin com MFA entra', async () => {
+describe('Admin: RBAC e MFA opcional', () => {
+  it('sem sessão redireciona; sem papel 403; papel sem MFA entra (com aviso); MFA ativa exige sessão com código', async () => {
     const anon = await new Browser(h.base).request('/admin/subscriptions');
     expect(anon.status).toBe(303);
     await seedUser(h, 'norole@example.com');
@@ -308,9 +308,20 @@ describe('Admin: RBAC e MFA obrigatória', () => {
     ).toBe(403);
     await seedUser(h, 'nomfa@example.com');
     await grant('nomfa@example.com', 'billing_admin');
-    const nomfa = await (await plainBrowser('nomfa@example.com')).request('/admin/subscriptions');
-    expect(nomfa.status).toBe(403);
-    expect(await nomfa.text()).toContain('duas etapas');
+    const nomfaBrowser = await plainBrowser('nomfa@example.com');
+    const nomfa = await nomfaBrowser.request('/admin/subscriptions');
+    expect(nomfa.status).toBe(200);
+    expect(await nomfa.text()).toContain('Verificação em duas etapas desligada');
+    const sec = await (await nomfaBrowser.request('/admin/subscriptions/security')).text();
+    expect(sec).toContain('Ativar verificação em duas etapas');
+    expect(sec).toContain('href="/account/security?lang=pt-BR"');
+    // Ativou a MFA depois de abrir a sessão: o Admin exige entrar de novo com o código.
+    await h.db.query(
+      `update users set mfa_email_enabled = true where id = (select user_id from user_emails where email_normalized = 'nomfa@example.com')`,
+    );
+    const stale = await nomfaBrowser.request('/admin/subscriptions');
+    expect(stale.status).toBe(403);
+    expect(await stale.text()).toContain('entre de novo usando o código');
     const root = await mfaBrowser('root@example.com');
     const ok = await root.request('/admin/subscriptions');
     expect(ok.status).toBe(200);

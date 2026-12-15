@@ -61,6 +61,7 @@ const NAV: { key: string; path: string; label: string; perm: Permission }[] = [
   { key: 'reports', path: '/reports', label: 'Relatórios', perm: 'finance' },
   { key: 'settings', path: '/settings', label: 'Configurações', perm: 'settings' },
   { key: 'roles', path: '/roles', label: 'Papéis', perm: 'roles' },
+  { key: 'security', path: '/security', label: 'Minha segurança', perm: 'view' },
 ];
 
 const e = escapeHtml;
@@ -137,19 +138,17 @@ export function registerAdminRoutes(
       return null;
     };
     if (!roles.length) return fail(403, 'Sua conta não tem papel administrativo.', 'no_role');
-    if (!s.user.mfa_email_enabled || !s.amr.includes('otp')) {
+    // MFA do admin é opcional (decisão do dono, 15/12/2026). Quem ativou precisa ter entrado com o código:
+    // uma sessão aberta antes de ativar a MFA não vale para o Admin.
+    if (s.user.mfa_email_enabled && !s.amr.includes('otp')) {
       return fail(
         403,
-        'O Admin exige verificação em duas etapas: ative-a em Minha conta → Segurança e entre de novo usando o código.',
-        'mfa_required',
+        'Sua conta tem verificação em duas etapas ativa: saia e entre de novo usando o código enviado por e-mail.',
+        'mfa_session_required',
       );
     }
     if (Date.now() / 1000 - s.loginTs > maxAge) {
-      return fail(
-        401,
-        'Sessão administrativa expirada. Saia e entre de novo com o código.',
-        'stale_login',
-      );
+      return fail(401, 'Sessão administrativa expirada. Saia e entre de novo.', 'stale_login');
     }
     if (!can(roles, perm)) return fail(403, 'Seu papel não permite esta ação.', 'permission');
     return { user: s.user, roles, csrf: csrfFor(s.user.id, s.loginTs) };
@@ -264,7 +263,13 @@ export function registerAdminRoutes(
     const s = await guard(req, reply, 'view');
     if (!s) return reply;
     const m = await billingMetrics(db, livemode);
-    const cards = `<div class="metrics">
+    const mfaHint = s.user.mfa_email_enabled
+      ? ''
+      : alertBox(
+          'error',
+          'Verificação em duas etapas desligada na sua conta. Recomendado para o Admin: ative em Minha segurança.',
+        );
+    const cards = `${mfaHint}<div class="metrics">
 <div class="metric"><div class="k">Disputas abertas</div><div class="v">${m.openDisputes}</div></div>
 <div class="metric"><div class="k">Eventos em dead-letter</div><div class="v">${m.deadEvents}</div></div>
 <div class="metric"><div class="k">Vínculos pendentes</div><div class="v">${m.pendingLinks}</div></div>
@@ -1943,6 +1948,26 @@ ${detailHtml}`,
       { trial_days: trial.data, checkout_open: open },
     );
     return back(reply, '/settings', { ok: 'Configurações salvas.' });
+  });
+
+  // ───────────────────────────── Minha segurança ─────────────────────────────
+  app.get(`${BASE}/security`, async (req, reply) => {
+    const s = await guard(req, reply, 'view');
+    if (!s) return reply;
+    const on = s.user.mfa_email_enabled;
+    return render(
+      reply,
+      req,
+      s,
+      'security',
+      'Minha segurança',
+      `<dl class="kv">
+<dt>Verificação em duas etapas (código por e-mail)</dt><dd><span class="badge ${on ? 'badge-ok' : 'badge-warn'}">${on ? 'ativa' : 'desligada'}</span></dd>
+<dt>Esta sessão</dt><dd>${s.roles.length ? e(s.roles.join(', ')) : ''} · ${on ? 'entrou com código' : 'entrou só com senha'}</dd>
+</dl>
+<p class="hint">Opcional, mas recomendado para contas administrativas: com ela ativa, todo login no GamePro ID pede também um código enviado ao seu e-mail, e o Admin só abre em sessões que usaram o código.</p>
+<a class="btn" href="/account/security?lang=pt-BR">${on ? 'Gerenciar verificação em duas etapas' : 'Ativar verificação em duas etapas'}</a>`,
+    );
   });
 
   // ───────────────────────────── Papéis ─────────────────────────────

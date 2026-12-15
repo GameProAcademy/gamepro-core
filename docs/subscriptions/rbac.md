@@ -3,9 +3,13 @@
 Acesso a `/admin/subscriptions` exige **todas** as condições (`admin-routes.ts`, função `guard`):
 
 1. sessão do GamePro ID;
-2. conta com MFA por e-mail ligada **e** login feito com o código (`amr` contém `otp`);
-3. login há no máximo 12 h;
-4. ao menos um papel ativo em `admin_role_assignments`, e a permissão da ação.
+2. login há no máximo 12 h;
+3. ao menos um papel ativo em `admin_role_assignments`, e a permissão da ação.
+
+**MFA do admin é opcional** (decisão do dono, 15/12/2026). Cada admin pode ativá-la em
+`/admin/subscriptions/security` → **Minha segurança**, que abre o fluxo de ativação de Minha conta → Segurança,
+com confirmação por código. Quando a MFA está ativa, o Admin só aceita sessões em que o login usou o código
+(`amr` contém `otp`). Sem MFA, o painel mostra um aviso recomendando ativar.
 
 POSTs também exigem `Origin` do próprio GamePro ID e o token anti-CSRF do formulário (HMAC da sessão).
 Toda negação e toda ação ficam em `audit_logs`.
@@ -27,4 +31,4 @@ Toda negação e toda ação ficam em `audit_logs`.
 | papéis                                 |      ✓      |               |                 |                  |                      |         |
 
 Primeiro `super_admin`: `pnpm --filter @gamepro/core cli admin:grant <email> super_admin` (com `DATABASE_URL`).
-Depois, papéis pelo próprio Admin (`/admin/subscriptions/roles`). Revogar preenche `revoked_at` (nunca apaga).
+A CLI avisa quando a conta não tem MFA. Depois, papéis pelo próprio Admin (`/admin/subscriptions/roles`). Revogar preenche `revoked_at` (nunca apaga).

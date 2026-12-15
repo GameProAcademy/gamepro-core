@@ -50,3 +50,9 @@ Este ADR nasceu como "ADR-0010" e foi renumerado porque o PR #24 publicou em par
 separado da role de runtime). O comentário da migration `0005_billing_entitlements.sql` ainda diz "ADR-0010": a
 migration já foi aplicada e não é editada. A colisão das duas migrations `0006_*` foi corrigida pela
 `0007_runtime_policies_billing.sql`.
+
+## Atualização (15/12/2026, 17:27 BRT)
+
+Por decisão do dono, a MFA do admin deixou de ser obrigatória. Cada admin pode ativá-la em **Minha
+segurança** no Admin. Com a MFA ativa, o Admin exige uma sessão que tenha usado o código. RBAC, token
+anti-CSRF, checagem de origem, sessão de no máximo 12 h e auditoria continuam obrigatórios.
