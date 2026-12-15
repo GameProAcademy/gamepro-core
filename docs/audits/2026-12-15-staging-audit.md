@@ -106,3 +106,31 @@ Todos os itens abaixo são **[STAGING]** (ambiente publicado, banco real do Core
 
 Contas de teste criadas no staging: `smoke-…@example.com` (smoke OIDC) e `acct-b63dff83@example.com`
 (domínio reservado `example.com`; nenhum e-mail sai do outbox).
+
+## Validação em staging após PRs #8–#9 (deploy `4fb9c433`, commit `3ef6f98`)
+
+Merges #8 e #9 feitos pelo Claude com aprovação geral do dono registrada na conversa em 15/12/2026 08:40
+(BRT). Todos os itens são **[STAGING]**. Contas de teste: `mfa-a5508a78@example.com` (com MFA) e
+`link-a5508a78@example.com` (sem MFA), senhas aleatórias só na memória do script.
+
+| Verificação                | Resultado                                                                                                                                             | Evidência                                 |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| Migrations                 | 0001–0004; nenhuma tabela sem RLS (inclui `mfa_challenges`); client `gamepro-account` criado no boot                                                  | `schema_migrations`, `pg_tables`          |
+| Fluxo OIDC (regressão)     | 14/14 PASS                                                                                                                                            | `scripts/smoke-staging.ts`                |
+| Painel da conta            | `/account` sem sessão → login; com SSO 200 com o e-mail; `/account/security` 200; Origin externo 403                                                  | `scripts/smoke-staging-mfa.ts`            |
+| Ativação da MFA            | sem e-mail verificado 422; código errado 401; certo 200; reuso 401; aviso `mfa_enabled` enfileirado                                                   | script + `email_outbox`                   |
+| Login com MFA              | senha → tela do código (e-mail mascarado); sem cookie 400; errado 401; certo conclui; `amr` `["pwd","otp"]`                                           | script                                    |
+| Código guardado            | só `code_hmac`; 0 linhas de `mfa_challenges` contendo os códigos usados                                                                               | SQL                                       |
+| Link para conta com MFA    | nenhum `login_link` gerado para a conta com MFA                                                                                                       | `email_outbox`                            |
+| Autologin por link         | link preso à interação; GET 200 sem consumir; outro navegador 400 (`denied` auditado); certo entra com `amr` `["email"]`; replay 400; token consumido | script + `one_time_tokens` + `audit_logs` |
+| Nenhum e-mail real enviado | 11/11 mensagens `held`                                                                                                                                | `email_outbox`                            |
+| Auditoria                  | `account.mfa_enable`, `auth.mfa_code_sent`, `auth.mfa_verify`, `auth.login_link_requested`, `auth.login_link_used` (success/denied)                   | `audit_logs`                              |
+
+**Defeitos achados na validação (22/24 na primeira rodada):**
+
+1. **[PROVADO, corrigido no PR `fix/id-register-amr`]** O cadastro concluía o login sem `amr`
+   (`apps/core/src/interaction/routes.ts`, `finish` do `/register`); os outros três caminhos já informavam.
+   Teste novo falha sem a correção (mutação conferida).
+2. **[ERRO DO SCRIPT, corrigido]** A comparação anti-enumeração do link usava, para o e-mail inexistente, um
+   navegador sem interação (400 por definição). Agora cada pedido tem a sua interação e o HTML é comparado
+   inteiro, descontando o id da interação.

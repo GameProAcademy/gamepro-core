@@ -358,3 +358,41 @@ describe('autologin: link de acesso por e-mail', () => {
     expect(await lastMail('nobody-link@example.com', 'login_link')).toBeUndefined();
   });
 });
+
+describe('amr no ID token de cada caminho de login', () => {
+  async function idTokenAmr(code: string, verifier: string): Promise<unknown> {
+    const res = await tokenRequest(h, {
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: REDIRECT,
+      client_id: 'cs2pro-web',
+      code_verifier: verifier,
+    });
+    return decodeJwt(((await res.json()) as { id_token: string }).id_token).amr;
+  }
+
+  it('cadastro conclui com amr [pwd]', async () => {
+    const b = new Browser(h.base);
+    const { verifier, challenge } = pkcePair();
+    const uid = await startInteraction(b, { challenge });
+    await b.request(`/interaction/${uid}?mode=register`);
+    const res = await b.post(`/interaction/${uid}/register`, {
+      displayName: 'Amr Reg',
+      email: 'amr-register@example.com',
+      password: PASSWORD,
+      locale: 'pt-BR',
+    });
+    expect(res.status).toBe(303);
+    expect(await idTokenAmr(await followToCode(b, res), verifier)).toEqual(['pwd']);
+  });
+
+  it('login só com senha conclui com amr [pwd]', async () => {
+    await seedUser(h, 'amr-pwd@example.com');
+    const { verifier, challenge } = pkcePair();
+    const { code } = await loginAndGetCode(h, new Browser(h.base), {
+      challenge,
+      email: 'amr-pwd@example.com',
+    });
+    expect(await idTokenAmr(code, verifier)).toEqual(['pwd']);
+  });
+});
