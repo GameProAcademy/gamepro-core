@@ -6,7 +6,7 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type Provider from 'oidc-provider';
 import type { Db } from './db/db.js';
-import { stripeWebhookSecrets, type Env } from './env.js';
+import { mailConfigFromEnv, stripeWebhookSecrets, type Env } from './env.js';
 import { registerBillingRoutes } from './billing/routes.js';
 import { registerSubscriptionAccountRoutes } from './billing/account-routes.js';
 import { registerAdminRoutes } from './billing/admin-routes.js';
@@ -135,11 +135,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     reply.type('text/css').header('cache-control', 'public, max-age=3600').send(ID_CSS),
   );
 
-  const mail: MailConfig = {
-    transport: env.MAIL_TRANSPORT,
-    smtpUrl: env.SMTP_URL,
-    from: env.MAIL_FROM,
-  };
+  const mail: MailConfig = mailConfigFromEnv(env);
   const mfaKey = deriveMfaKey(env.CLIENT_SECRET_ENCRYPTION_KEY);
   registerInteractionRoutes(app, provider, db, {
     loginRateLimit: opts.loginRateLimit ?? 10,
