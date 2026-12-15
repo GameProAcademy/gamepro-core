@@ -17,7 +17,7 @@ teria poder de DDL.
   prefere (`apps/core/src/db/pg.ts`, `migrationDatabaseUrl`).
 - **`core_app`** é a role de runtime (`DATABASE_URL`, pooler): só `SELECT/INSERT/UPDATE/DELETE` nas tabelas e
   `USAGE` nas sequências; sem `TRUNCATE`, sem `CREATE` no schema, sem ownership, sem `BYPASSRLS`.
-- Como `core_app` deixa de ser dona, o RLS passa a valer para ela. A migration `0005_runtime_role_policies.sql`
+- Como `core_app` deixa de ser dona, o RLS passa a valer para ela. A migration `0006_runtime_role_policies.sql`
   cria em cada tabela de `public` a policy `core_app_runtime` (`for all to core_app using (true) with check
 (true)`). Nenhuma outra role recebe policy: `anon`, `authenticated` e qualquer role criada por engano continuam
   vendo 0 linhas (e sem grant nem leem).

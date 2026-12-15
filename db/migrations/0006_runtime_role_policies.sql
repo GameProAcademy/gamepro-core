@@ -1,4 +1,4 @@
--- GamePro Core — 0005: separa o dono das tabelas (migrations) da role de runtime (`core_app`). ADR-0010.
+-- GamePro Core — 0006: separa o dono das tabelas (migrations) da role de runtime (`core_app`). ADR-0010.
 -- Antes: `core_app` era dona das tabelas e o dono ignora RLS. Agora as tabelas pertencem a uma role de
 -- migração (`core_owner` no Neon) e `core_app` só tem DML. Como RLS está ligado e não há FORCE, uma role
 -- que não é dona vê 0 linhas sem policy: esta policy libera exatamente a role de runtime e mais ninguém.

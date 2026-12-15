@@ -62,7 +62,7 @@ describe('banco do Core', () => {
     await db.close();
   });
 
-  it('sem a role core_app (outros ambientes) a migration 0005 não cria policy nenhuma', async () => {
+  it('sem a role core_app (outros ambientes) a migration 0006 não cria policy nenhuma', async () => {
     const db = await createTestDb();
     const policies = await db.query<{ policyname: string }>(
       `select policyname from pg_policies where schemaname = 'public'`,
