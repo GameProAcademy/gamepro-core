@@ -82,7 +82,7 @@ if (command === 'keys:generate') {
       });
       console.log(changed ? `Papel ${parsedRole} concedido.` : 'Já tinha esse papel.');
       if (!user.mfa_email_enabled)
-        console.log('Atenção: o Admin exige MFA por e-mail ligada nessa conta.');
+        console.log('Recomendado: ativar a verificação em duas etapas (Admin → Minha segurança).');
     } else {
       const mode = process.env.STRIPE_MODE === 'live' ? 'live' : 'test';
       console.log(`Políticas criadas: ${await seedTestModePolicies(db, mode)}`);
