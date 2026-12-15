@@ -254,7 +254,9 @@ ${primaryButton(t(locale, 'resetSubmit'))}
       if (!userId) return invalidLink(reply, locale);
       const user = await db.transaction(async (tx) => {
         await tx.query(
-          'update credentials set password_hash = $2, updated_at = now() where user_id = $1',
+          // Upsert: a conta criada após uma compra ainda não tem senha (define a primeira por este link).
+          `insert into credentials (user_id, password_hash) values ($1, $2)
+           on conflict (user_id) do update set password_hash = excluded.password_hash, updated_at = now()`,
           [userId, passwordHash],
         );
         // Encerra todas as sessões, grants e tokens OIDC da conta (inclusive nos apps conectados).

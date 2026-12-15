@@ -1,0 +1,122 @@
+import { z } from 'zod';
+import type { Db } from '../db/db.js';
+import { listAll, type StripeApi } from './stripe-api.js';
+
+/**
+ * Espelho de teste do Passe CS2 PRO (Stripe Test Mode, criado em 15/12/2026 com os mesmos 7 grupos de
+ * moeda e os mesmos valores do Live). Decisão do dono: produtos de teste liberam os mesmos apps, mas
+ * **só** em ambiente de teste.
+ */
+export const TEST_MODE_PASS_PRODUCT = 'prod_VodPVzv2LLu9ze';
+export const LIVE_PASS_PRODUCT = 'prod_MtQPESsspzMqbw';
+const ALL_APPS = ['cs2pro', 'academy', 'community'] as const;
+
+/**
+ * Cria as políticas de acesso do produto de teste (livemode=false). Recusa em ambiente Live: entitlements
+ * de teste nunca existem em produção. Além disso, a política só vale para assinaturas do mesmo modo.
+ */
+export async function seedTestModePolicies(db: Db, stripeMode: 'test' | 'live'): Promise<number> {
+  if (stripeMode !== 'test') throw new Error('políticas de teste são proibidas em ambiente Live');
+  let n = 0;
+  for (const app of ALL_APPS) {
+    const rows = await db.query(
+      `insert into billing_access_policies (stripe_product_id, app_key, entitlement_key, livemode)
+       values ($1, $2, 'all_access', false)
+       on conflict on constraint billing_access_policies_unique do nothing returning id`,
+      [TEST_MODE_PASS_PRODUCT, app],
+    );
+    n += rows.length;
+  }
+  return n;
+}
+
+const productSchema = z.object({
+  id: z.string().regex(/^prod_[A-Za-z0-9]+$/),
+  name: z.string(),
+  active: z.boolean(),
+  livemode: z.boolean(),
+});
+
+const priceSchema = z.object({
+  id: z.string().regex(/^price_[A-Za-z0-9]+$/),
+  product: z.union([z.string(), z.object({ id: z.string() }).transform((p) => p.id)]),
+  currency: z.string().regex(/^[a-z]{3}$/),
+  unit_amount: z.number().int().nullable(),
+  active: z.boolean(),
+  livemode: z.boolean(),
+  recurring: z
+    .object({ interval: z.enum(['day', 'week', 'month', 'year']), interval_count: z.number() })
+    .nullable(),
+});
+
+/**
+ * Copia produtos e preços da Stripe (fonte da verdade) para o espelho local. Nunca cria nem altera nada na
+ * Stripe. `checkout_enabled` não é tocado: liberar um preço para venda é decisão do Admin.
+ */
+export async function syncCatalog(
+  db: Db,
+  api: StripeApi,
+): Promise<{ products: number; prices: number }> {
+  const products = (await listAll(api, '/v1/products')).map((p) => productSchema.parse(p));
+  const prices = (await listAll(api, '/v1/prices')).map((p) => priceSchema.parse(p));
+  await db.transaction(async (tx) => {
+    for (const p of products) {
+      await tx.query(
+        `insert into billing_products (stripe_product_id, livemode, name, active) values ($1, $2, $3, $4)
+         on conflict (stripe_product_id) do update set name = excluded.name, active = excluded.active, synced_at = now()`,
+        [p.id, p.livemode, p.name.slice(0, 200), p.active],
+      );
+    }
+    for (const p of prices) {
+      if (!products.some((prod) => prod.id === p.product)) continue;
+      await tx.query(
+        `insert into billing_prices (stripe_price_id, stripe_product_id, livemode, currency, unit_amount,
+            recurring_interval, recurring_interval_count, active)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)
+         on conflict (stripe_price_id) do update set active = excluded.active, unit_amount = excluded.unit_amount,
+            synced_at = now()`,
+        [
+          p.id,
+          p.product,
+          p.livemode,
+          p.currency,
+          p.unit_amount,
+          p.recurring?.interval ?? null,
+          p.recurring?.interval_count ?? null,
+          p.active,
+        ],
+      );
+      // Preço desativado na Stripe nunca fica vendável aqui.
+      if (!p.active) {
+        await tx.query(
+          'update billing_prices set checkout_enabled = false where stripe_price_id = $1',
+          [p.id],
+        );
+      }
+    }
+  });
+  return { products: products.length, prices: prices.length };
+}
+
+export interface SellablePrice {
+  stripe_price_id: string;
+  stripe_product_id: string;
+  product_name: string;
+  currency: string;
+  unit_amount: number;
+  recurring_interval: string;
+}
+
+/** Preços à venda no modo deste ambiente (lista fechada: o frontend nunca define preço). */
+export async function sellablePrices(db: Db, livemode: boolean): Promise<SellablePrice[]> {
+  const rows = await db.query<SellablePrice & { unit_amount: string }>(
+    `select pr.stripe_price_id, pr.stripe_product_id, p.name as product_name, pr.currency,
+            pr.unit_amount, pr.recurring_interval
+       from billing_prices pr join billing_products p using (stripe_product_id)
+      where pr.checkout_enabled and pr.active and p.active and pr.livemode = $1
+        and pr.unit_amount is not null and pr.recurring_interval is not null
+      order by p.name, pr.currency, pr.recurring_interval, pr.unit_amount`,
+    [livemode],
+  );
+  return rows.map((r) => ({ ...r, unit_amount: Number(r.unit_amount) }));
+}

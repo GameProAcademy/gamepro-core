@@ -22,8 +22,9 @@ export async function syncSubscriptionGrants(
     user_id: string | null;
     access_status: AccessStatus;
     current_period_end: string | null;
+    dispute_hold: boolean;
   }>(
-    `select c.user_id, s.access_status, s.current_period_end
+    `select c.user_id, s.access_status, s.current_period_end, s.dispute_hold
        from billing_subscriptions s join billing_customers c on c.id = s.customer_id
       where s.stripe_subscription_id = $1 and c.link_status = 'linked'`,
     [subscriptionId],
@@ -35,15 +36,20 @@ export async function syncSubscriptionGrants(
   );
   const desired = sub
     ? await tx.query<{ app_key: string; entitlement_key: string }>(
+        // Política só vale no mesmo modo da assinatura: produto de teste nunca concede em Live.
         `select distinct p.app_key, p.entitlement_key
            from billing_subscription_items i
+           join billing_subscriptions s on s.stripe_subscription_id = i.stripe_subscription_id
            join billing_access_policies p on p.stripe_product_id = i.stripe_product_id and p.active
+                                         and p.livemode = s.livemode
            join billing_applications a on a.app_key = p.app_key and a.active
           where i.stripe_subscription_id = $1`,
         [subscriptionId],
       )
     : [];
-  const target = sub ? grantStatusFor(sub.access_status) : null;
+  let target = sub ? grantStatusFor(sub.access_status) : null;
+  // Disputa aberta: os direitos pagos desta assinatura ficam suspensos (outros produtos não são afetados).
+  if (sub?.dispute_hold && (target === 'active' || target === 'grace')) target = 'suspended';
 
   const key = (app: string, ent: string) => `${app} ${ent}`;
   const wanted = new Set(desired.map((d) => key(d.app_key, d.entitlement_key)));

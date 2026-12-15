@@ -1,6 +1,6 @@
 # ADR-0010 — GamePro Subscriptions & Billing 1.0
 
-- Status: aceito (fundação implementada; Checkout, Portal e Admin em PRs seguintes)
+- Status: aceito (implementado; ver docs/subscriptions/)
 - Substitui em parte: ADR-0006 (o fluxo de pagamento passa a ser **Stripe Checkout Session** criado pelo backend)
 
 ## Decisão
@@ -26,7 +26,14 @@
 - **Entitlements com fontes múltiplas** (`subscription`, `manual`, `import`), com histórico de cada mudança.
   O Passe CS2 PRO (`prod_MtQPESsspzMqbw`) concede `all_access` em `cs2pro`, `academy` e `community` (decisão do
   dono). Os direitos não vão em JWT: os apps consultam `/v1/me/entitlements`.
-- **Disputas** são registradas e auditadas e não alteram o acesso: a política ainda não foi decidida pelo dono.
+- **Disputas** (decisão do dono): enquanto a disputa está aberta, os direitos pagos daquela assinatura ficam
+  suspensos (`dispute_hold`), e outros produtos do usuário não são afetados. Disputa ganha restaura o acesso;
+  perdida fica retida até revisão no Admin, com nota e auditoria.
+- **Reembolsos:** nunca automáticos. Exigem papel billing_admin ou super_admin, justificativa e saldo, e ficam
+  auditados.
+- **Trial:** desligado (0 dias) e configurável no Admin. **Cupons e promo codes:** criados pelo Admin na Stripe.
+- **Produtos de teste:** as políticas têm `livemode`. Produto de teste só concede em assinatura de teste; o seed
+  de teste é recusado em Live.
 - **Migração do WordPress/UAP** (decisão do dono: o Core assume tudo):
   - o Core roda em modo sombra até a importação auditada dos clientes atuais;
   - o webhook do WordPress só é desligado com aprovação explícita.
@@ -35,4 +42,4 @@
 
 - A conta de produção precisa de um endpoint de webhook próprio do Core e de uma chave restrita. Isso só será
   criado com aprovação; em teste (staging), primeiro.
-- Trial, reembolso e cupons dependem de decisão comercial e não estão codificados.
+- Os detalhes de operação e o plano de produção estão em `docs/subscriptions/`.

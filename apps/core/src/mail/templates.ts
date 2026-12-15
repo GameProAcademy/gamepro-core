@@ -18,11 +18,16 @@ import {
   paragraph,
 } from './cs2pro/email.components.js';
 import { renderEmailLayout } from './cs2pro/email.layout.js';
+import {
+  isBillingTemplate,
+  renderBillingEmail,
+  type BillingTemplate,
+} from './billing-templates.js';
 
 export type LinkTemplate = 'verify_email' | 'password_reset' | 'login_link';
 export type CodeTemplate = 'mfa_code';
 export type NoticeTemplate = 'password_changed' | 'mfa_enabled' | 'mfa_disabled';
-export type TemplateName = LinkTemplate | CodeTemplate | NoticeTemplate;
+export type TemplateName = LinkTemplate | CodeTemplate | NoticeTemplate | BillingTemplate;
 export type MfaPurpose = 'sign_in' | 'enable' | 'disable';
 
 export interface EmailVars {
@@ -35,6 +40,11 @@ export interface EmailVars {
   date?: string;
   /** Base pública do GamePro ID (links de segurança). */
   issuer?: string;
+  /** Campos dos e-mails de cobrança (já formatados). */
+  plan?: string;
+  amount?: string;
+  graceUntil?: string;
+  reference?: string;
 }
 
 export interface RenderedEmail {
@@ -648,6 +658,7 @@ function renderNotice(id: NoticeTemplate, locale: Locale, vars: EmailVars): Rend
 }
 
 export function renderEmail(name: TemplateName, locale: Locale, vars: EmailVars): RenderedEmail {
+  if (isBillingTemplate(name)) return renderBillingEmail(name, locale, vars);
   if (name === 'mfa_code') return renderCode(locale, vars);
   if (name === 'password_changed' || name === 'mfa_enabled' || name === 'mfa_disabled') {
     return renderNotice(name, locale, vars);

@@ -1,7 +1,11 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
+import { timingSafeEqual } from 'node:crypto';
 import type { Db } from '../db/db.js';
+import type { SecretBox } from '../lib/secret-box.js';
 import { effectiveEntitlements } from './entitlements.js';
+import { billingMetrics } from './metrics.js';
+import { can, rolesOf } from './rbac.js';
 import { stripeEventSchema, storeEvent } from './events.js';
 import { verifyStripeSignature } from './signature.js';
 
@@ -11,6 +15,36 @@ export interface BillingRouteOptions {
   /** Modo Stripe que este ambiente aceita (staging: teste; produção: live). */
   livemode: boolean;
   now?: () => number;
+  box: SecretBox;
+}
+
+/**
+ * Autentica uma aplicação GamePro (client confidencial) por HTTP Basic. A aplicação só consulta direitos
+ * do próprio app (`application_key` do client = `:appId`).
+ */
+async function appClient(db: Db, box: SecretBox, req: FastifyRequest): Promise<string | undefined> {
+  const header = req.headers.authorization;
+  if (!header?.startsWith('Basic ')) return undefined;
+  const decoded = Buffer.from(header.slice(6), 'base64').toString('utf8');
+  const idx = decoded.indexOf(':');
+  if (idx <= 0) return undefined;
+  const clientId = decodeURIComponent(decoded.slice(0, idx));
+  const secret = decodeURIComponent(decoded.slice(idx + 1));
+  const [row] = await db.query<{ application_key: string; secret_ciphertext: string | null }>(
+    `select application_key, secret_ciphertext from oauth_clients
+      where client_id = $1 and client_type = 'confidential' and status = 'active'`,
+    [clientId],
+  );
+  if (!row?.secret_ciphertext) return undefined;
+  let expected: string;
+  try {
+    expected = box.open(row.secret_ciphertext);
+  } catch {
+    return undefined;
+  }
+  const a = Buffer.from(expected);
+  const b = Buffer.from(secret);
+  return a.length === b.length && timingSafeEqual(a, b) ? row.application_key : undefined;
 }
 
 /** Usuário do access token OIDC (Bearer). Token inválido, expirado ou de conta inativa → undefined. */
@@ -94,6 +128,43 @@ export function registerBillingRoutes(
     if (!userId) return unauthorized(reply);
     const entitlements = await effectiveEntitlements(db, userId);
     return reply.header('cache-control', 'no-store').send({ user: userId, entitlements });
+  });
+
+  app.get(
+    '/v1/apps/:appId/entitlements',
+    { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const appId = (req.params as { appId: string }).appId;
+      const appKey = await appClient(db, opts.box, req);
+      if (!appKey) {
+        return reply
+          .code(401)
+          .header('www-authenticate', 'Basic realm="gamepro-apps"')
+          .send({ error: 'invalid_client' });
+      }
+      if (appKey !== appId) return reply.code(403).send({ error: 'forbidden' });
+      const user = (req.query as { user?: unknown }).user;
+      if (typeof user !== 'string' || !/^[0-9a-f-]{36}$/i.test(user)) {
+        return reply.code(400).send({ error: 'bad_request' });
+      }
+      const entitlements = await effectiveEntitlements(db, user, appId);
+      return reply
+        .header('cache-control', 'no-store')
+        .send({ user, app: appId, active: entitlements.length > 0, entitlements });
+    },
+  );
+
+  // Métricas para integrações internas: exige papel financeiro e MFA ligada na conta.
+  app.get('/v1/admin/billing/metrics', async (req, reply) => {
+    const userId = await bearerUser(provider, db, req);
+    if (!userId) return unauthorized(reply);
+    const [u] = await db.query<{ mfa: boolean }>(
+      'select mfa_email_enabled as mfa from users where id = $1',
+      [userId],
+    );
+    const roles = await rolesOf(db, userId);
+    if (!u?.mfa || !can(roles, 'finance')) return reply.code(403).send({ error: 'forbidden' });
+    return reply.header('cache-control', 'no-store').send(await billingMetrics(db, opts.livemode));
   });
 
   app.get('/v1/me/subscriptions', async (req, reply) => {

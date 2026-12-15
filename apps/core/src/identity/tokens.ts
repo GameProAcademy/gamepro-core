@@ -2,13 +2,17 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Db } from '../db/db.js';
 import { one } from '../db/db.js';
 
-export type TokenPurpose = 'email_verify' | 'password_reset' | 'login_link';
+export type TokenPurpose = 'email_verify' | 'password_reset' | 'login_link' | 'billing_claim';
 
 export const TOKEN_TTL_SECONDS: Record<TokenPurpose, number> = {
   email_verify: 24 * 60 * 60,
   password_reset: 30 * 60,
   login_link: 15 * 60,
+  billing_claim: 7 * 24 * 60 * 60,
 };
+
+/** Validade do link de criação de senha enviado à conta criada após uma compra (72 h). */
+export const ACCOUNT_SETUP_TTL_SECONDS = 72 * 60 * 60;
 
 /** Máximo de tokens emitidos por usuário e finalidade por hora (proteção contra abuso). */
 export const TOKEN_HOURLY_LIMIT = 3;
@@ -28,6 +32,7 @@ export async function issueToken(
   purpose: TokenPurpose,
   ip?: string | null,
   context?: string,
+  ttlSeconds?: number,
 ): Promise<string | null> {
   const raw = randomBytes(32).toString('base64url');
   return db.transaction(async (tx) => {
@@ -46,7 +51,14 @@ export async function issueToken(
     await tx.query(
       `insert into one_time_tokens (user_id, purpose, token_hash, expires_at, requested_ip, context)
        values ($1, $2, $3, now() + make_interval(secs => $4::int), $5, $6)`,
-      [userId, purpose, hashToken(raw), TOKEN_TTL_SECONDS[purpose], ip ?? null, context ?? null],
+      [
+        userId,
+        purpose,
+        hashToken(raw),
+        ttlSeconds ?? TOKEN_TTL_SECONDS[purpose],
+        ip ?? null,
+        context ?? null,
+      ],
     );
     return raw;
   });

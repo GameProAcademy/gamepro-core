@@ -8,6 +8,7 @@ import { registerUser } from '../src/identity/users.js';
 import { SecretBox } from '../src/lib/secret-box.js';
 import { generateSigningJwks } from '../src/oidc/keys.js';
 import { createTestDb } from './pglite.js';
+import type { StripeApi } from '../src/billing/stripe-api.js';
 
 export const REDIRECT = 'http://localhost:5173/callback';
 export const PASSWORD = 'correct horse battery';
@@ -31,6 +32,8 @@ export async function startHarness(
     forgotRateLimit?: number;
     linkRateLimit?: number;
     migrationsDir?: string;
+    stripe?: StripeApi;
+    legacyImport?: boolean;
   } = {},
 ): Promise<Harness> {
   const db = await createTestDb();
@@ -62,6 +65,8 @@ export async function startHarness(
     STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
     STRIPE_MODE: 'test',
     BILLING_GRACE_DAYS: 7,
+    BILLING_LEGACY_EMAILS: 'false',
+    BILLING_LEGACY_IMPORT: opts.legacyImport ? 'enabled' : 'disabled',
   };
   const core = await buildApp(env, db, opts);
   await core.app.listen({ host: '127.0.0.1', port: probe });

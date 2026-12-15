@@ -28,6 +28,17 @@ const schema = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   /** Modo Stripe aceito por este ambiente: `test` (staging) ou `live` (produção). */
   STRIPE_MODE: z.enum(['test', 'live']).default('test'),
+  /** Chave secreta (restrita) da Stripe do ambiente: `rk_test_…` no staging, `rk_live_…` em produção. */
+  STRIPE_SECRET_KEY: z.string().optional(),
+  /** Configuração do Customer Portal (`bpc_…`); ausente = configuração padrão da conta. */
+  STRIPE_PORTAL_CONFIGURATION: z
+    .string()
+    .regex(/^bpc_[A-Za-z0-9]+$/)
+    .optional(),
+  /** E-mails de cobrança para assinaturas legadas do WordPress (ligar só na virada). */
+  BILLING_LEGACY_EMAILS: z.enum(['true', 'false']).default('false'),
+  /** Importação dos assinantes legados liberada no Admin. */
+  BILLING_LEGACY_IMPORT: z.enum(['enabled', 'disabled']).default('disabled'),
   /** Dias de carência em `past_due` (decisão do dono: 7). */
   BILLING_GRACE_DAYS: z.coerce.number().int().min(0).max(30).default(7),
 });
@@ -53,6 +64,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (env.COOKIE_KEYS.split(',').some((k) => k.trim().length < 32)) {
       throw new Error('Cada COOKIE_KEYS deve ter ao menos 32 caracteres');
     }
+  }
+  if (env.STRIPE_SECRET_KEY) {
+    const m = /^(sk|rk)_(test|live)_[A-Za-z0-9]+$/.exec(env.STRIPE_SECRET_KEY);
+    if (!m) throw new Error('STRIPE_SECRET_KEY inválida');
+    // A chave tem de ser do mesmo modo do ambiente: chave Live no staging (ou de teste em produção) é recusada.
+    if (m[2] !== env.STRIPE_MODE)
+      throw new Error('STRIPE_SECRET_KEY não corresponde a STRIPE_MODE');
   }
   if (env.STRIPE_WEBHOOK_SECRET && stripeWebhookSecrets(env).length === 0) {
     throw new Error('STRIPE_WEBHOOK_SECRET inválido (esperado whsec_…)');

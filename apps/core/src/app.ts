@@ -8,6 +8,11 @@ import type Provider from 'oidc-provider';
 import type { Db } from './db/db.js';
 import { stripeWebhookSecrets, type Env } from './env.js';
 import { registerBillingRoutes } from './billing/routes.js';
+import { registerSubscriptionAccountRoutes } from './billing/account-routes.js';
+import { registerAdminRoutes } from './billing/admin-routes.js';
+import type { BillingRuntime } from './billing/checkout.js';
+import type { BillingContext } from './billing/notify.js';
+import { createStripeApi, type StripeApi } from './billing/stripe-api.js';
 import { ID_CSS } from './interaction/html.js';
 import { loadFont } from './ui/fonts.js';
 import { loadImage } from './ui/images.js';
@@ -41,6 +46,8 @@ export interface BuildOptions {
   forgotRateLimit?: number;
   /** Pedidos de link de acesso por IP por minuto. */
   linkRateLimit?: number;
+  /** Cliente Stripe (testes injetam um dublê; produção cria a partir de STRIPE_SECRET_KEY). */
+  stripe?: StripeApi;
 }
 
 export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promise<CoreApp> {
@@ -143,9 +150,32 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
   });
   await ensureAccountClient(db, env.ISSUER);
   registerAccountPanel(app, provider, db, { issuer: env.ISSUER, mail, mfaKey, production });
+  const box = new SecretBox(env.CLIENT_SECRET_ENCRYPTION_KEY);
+  const livemode = env.STRIPE_MODE === 'live';
+  const rt: BillingRuntime = {
+    stripe:
+      opts.stripe ?? (env.STRIPE_SECRET_KEY ? createStripeApi(env.STRIPE_SECRET_KEY) : undefined),
+    livemode,
+    issuer: env.ISSUER,
+    portalConfiguration: env.STRIPE_PORTAL_CONFIGURATION,
+  };
+  const billingCtx: BillingContext = {
+    issuer: env.ISSUER,
+    mail,
+    legacyCustomerEmails: env.BILLING_LEGACY_EMAILS === 'true',
+  };
   registerBillingRoutes(app, provider, db, {
     webhookSecrets: stripeWebhookSecrets(env),
-    livemode: env.STRIPE_MODE === 'live',
+    livemode,
+    box,
+  });
+  registerSubscriptionAccountRoutes(app, provider, db, rt);
+  registerAdminRoutes(app, provider, db, {
+    rt,
+    ctx: billingCtx,
+    graceDays: env.BILLING_GRACE_DAYS,
+    csrfKey: env.COOKIE_KEYS.split(',')[0] ?? env.COOKIE_KEYS,
+    legacyImportEnabled: env.BILLING_LEGACY_IMPORT === 'enabled',
   });
   registerSiteRoutes(app);
   registerAccountRoutes(app, db, {
