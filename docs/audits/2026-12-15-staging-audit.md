@@ -1,0 +1,86 @@
+# Auditoria do estado — 2026-12-15 (após merge do PR #3)
+
+Separação estrita: **[STAGING]** = verificado no ambiente publicado; **[LOCAL]** = suíte de testes local/CI;
+**[HIPÓTESE]** = não comprovado.
+
+## Fatos comprovados
+
+| Item                 | Resultado                                                                                                                 | Evidência                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| `main`               | `09304c6` (merge do PR #3)                                                                                                | GitHub, PR #3 `merged=true`                               |
+| Gates do PR #3       | quality, migrations-postgres, secrets = success                                                                           | check-runs de `e92e9b8`                                   |
+| Deploy               | `d767bd08` SUCCESS, commit `09304c6`, us-east4                                                                            | Railway `list-deployments`                                |
+| Config do serviço    | build, pre-deploy de migrations, start, health check `/ready` 60 s, ON_FAILURE×5, IPv6                                    | Railway `describe-service`                                |
+| Variáveis (só nomes) | CLIENT_SECRET_ENCRYPTION_KEY, COOKIE_KEYS, DATABASE_SSL, DATABASE_SSL_CA, DATABASE_URL, ISSUER, NODE_ENV, OIDC_JWKS, PORT | Railway `describe-service` (valores não lidos)            |
+| Migrations           | 0001, 0002                                                                                                                | `schema_migrations` no Supabase `cmnzbrvyxocsesmklwgw`    |
+| RLS                  | nenhuma tabela de `public` sem RLS                                                                                        | `pg_class.relrowsecurity`                                 |
+| `/health`, `/ready`  | 200 / 200                                                                                                                 | [STAGING] curl                                            |
+| Discovery            | issuer = URL do staging; PKCE só `S256`; só `response_type=code`                                                          | [STAGING] curl                                            |
+| JWKS                 | 1 chave, 0 campos privados                                                                                                | [STAGING] curl                                            |
+| Fluxo OIDC completo  | 14/14 PASS                                                                                                                | [STAGING] `scripts/smoke-staging.ts` no deploy `d767bd08` |
+| Suíte                | 44 testes (inclui PKCE, replay, rotação, rate limit 429)                                                                  | [LOCAL] `pnpm verify`; [CI]                               |
+
+## Achado novo (corrigido no PR #4)
+
+**Tokens bearer em claro no banco.** No adapter OIDC (`apps/core/src/oidc/adapter.ts`, PR #1), a chave
+primária de `oidc_payloads` era o próprio valor do token. Verificado no staging: `payload->>'jti' = id`, ids de
+43 caracteres. Para `AccessToken`, `RefreshToken` e `AuthorizationCode`, quem lê a tabela obtém credenciais
+utilizáveis. Correção: ADR-0007 (hash SHA-256 do id; `jti` não é gravado). Teste local prova que nenhum
+code/access/refresh token aparece no dump da tabela; mutação que desliga o hash faz o teste falhar.
+Impacto da implantação: tokens emitidos antes do deploy deixam de ser encontrados (só staging; usuários
+refazem login). Sessões (`Session`) não mudam: o cookie de sessão é assinado com `COOKIE_KEYS`, que não
+está no banco.
+
+## Análise do grant `core_app` → `postgres`
+
+**Comando executado (2026-12-15, pelo Claude via MCP do Supabase):**
+`grant core_app to postgres with set true, inherit false;`
+
+**Motivo.** As tabelas pertencem a `core_app` (criadas pelo pre-deploy). O papel `postgres`, usado pelo painel
+SQL e pelo MCP, recebeu `permission denied` ao inserir o client `staging-smoke`. O grant permite
+`set local role core_app` dentro de uma transação.
+
+**Estado efetivo verificado em `pg_auth_members`:**
+
+| membro   | concedido por                                          | ADMIN | INHERIT | SET   |
+| -------- | ------------------------------------------------------ | ----- | ------- | ----- |
+| postgres | supabase_admin (automático na criação do papel, PG16+) | true  | false   | false |
+| postgres | postgres (o grant acima)                               | false | false   | true  |
+
+Atributos: `postgres` tem `CREATEROLE` e `BYPASSRLS` (padrão Supabase); `core_app` não tem superuser,
+createrole nem bypassrls, limite de 20 conexões.
+
+**O que o grant permite.** Qualquer sessão como `postgres` pode executar `SET ROLE core_app` e então ler e
+escrever todas as tabelas do Core: hashes Argon2id, e-mails, auditoria e `oidc_payloads`. Com `INHERIT false`,
+nada disso vale sem o `SET ROLE` explícito.
+
+**Ampliou o privilégio efetivo?** Não, para quem controla `postgres`. Antes do grant, `postgres` já tinha
+ADMIN sobre `core_app` (concedido pelo Supabase) e `CREATEROLE`, o que lhe permitia conceder a si mesmo o
+SET ou trocar a senha de `core_app` a qualquer momento. O grant remove um atrito, mas não cria capacidade
+nova. Conclusão: num projeto Supabase, quem tem o painel ou a senha do `postgres` é dono de fato do banco
+do Core. Essa é a fronteira real de confiança.
+
+**É necessário?** Só para operação manual por SQL (cadastrar clients, consultas de suporte). O próprio app não
+depende dele.
+
+**Alternativa de menor privilégio (proposta, ainda não aplicada):**
+
+1. Criar o papel `core_ops` (`NOLOGIN`), feito pelo `postgres`, porque `core_app` não tem CREATEROLE.
+2. Migration `0004_ops_role.sql` executada por `core_app`: se `core_ops` existir, conceder `SELECT` em
+   `users`, `user_profiles`, `user_emails`, `oauth_clients` e `audit_logs`, mais `INSERT`/`UPDATE` em
+   `oauth_clients`. **Sem** acesso a `credentials` e `oidc_payloads`. Criar políticas RLS para `core_ops`
+   nessas tabelas, já que ele não é dono e o RLS se aplica.
+3. `grant core_ops to postgres with set true, inherit false;` e então
+   `revoke core_app from postgres;`. Isso remove só a linha concedida por `postgres`; a de ADMIN do
+   `supabase_admin` permanece, por desenho do Supabase.
+4. Médio prazo: cadastro de clients pelo GamePro Admin (Fase 6), autenticado, com RBAC e auditoria, sem SQL
+   manual.
+
+Efeitos: nenhum no app (que conecta como `core_app`). Operação manual passa a usar `set local role core_ops`.
+Reversível com um `grant`.
+
+## Evidência ausente / hipóteses
+
+- [HIPÓTESE] O limite de 20 conexões de `core_app` comporta o pool (10) e o pre-deploy em paralelo; não
+  medido sob carga.
+- Não há backup testado do Supabase do Core (plano free: backups diários sem PITR; restauração não testada).

@@ -220,6 +220,36 @@ describe('Authorization Code + PKCE', () => {
   });
 });
 
+describe('armazenamento de tokens', () => {
+  it('o banco não contém nenhum token bearer utilizável (só hashes)', async () => {
+    const { verifier, challenge } = pkcePair();
+    const { code } = await loginAndGetCode(h, new Browser(h.base), { challenge });
+    const tokens = (await (
+      await tokenRequest(h, {
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: REDIRECT,
+        client_id: 'cs2pro-web',
+        code_verifier: verifier,
+      })
+    ).json()) as TokenSet;
+    const dump = JSON.stringify(await h.db.query('select model, id, payload from oidc_payloads'));
+    for (const secret of [code, tokens.access_token, tokens.refresh_token]) {
+      expect(dump).not.toContain(secret);
+    }
+    const models = await h.db.query<{ model: string; id: string }>(
+      `select model, id from oidc_payloads where model in ('AccessToken','RefreshToken','AuthorizationCode')`,
+    );
+    expect(models.length).toBeGreaterThanOrEqual(3);
+    for (const m of models) expect(m.id.startsWith('sha256:')).toBe(true);
+    // e os tokens continuam funcionando
+    const ui = await fetch(`${h.base}/oauth/userinfo`, {
+      headers: { authorization: `Bearer ${tokens.access_token}` },
+    });
+    expect(ui.status).toBe(200);
+  });
+});
+
 describe('refresh token e revogação', () => {
   async function freshTokens(): Promise<TokenSet> {
     const { verifier, challenge } = pkcePair();
