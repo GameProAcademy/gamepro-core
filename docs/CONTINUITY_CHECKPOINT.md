@@ -20,7 +20,8 @@
   (`docs/security/rls-and-isolation.md`, `docs/operations/test-data-retention.md`). Contas, clients e 57
   linhas de auditoria de teste **retidos por decisão do dono** (não apagar). Snapshot Neon
   `snap-mute-cake-avvl1py7`. **Produção publicada com aprovação do dono em `5821439`** (deploy `cc00639d`,
-  15/12 13:28 UTC). E-mail: envio será pela **Hostinger SMTP** (decisão do dono); ainda em `outbox`
+  15/12 13:28 UTC). E-mail pela **Hostinger SMTP** (decisão do dono): **staging envia** por `id@gamepro.gg` (teste entregue a
+  `ia@gamepro.academy` 15/12 14:03 UTC); produção ainda em `outbox`
   (`docs/email/SENDING_SETUP.md`). **Não está pronto para
   usuários reais**: envio de e-mail, backup testado, admin/RBAC e decisão sobre o plano Free pendentes.
 - Fase 2 restante: passkeys, sessões/dispositivos, apps conectados, perfil/preferências, troca de e-mail,
@@ -53,5 +54,5 @@
    e de senha pelo painel, histórico de acessos, passkeys.
 2. Admin com RBAC, primeiro admin seguro, MFA obrigatória para admins, gestão de clients.
 3. Fase 3: `/v1` + entitlements; Stripe test mode (depende das chaves do dono).
-4. E-mail pela Hostinger: o dono escolhe/cria a caixa remetente e grava `SMTP_URL`/`MAIL_FROM` no Railway.
+4. E-mail: dono confirma o recebimento do teste; depois, aprovação para ligar o SMTP na produção.
 5. Dono: conta Brevo + SPF/DKIM/DMARC no domínio remetente.
