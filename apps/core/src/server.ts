@@ -1,4 +1,4 @@
-import { loadEnv } from './env.js';
+import { loadEnv, mailConfigFromEnv } from './env.js';
 import { createPgDb, sslFromEnv } from './db/pg.js';
 import { buildApp } from './app.js';
 import { createSender, drainOutbox } from './mail/outbox.js';
@@ -12,11 +12,7 @@ const db = createPgDb(env.DATABASE_URL, sslFromEnv(env));
 const { app } = await buildApp(env, db);
 
 // Worker de e-mail no mesmo processo (ADR-0001): só ativo com MAIL_TRANSPORT=smtp.
-const sender = createSender({
-  transport: env.MAIL_TRANSPORT,
-  smtpUrl: env.SMTP_URL,
-  from: env.MAIL_FROM,
-});
+const sender = createSender(mailConfigFromEnv(env));
 const mailTimer = sender
   ? setInterval(() => {
       drainOutbox(db, sender).catch((err: unknown) => app.log.error({ err }, 'mail outbox'));
@@ -26,7 +22,7 @@ const mailTimer = sender
 // Processador de eventos Stripe e expiração de carências (mesmo processo; ver ADR-0011).
 const billingCtx: BillingContext = {
   issuer: env.ISSUER,
-  mail: { transport: env.MAIL_TRANSPORT, smtpUrl: env.SMTP_URL, from: env.MAIL_FROM },
+  mail: mailConfigFromEnv(env),
   legacyCustomerEmails: env.BILLING_LEGACY_EMAILS === 'true',
 };
 const billingTimer = setInterval(() => {

@@ -51,3 +51,29 @@ Cadastro de teste com `ia@gamepro.academy` (endereço indicado pelo dono) → `v
 - Os planos Business Starter e Premium têm 1.000 e 3.000 por dia, e DKIM personalizado. Mudar de plano é decisão
   de custo do dono.
 - A logo dos e-mails é carregada de `https://hub.gamepro.gg`; se o Core estiver fora, o e-mail mostra o `alt`.
+
+## Railway Hobby bloqueia SMTP de saída → Hostinger Mail API (15/12/2026)
+
+Evidência:
+
+- A produção (`core-production`) nunca conseguiu enviar. O primeiro envio real (`verify_email` para
+  `ia@gamepro.academy`, 22:16 UTC) falhou 5 vezes com `Connection timeout`, antes e depois de ligar a saída IPv6.
+- O workspace "GamePro CS2" está no plano **Hobby**. A documentação do Railway diz que SMTP só existe a partir do
+  Pro (https://docs.railway.com/networking/outbound-networking#email-delivery).
+- O staging entregou mensagens às 14:03 e às 18:04 UTC pelo mesmo SMTP. [AUSENTE] Explicação para isso; não dá para
+  contar com esse comportamento.
+
+Solução sem custo: `MAIL_TRANSPORT=hostinger_api`. O envio usa HTTPS (porta 443) pela Hostinger Mail API, com a
+mesma caixa `id@gamepro.gg`.
+
+| Variável                   | Valor                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `MAIL_TRANSPORT`           | `hostinger_api`                                                                                         |
+| `HOSTINGER_MAIL_API_TOKEN` | token da Mail API escopado **só** à caixa `id@gamepro.gg` (criado no hPanel ou pelo conector Hostinger) |
+| `HOSTINGER_MAILBOX_ID`     | ID do recurso da caixa (`AC6b0dc31cd5866897180b91432ba4`)                                               |
+| `MAIL_FROM`                | `GamePro ID <id@gamepro.gg>` (o nome vira `displayName`)                                                |
+
+Chamada: `POST https://api.mail.hostinger.com/api/v1/mailboxes/{id}/send` com `Authorization: Bearer`. O corpo
+JSON leva `to[]`, `subject`, `html`, `text` e `displayName`. A resposta `204` significa aceito para entrega; `429`
+é limite de envio, e a fila tenta de novo. Código: `apps/core/src/mail/outbox.ts` (`createHostingerApiSender`).
+Testes: `apps/core/test/mail-hostinger.test.ts`.

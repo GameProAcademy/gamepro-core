@@ -1,3 +1,4 @@
+import type { MailConfig } from './mail/outbox.js';
 import { z } from 'zod';
 
 const schema = z.object({
@@ -16,9 +17,16 @@ const schema = z.object({
   /** 32 bytes em base64 para cifrar segredos de OAuth clients confidenciais. */
   CLIENT_SECRET_ENCRYPTION_KEY: z.string().min(1),
   /** `outbox` grava e não envia (padrão, seguro para staging); `smtp` envia de verdade. */
-  MAIL_TRANSPORT: z.enum(['outbox', 'smtp']).default('outbox'),
+  MAIL_TRANSPORT: z.enum(['outbox', 'smtp', 'hostinger_api']).default('outbox'),
   SMTP_URL: z.string().optional(),
   MAIL_FROM: z.string().optional(),
+  /** Token da Hostinger Mail API (escopado à caixa remetente). */
+  HOSTINGER_MAIL_API_TOKEN: z.string().optional(),
+  /** ID do recurso da caixa remetente na Hostinger (ex.: id@gamepro.gg). */
+  HOSTINGER_MAILBOX_ID: z
+    .string()
+    .regex(/^[A-Za-z0-9]+$/)
+    .optional(),
   /**
    * Redirect URIs `http://localhost` (loopback) para clients de teste. Fora de produção são sempre aceitas;
    * em produção só com `true` (o staging usa para o client de smoke). O padrão recusa.
@@ -75,8 +83,29 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (env.STRIPE_WEBHOOK_SECRET && stripeWebhookSecrets(env).length === 0) {
     throw new Error('STRIPE_WEBHOOK_SECRET inválido (esperado whsec_…)');
   }
+  if (
+    env.MAIL_TRANSPORT === 'hostinger_api' &&
+    (!env.HOSTINGER_MAIL_API_TOKEN || !env.HOSTINGER_MAILBOX_ID)
+  ) {
+    throw new Error(
+      'MAIL_TRANSPORT=hostinger_api exige HOSTINGER_MAIL_API_TOKEN e HOSTINGER_MAILBOX_ID',
+    );
+  }
   if (env.MAIL_TRANSPORT === 'smtp' && (!env.SMTP_URL || !env.MAIL_FROM)) {
     throw new Error('MAIL_TRANSPORT=smtp exige SMTP_URL e MAIL_FROM');
   }
   return env;
+}
+
+/** Configuração de e-mail a partir do ambiente (um só lugar para app e worker). */
+export function mailConfigFromEnv(env: Env): MailConfig {
+  const name = /^\s*"?([^"<]+?)"?\s*</.exec(env.MAIL_FROM ?? '')?.[1]?.trim();
+  return {
+    transport: env.MAIL_TRANSPORT,
+    smtpUrl: env.SMTP_URL,
+    from: env.MAIL_FROM,
+    hostingerApiToken: env.HOSTINGER_MAIL_API_TOKEN,
+    hostingerMailboxId: env.HOSTINGER_MAILBOX_ID,
+    fromName: name,
+  };
 }

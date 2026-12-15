@@ -5,10 +5,55 @@ import type { EmailVars, TemplateName } from './templates.js';
 import { renderEmail } from './templates.js';
 
 export interface MailConfig {
-  /** `outbox`: grava e não envia (staging sem provedor). `smtp`: envia pelo SMTP configurado. */
-  transport: 'outbox' | 'smtp';
+  /**
+   * `outbox`: grava e não envia. `smtp`: envia pelo SMTP configurado. `hostinger_api`: envia pela Mail API
+   * HTTPS da Hostinger (porta 443). O Railway Hobby bloqueia SMTP de saída, e a API não depende disso.
+   */
+  transport: 'outbox' | 'smtp' | 'hostinger_api';
   smtpUrl?: string;
   from?: string;
+  hostingerApiToken?: string;
+  hostingerMailboxId?: string;
+  /** Nome exibido no From (ex.: "GamePro ID"). */
+  fromName?: string;
+}
+
+export const HOSTINGER_MAIL_API = 'https://api.mail.hostinger.com';
+
+/**
+ * Remetente pela Hostinger Mail API: `POST /api/v1/mailboxes/{mailboxResourceId}/send` com Bearer token; 204 =
+ * aceito para entrega. O token é escopado à caixa `id@gamepro.gg` e só fica no servidor.
+ */
+export function createHostingerApiSender(
+  cfg: { token: string; mailboxId: string; fromName?: string },
+  fetchImpl: typeof fetch = fetch,
+): Sender {
+  if (!/^[A-Za-z0-9]+$/.test(cfg.mailboxId)) throw new Error('HOSTINGER_MAILBOX_ID inválido');
+  const url = `${HOSTINGER_MAIL_API}/api/v1/mailboxes/${cfg.mailboxId}/send`;
+  return {
+    async send(msg) {
+      const res = await fetchImpl(url, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${cfg.token}`,
+          'content-type': 'application/json',
+          accept: 'application/json',
+        },
+        body: JSON.stringify({
+          to: [msg.to],
+          subject: msg.subject,
+          html: msg.html,
+          text: msg.text,
+          ...(cfg.fromName ? { displayName: cfg.fromName } : {}),
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (res.status === 204 || res.ok) return;
+      // Corpo de erro não contém o token; ainda assim só o código e um trecho curto vão para o log.
+      const body = (await res.text().catch(() => '')).slice(0, 200);
+      throw new Error(`Hostinger Mail API ${res.status}${body ? `: ${body}` : ''}`);
+    },
+  };
 }
 
 export interface Sender {
@@ -16,6 +61,16 @@ export interface Sender {
 }
 
 export function createSender(cfg: MailConfig): Sender | null {
+  if (cfg.transport === 'hostinger_api') {
+    if (!cfg.hostingerApiToken || !cfg.hostingerMailboxId) {
+      throw new Error('HOSTINGER_MAIL_API_TOKEN e HOSTINGER_MAILBOX_ID são obrigatórias');
+    }
+    return createHostingerApiSender({
+      token: cfg.hostingerApiToken,
+      mailboxId: cfg.hostingerMailboxId,
+      fromName: cfg.fromName,
+    });
+  }
   if (cfg.transport !== 'smtp') return null;
   if (!cfg.smtpUrl || !cfg.from)
     throw new Error('SMTP_URL e MAIL_FROM são obrigatórias com MAIL_TRANSPORT=smtp');
@@ -51,7 +106,7 @@ export async function enqueueEmail(
       rendered.subject,
       rendered.html,
       rendered.text,
-      cfg.transport === 'smtp' ? 'pending' : 'held',
+      cfg.transport === 'outbox' ? 'held' : 'pending',
     ],
   );
 }
