@@ -26,7 +26,7 @@ let h: Harness;
 let userId: string;
 
 beforeAll(async () => {
-  h = await startHarness();
+  h = await startHarness({ loginRateLimit: 1000 });
   await seedPublicClient(h);
   await seedPublicClient(h, 'academy-web');
   userId = await seedUser(h);
@@ -182,6 +182,28 @@ describe('Authorization Code + PKCE', () => {
     const replay = await tokenRequest(h, body);
     expect(replay.status).toBe(400);
     expect(((await replay.json()) as { error: string }).error).toBe('invalid_grant');
+  });
+
+  it('replay do code revoga os tokens já emitidos a partir dele (RFC 6749 §4.1.2)', async () => {
+    const { verifier, challenge } = pkcePair();
+    const { code } = await loginAndGetCode(h, new Browser(h.base), { challenge });
+    const body = {
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: REDIRECT,
+      client_id: 'cs2pro-web',
+      code_verifier: verifier,
+    };
+    const first = (await (await tokenRequest(h, body)).json()) as TokenSet;
+    const ok = await fetch(`${h.base}/oauth/userinfo`, {
+      headers: { authorization: `Bearer ${first.access_token}` },
+    });
+    expect(ok.status).toBe(200);
+    expect((await tokenRequest(h, body)).status).toBe(400);
+    const revoked = await fetch(`${h.base}/oauth/userinfo`, {
+      headers: { authorization: `Bearer ${first.access_token}` },
+    });
+    expect(revoked.status).toBe(401);
   });
 
   it('code emitido para um client não serve para outro (token substitution)', async () => {

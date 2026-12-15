@@ -15,7 +15,7 @@ let h: Harness;
 let userId: string;
 
 beforeAll(async () => {
-  h = await startHarness();
+  h = await startHarness({ loginRateLimit: 1000 });
   await seedPublicClient(h);
   userId = await seedUser(h, 'sdk@example.com');
 });
