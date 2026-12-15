@@ -52,7 +52,12 @@
     justificativa, disputas que suspendem só a assinatura afetada, 20 e-mails × 5 idiomas, migração do WordPress
     (simulação e importação idempotente), relatórios CSV.
   - Catálogo de teste: `prod_VodPVzv2LLu9ze` com 14 preços que espelham o Live.
-  - Staging com o webhook de teste `we_1UmwsgH3Z2Dy2a3YN62vWQev`. Falta `STRIPE_SECRET_KEY` (ação do dono).
+  - Staging: Neon `dawn-tooth-48165279` (migrado pelo PR #24 paralelo), webhook de teste
+    `we_1UmwsgH3Z2Dy2a3YN62vWQev`, `STRIPE_SECRET_KEY` de teste ativa e portal `bpc_1Un0aIH3Z2Dy2a3YlbinDLw7`.
+    Checkout Session real validada.
+  - Pendente: um pagamento com cartão de teste feito pelo dono.
+  - PRs #26–#28 corrigiram defeitos achados no staging. #27 também afeta a produção (`5821439`): ativar MFA
+    pelo navegador provavelmente recebe 403. Precisa de deploy aprovado.
   - Plano de produção: `docs/subscriptions/production-activation.md`.
   - Produção continua em `5821439` e **não recebe billing sem aprovação explícita**.
   - Nunca tocar no webhook do WordPress (`we_1TN9KAH3Z2Dy2a3YU8N8m01M`) sem aprovação.
