@@ -8,7 +8,7 @@ import { authenticate, LOCALES, registerUser, registrationSchema } from '../iden
 import { audit } from '../lib/audit.js';
 import { LANGUAGE_NAMES, resolveLocale, t } from '../i18n/messages.js';
 import type { MessageKey } from '../i18n/messages.js';
-import { escapeHtml, page } from './html.js';
+import { alertBox, authPage, escapeHtml, primaryButton, statePage } from './html.js';
 
 type Interaction = Awaited<ReturnType<Provider['interactionDetails']>>;
 type Mode = 'login' | 'register';
@@ -25,48 +25,49 @@ function renderForm(
   email = '',
 ): string {
   const tr = (k: MessageKey, v?: Record<string, string>) => escapeHtml(t(locale, k, v));
-  const err = error ? `<div class="error" role="alert">${tr(error)}</div>` : '';
+  const err = error ? alertBox('error', t(locale, error)) : '';
   const base = `/interaction/${encodeURIComponent(uid)}`;
-  const emailField = `<label for="email">${tr('email')}</label>
-    <input id="email" name="email" type="email" autocomplete="email" required maxlength="254" value="${escapeHtml(email)}">`;
+  const emailField = `<div class="field"><label for="email">${tr('email')}</label>
+    <input id="email" name="email" type="email" autocomplete="email" required maxlength="254" value="${escapeHtml(email)}"></div>`;
   if (mode === 'register') {
     const options = LOCALES.map(
       (l) =>
         `<option value="${l}"${l === locale ? ' selected' : ''}>${escapeHtml(LANGUAGE_NAMES[l])}</option>`,
     ).join('');
-    return page(
-      t(locale, 'registerTitle'),
-      `<div class="brand">GamePro ID</div><h1>${tr('registerTitle')}</h1>
-       <p>${tr('signInLead', { app: appName })}</p>${err}
-       <form method="post" action="${base}/register" novalidate>
-         <label for="displayName">${tr('displayName')}</label>
-         <input id="displayName" name="displayName" autocomplete="nickname" required maxlength="80">
-         ${emailField}
-         <label for="password">${tr('password')}</label>
-         <input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
-         <div class="hint">${tr('passwordHint')}</div>
-         <label for="locale">${tr('language')}</label>
-         <select id="locale" name="locale">${options}</select>
-         <button type="submit">${tr('createAccount')}</button>
-       </form>
-       <div class="alt">${tr('haveAccount')} <a href="${base}">${tr('signIn')}</a></div>`,
+    return authPage({
       locale,
-    );
+      title: t(locale, 'registerTitle'),
+      panel: `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h2>${tr('registerTitle')}</h2>
+       <p>${tr('signInLead', { app: appName })}</p></div>${err}
+       <form method="post" action="${base}/register" novalidate>
+         <div class="field"><label for="displayName">${tr('displayName')}</label>
+         <input id="displayName" name="displayName" autocomplete="nickname" required maxlength="80"></div>
+         ${emailField}
+         <div class="field"><label for="password">${tr('password')}</label>
+         <input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="128" aria-describedby="pw-hint">
+         <span class="hint" id="pw-hint">${tr('passwordHint')}</span></div>
+         <div class="field"><label for="locale">${tr('language')}</label>
+         <select id="locale" name="locale">${options}</select></div>
+         ${primaryButton(t(locale, 'createAccount'))}
+       </form>
+       <p class="alt">${tr('haveAccount')} <a href="${base}">${tr('signIn')}</a></p>`,
+    });
   }
-  return page(
-    t(locale, 'signInTitle'),
-    `<div class="brand">GamePro ID</div><h1>${tr('signInTitle')}</h1>
-     <p>${tr('signInLead', { app: appName })}</p>${err}
+  return authPage({
+    locale,
+    title: t(locale, 'signInTitle'),
+    panel: `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h2>${tr('signInTitle')}</h2>
+     <p>${tr('signInLead', { app: appName })}</p></div>${err}
      <form method="post" action="${base}/login" novalidate>
        ${emailField}
-       <label for="password">${tr('password')}</label>
-       <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
-       <button type="submit">${tr('signIn')}</button>
+       <div class="field"><label for="password">${tr('password')}</label>
+       <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256"></div>
+       ${primaryButton(t(locale, 'signIn'))}
      </form>
-     <div class="alt">${tr('noAccount')} <a href="${base}?mode=register">${tr('createAccount')}</a></div>
-     <div class="alt"><a href="${base}/abort">${tr('cancel')}</a></div>`,
-    locale,
-  );
+     <div class="divider">${tr('noAccount')}</div>
+     <a class="btn btn-ghost" href="${base}?mode=register">${tr('createAccount')}</a>
+     <p class="alt"><a href="${base}/abort">${tr('cancel')}</a></p>`,
+  });
 }
 
 export function registerInteractionRoutes(
@@ -83,7 +84,14 @@ export function registerInteractionRoutes(
       reply
         .code(400)
         .type('text/html')
-        .send(page('GamePro ID', `<h1>${escapeHtml(t(locale, 'sessionExpired'))}</h1>`, locale));
+        .send(
+          statePage({
+            locale,
+            kind: 'info',
+            heading: t(locale, 'errorTitle'),
+            lead: t(locale, 'sessionExpired'),
+          }),
+        );
       return null;
     }
   }

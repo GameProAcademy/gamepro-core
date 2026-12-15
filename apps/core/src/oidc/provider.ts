@@ -4,7 +4,8 @@ import type { Env } from '../env.js';
 import { findUserById } from '../identity/users.js';
 import type { SecretBox } from '../lib/secret-box.js';
 import { createAdapterClass } from './adapter.js';
-import { escapeHtml, page } from '../interaction/html.js';
+import { escapeHtml, statePage } from '../interaction/html.js';
+import { resolveLocale, t } from '../i18n/messages.js';
 
 export const OIDC_ROUTES = {
   authorization: '/oauth/authorize',
@@ -81,14 +82,25 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
       rpInitiatedLogout: {
         enabled: true,
         logoutSource(ctx: KoaContextWithOIDC, form: string) {
-          ctx.body = page(
-            'GamePro ID',
-            `<h1>Sair do GamePro ID?</h1>${form}
-             <button form="op.logoutForm" name="logout" value="yes" type="submit">Sair</button>`,
-          );
+          const locale = resolveLocale(ctx.get('accept-language'));
+          ctx.type = 'html';
+          ctx.body = statePage({
+            locale,
+            kind: 'info',
+            heading: t(locale, 'logoutTitle'),
+            lead: t(locale, 'logoutLead'),
+            actions: `${form}<button class="btn" form="op.logoutForm" name="logout" value="yes" type="submit">${escapeHtml(t(locale, 'logoutConfirm'))}</button>`,
+          });
         },
         postLogoutSuccessSource(ctx: KoaContextWithOIDC) {
-          ctx.body = page('GamePro ID', '<h1>Você saiu do GamePro ID.</h1>');
+          const locale = resolveLocale(ctx.get('accept-language'));
+          ctx.type = 'html';
+          ctx.body = statePage({
+            locale,
+            kind: 'success',
+            heading: t(locale, 'logoutDone'),
+            lead: t(locale, 'logoutDoneLead'),
+          });
         },
       },
     },
@@ -111,12 +123,15 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
       };
     },
     renderError(ctx, out) {
+      const locale = resolveLocale(ctx.get('accept-language'));
       ctx.type = 'html';
-      ctx.body = page(
-        'GamePro ID',
-        `<h1>Não foi possível concluir a solicitação</h1>
-         <p><code>${escapeHtml(String(out.error))}</code></p>`,
-      );
+      ctx.body = statePage({
+        locale,
+        kind: 'error',
+        heading: t(locale, 'errorTitle'),
+        lead: t(locale, 'sessionExpired'),
+        detail: String(out.error),
+      });
     },
   };
 
