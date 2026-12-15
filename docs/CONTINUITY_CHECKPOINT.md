@@ -13,11 +13,14 @@
   `gamepro-core` sem pedir um a um, desde que `pnpm verify` e o CI estejam verdes. Não cobre produção, DNS,
   Lovable nem bancos do CS2 PRO/Academy.
 - Decisão do dono (15/12): MFA por código enviado por e-mail (não TOTP); autologin.
-- **Produção (missão de 15/12, 08:55)**: domínio confirmado pelo dono = `hub.gamepro.gg`, issuer definitivo
-  `https://hub.gamepro.gg`. O DNS de `gamepro.gg` é servido pela **Cloudflare** (registrador Spaceship); o Claude
-  não altera DNS. **BLOCKED**: (1) ambiente `production` só pode ser criado no painel do Railway; (2) banco
-  separado exige plano pago (Supabase free no limite de 2 projetos). Arquitetura e runbooks:
-  `docs/architecture/production-environment.md`, `docs/runbooks/production-*.md`.
+- **Produção (15/12)**: Railway ambiente `production` (`5154e1be-…`), serviço `core-production`
+  (`f389461d-…`), banco **Neon** `gamepro-core-production` (`steep-sound-93144951`, aws-us-east-1, Free).
+  Deploy `aa22a099` (commit `7bcac74`) SUCCESS; migrations 0001–0004; OIDC 14/14 e painel/MFA/link 24/24 pela
+  URL temporária `https://core-production-production-cc3ed162.up.railway.app`. `ISSUER=https://hub.gamepro.gg`.
+  Domínio `hub.gamepro.gg` adicionado no Railway; **aguardando o dono criar CNAME/TXT na Cloudflare**
+  (`docs/runbooks/production-dns.md`). **Não é produção operacional**: sem DNS/certificado, e-mail em
+  `outbox`, plano Free sem SLA. Client `prod-smoke-temp` desativado e 4 contas de teste `suspended` (a remoção
+  com apagamento de auditoria foi bloqueada pelo modo automático; decisão do dono).
 - Fase 2 restante: passkeys, sessões/dispositivos, apps conectados, perfil/preferências, troca de e-mail,
   MFA obrigatória para admins (com RBAC).
 - **Staging validado após #4–#6** (deploy `aecee0e3`): OIDC 14/14, hash de tokens, verificação de e-mail e
@@ -48,6 +51,5 @@
    e de senha pelo painel, histórico de acessos, passkeys.
 2. Admin com RBAC, primeiro admin seguro, MFA obrigatória para admins, gestão de clients.
 3. Fase 3: `/v1` + entitlements; Stripe test mode (depende das chaves do dono).
-4. Produção: quando o dono criar o ambiente `production` e decidir o banco → serviço, segredos novos, deploy
-   com domínio temporário, testes seguros, domínio `hub.gamepro.gg` e entrega dos CNAME/TXT reais.
+4. Produção: quando o DNS existir → `domain-status` verificado + certificado, testes pela URL definitiva.
 5. Dono: conta Brevo + SPF/DKIM/DMARC no domínio remetente.

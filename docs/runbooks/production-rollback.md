@@ -2,7 +2,7 @@
 
 ## Código
 
-1. Railway → projeto `GamePro Core` → ambiente `production` → serviço `core` → Deployments.
+1. Railway → projeto `GamePro Core` → ambiente `production` → serviço `core-production` → Deployments.
 2. Escolher o último deploy `SUCCESS` bom → **Rollback** (ou, pela API/MCP, `redeploy` com o `deploymentId`).
 3. Conferir `/health` e `/ready` = 200 e o smoke seguro.
 
@@ -12,8 +12,8 @@ novo. `/ready` recusa tráfego só quando o build é **mais novo** que o banco, 
 ## Banco
 
 - Nunca reverter migration aplicada. Correção = nova migration aditiva.
-- Plano free do Supabase: backup diário, sem PITR, restauração **não testada** (lacuna registrada na
-  auditoria). Antes de dados reais em produção, decidir plano/backup e testar uma restauração.
+- Neon Free: restauração pontual (PITR) só dentro de 6 h; sem snapshots agendados; restauração **não
+  testada**. Antes de dados reais, decidir plano/backup e testar uma restauração numa branch.
 
 ## Segredos
 
