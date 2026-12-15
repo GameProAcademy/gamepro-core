@@ -36,3 +36,17 @@ export async function createTestDb(): Promise<Db> {
   await migrate(db, MIGRATIONS_DIR);
   return db;
 }
+
+/**
+ * Banco migrado como na produção depois do ADR-0010: a sessão (superusuário do PGlite) faz o papel de
+ * `core_owner` (dona das tabelas) e a role de runtime `core_app` existe antes das migrations, só com DML.
+ */
+export async function createTestDbWithRuntimeRole(): Promise<Db> {
+  const pg = await PGlite.create();
+  const db = wrap(pg, pg);
+  await db.exec(`create role core_app nologin; grant usage on schema public to core_app;`);
+  await migrate(db, MIGRATIONS_DIR);
+  await db.exec(`grant select, insert, update, delete on all tables in schema public to core_app;
+                 grant usage on all sequences in schema public to core_app;`);
+  return db;
+}

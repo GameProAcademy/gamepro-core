@@ -19,8 +19,9 @@ health check, e `schema_migrations` não existia. A configuração abaixo foi gr
 ## Variáveis (staging)
 
 Não secretas: `NODE_ENV=production`, `PORT=8080`, `ISSUER`, `DATABASE_SSL=true`, `DATABASE_SSL_CA=supabase`.
-Secretas (só no Railway): `DATABASE_URL` (papel `core_app`, **sem** `sslmode`), `OIDC_JWKS`, `COOKIE_KEYS`,
-`CLIENT_SECRET_ENCRYPTION_KEY`. Gerar novas com `pnpm --filter @gamepro/core cli keys:generate`.
+Secretas (só no Railway): `DATABASE_URL` (papel `core_app`, pooler, **sem** `sslmode`),
+`DATABASE_URL_UNPOOLED` (papel `core_owner`, conexão direta, usada só pelo pre-deploy de migrations; ADR-0010),
+`OIDC_JWKS`, `COOKIE_KEYS`, `CLIENT_SECRET_ENCRYPTION_KEY`. Gerar novas com `pnpm --filter @gamepro/core cli keys:generate`.
 Produção terá valores próprios — nunca reutilizar os do staging.
 
 ## Validar um deploy
