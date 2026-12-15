@@ -31,7 +31,7 @@ function document(title: string, lang: string, content: string): string {
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0f14">
-<title>${escapeHtml(title)} · GamePro ID</title>
+<title>${escapeHtml(title === 'GamePro ID' ? title : `${title} · GamePro ID`)}</title>
 <link rel="preload" href="/assets/fonts/chakra-petch-700-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/id.css">
 </head>

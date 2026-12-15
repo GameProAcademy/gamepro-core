@@ -22,6 +22,7 @@ describe('página inicial do GamePro ID', () => {
     expect(res.headers.get('content-security-policy')).toContain("default-src 'none'");
     const body = await res.text();
     expect(body).toContain(`<html lang="${locale}">`);
+    expect(body).toContain('<title>GamePro ID</title>');
     expect(body).toContain(escapeHtml(t(locale, 'homeTitle')));
     expect(body).toContain(escapeHtml(t(locale, 'heroTitle')));
     expect(body).toContain(`href="/login?lang=${encodeURIComponent(locale)}"`);
