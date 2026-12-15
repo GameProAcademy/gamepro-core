@@ -37,3 +37,28 @@ do Core (`apps/core/src/billing/`) como controlador comercial. Decisões em `doc
 | Produção                                                         | NÃO ATIVADO                               | `production-activation.md`                                                          |
 
 "Dublê" = Stripe simulada nos testes (`FakeStripe` em `test/billing-full.test.ts`), sem rede.
+
+## Validação no staging (15/12/2026)
+
+Ambiente: `https://core-staging-a5e20f92.up.railway.app`, banco Neon `dawn-tooth-48165279`, Stripe Test Mode.
+
+| Verificação                                                                  | Resultado | Evidência                                                                                                                                            |
+| ---------------------------------------------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Migrations 0005, 0006 (×2) e 0007 aplicadas                                  | PASS      | `schema_migrations` no Neon; 0 tabelas sem `core_app_runtime` depois da 0007                                                                         |
+| `STRIPE_SECRET_KEY` de teste aceita (`loadEnv` exige o mesmo modo)           | PASS      | deploy `f3d31a53` SUCCESS depois do commit da variável que estava em staged changes                                                                  |
+| Webhook real da Stripe → processamento                                       | PASS      | 6 eventos `processed` (assinatura de teste `sub_1UmwvkH3Z2Dy2a3YD9EypfLF`)                                                                           |
+| Página `/subscribe` com 14 preços do Passe CS2 PRO (7 moedas × mensal/anual) | PASS      | navegador embutido                                                                                                                                   |
+| Checkout Session real criada pelo servidor                                   | PASS      | `cs_test_b0WO7ppN…` BRL 19,90, `metadata.gamepro_origin=core`, URLs de sucesso e cancelamento do staging; o navegador chegou a `checkout.stripe.com` |
+| Pagamento com cartão de teste                                                | PENDENTE  | o Claude não digita dados de cartão: precisa do dono (`4242 4242 4242 4242`)                                                                         |
+| Admin no staging pelo navegador                                              | PENDENTE  | exige login com MFA; o código vai por e-mail real (SMTP) e o Claude não lê caixas de e-mail. Coberto por testes automatizados                        |
+
+O catálogo do staging foi gravado por SQL com os mesmos valores lidos da Stripe Test Mode (equivalente ao botão
+**Sincronizar**, que precisa de um admin com MFA). As políticas de teste foram criadas por SQL, equivalente a
+`cli billing:seed-test-policies`.
+
+Defeitos encontrados e corrigidos no staging:
+
+- **#26:** colisão de duas migrations `0006_*` (PR #24 paralelo) deixou 5 tabelas sem a policy de runtime.
+- **#27:** `Referrer-Policy: no-referrer` faz o navegador enviar `Origin: null` nos POST do próprio site, e as
+  checagens de origem recusavam com 403. Isso afetava também `/account/security/mfa/*`.
+- **#28:** a CSP `form-action 'self'` bloqueava o redirecionamento para `checkout.stripe.com`.
