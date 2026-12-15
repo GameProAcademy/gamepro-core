@@ -148,6 +148,22 @@ describe('cadastro de clients', () => {
   });
 });
 
+describe('URL das migrations', () => {
+  it('prefere a conexão direta e cai para DATABASE_URL quando não há', async () => {
+    const { migrationDatabaseUrl } = await import('../src/db/pg.js');
+    expect(
+      migrationDatabaseUrl({
+        DATABASE_URL: 'postgres://pooled',
+        DATABASE_URL_UNPOOLED: 'postgres://direct',
+      }),
+    ).toBe('postgres://direct');
+    expect(migrationDatabaseUrl({ DATABASE_URL: 'postgres://pooled' })).toBe('postgres://pooled');
+    expect(
+      migrationDatabaseUrl({ DATABASE_URL: 'postgres://pooled', DATABASE_URL_UNPOOLED: '' }),
+    ).toBe('postgres://pooled');
+  });
+});
+
 describe('TLS do banco', () => {
   it('carrega a CA do Supabase e recusa sslmode na URL', async () => {
     const { createPgDb, readSupabaseCa, sslFromEnv } = await import('../src/db/pg.js');
