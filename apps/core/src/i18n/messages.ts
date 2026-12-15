@@ -44,6 +44,27 @@ const pt_BR = {
   logoutDone: 'Você saiu do GamePro ID.',
   logoutDoneLead: 'Sua sessão foi encerrada com segurança.',
   round: 'Round',
+  forgotLink: 'Esqueceu a senha?',
+  forgotTitle: 'Recuperar acesso',
+  forgotLead:
+    'Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos um link para criar uma nova senha.',
+  forgotSubmit: 'Enviar link',
+  forgotSent:
+    'Se houver uma conta GamePro com esse e-mail, o link de redefinição chegará em instantes. Ele vale por 30 minutos.',
+  resetTitle: 'Criar nova senha',
+  resetLead: 'Escolha uma senha forte. Todas as sessões abertas serão encerradas.',
+  newPassword: 'Nova senha',
+  resetSubmit: 'Salvar nova senha',
+  resetDone: 'Senha atualizada',
+  resetDoneLead:
+    'Sua senha foi alterada e todas as sessões foram encerradas. Volte ao aplicativo e entre de novo.',
+  tokenInvalid: 'Este link é inválido, expirou ou já foi usado. Peça um novo.',
+  verifyTitle: 'Confirmar e-mail',
+  verifyLead: 'Confirme que este e-mail pertence à sua conta GamePro.',
+  verifySubmit: 'Confirmar e-mail',
+  verifyDone: 'E-mail confirmado',
+  verifyDoneLead: 'Seu e-mail foi verificado. Você já pode voltar ao aplicativo.',
+  requestNewLink: 'Pedir novo link',
 };
 type Messages = typeof pt_BR;
 
@@ -85,6 +106,27 @@ const pt_PT: Messages = {
   logoutDone: 'Terminou a sessão no GamePro ID.',
   logoutDoneLead: 'A sua sessão foi encerrada em segurança.',
   round: 'Ronda',
+  forgotLink: 'Esqueceu-se da palavra-passe?',
+  forgotTitle: 'Recuperar acesso',
+  forgotLead:
+    'Indique o e-mail da sua conta. Se estiver registado, enviaremos uma ligação para criar uma nova palavra-passe.',
+  forgotSubmit: 'Enviar ligação',
+  forgotSent:
+    'Se existir uma conta GamePro com esse e-mail, a ligação de redefinição chegará dentro de instantes. É válida durante 30 minutos.',
+  resetTitle: 'Criar nova palavra-passe',
+  resetLead: 'Escolha uma palavra-passe forte. Todas as sessões abertas serão terminadas.',
+  newPassword: 'Nova palavra-passe',
+  resetSubmit: 'Guardar nova palavra-passe',
+  resetDone: 'Palavra-passe atualizada',
+  resetDoneLead:
+    'A sua palavra-passe foi alterada e todas as sessões foram terminadas. Volte à aplicação e inicie sessão novamente.',
+  tokenInvalid: 'Esta ligação é inválida, expirou ou já foi utilizada. Peça uma nova.',
+  verifyTitle: 'Confirmar e-mail',
+  verifyLead: 'Confirme que este e-mail pertence à sua conta GamePro.',
+  verifySubmit: 'Confirmar e-mail',
+  verifyDone: 'E-mail confirmado',
+  verifyDoneLead: 'O seu e-mail foi verificado. Já pode voltar à aplicação.',
+  requestNewLink: 'Pedir nova ligação',
 };
 
 const en: Messages = {
@@ -131,6 +173,27 @@ const en: Messages = {
   logoutDone: 'You signed out of GamePro ID.',
   logoutDoneLead: 'Your session was closed securely.',
   round: 'Round',
+  forgotLink: 'Forgot your password?',
+  forgotTitle: 'Recover access',
+  forgotLead:
+    'Enter your account email. If it is registered, we will send a link to choose a new password.',
+  forgotSubmit: 'Send link',
+  forgotSent:
+    'If a GamePro account exists for that email, the reset link will arrive shortly. It is valid for 30 minutes.',
+  resetTitle: 'Choose a new password',
+  resetLead: 'Pick a strong password. All open sessions will be signed out.',
+  newPassword: 'New password',
+  resetSubmit: 'Save new password',
+  resetDone: 'Password updated',
+  resetDoneLead:
+    'Your password was changed and every session was signed out. Go back to the app and sign in again.',
+  tokenInvalid: 'This link is invalid, expired or already used. Request a new one.',
+  verifyTitle: 'Confirm email',
+  verifyLead: 'Confirm that this email belongs to your GamePro account.',
+  verifySubmit: 'Confirm email',
+  verifyDone: 'Email confirmed',
+  verifyDoneLead: 'Your email is verified. You can go back to the app.',
+  requestNewLink: 'Request a new link',
 };
 
 const es: Messages = {
@@ -178,6 +241,27 @@ const es: Messages = {
   logoutDone: 'Cerraste sesión en GamePro ID.',
   logoutDoneLead: 'Tu sesión se cerró de forma segura.',
   round: 'Ronda',
+  forgotLink: '¿Olvidaste tu contraseña?',
+  forgotTitle: 'Recuperar acceso',
+  forgotLead:
+    'Indica el correo de tu cuenta. Si está registrado, enviaremos un enlace para crear una nueva contraseña.',
+  forgotSubmit: 'Enviar enlace',
+  forgotSent:
+    'Si existe una cuenta GamePro con ese correo, el enlace de restablecimiento llegará en unos instantes. Es válido durante 30 minutos.',
+  resetTitle: 'Crear nueva contraseña',
+  resetLead: 'Elige una contraseña segura. Se cerrarán todas las sesiones abiertas.',
+  newPassword: 'Nueva contraseña',
+  resetSubmit: 'Guardar nueva contraseña',
+  resetDone: 'Contraseña actualizada',
+  resetDoneLead:
+    'Tu contraseña se cambió y se cerraron todas las sesiones. Vuelve a la aplicación e inicia sesión de nuevo.',
+  tokenInvalid: 'Este enlace no es válido, caducó o ya se usó. Solicita uno nuevo.',
+  verifyTitle: 'Confirmar correo',
+  verifyLead: 'Confirma que este correo pertenece a tu cuenta GamePro.',
+  verifySubmit: 'Confirmar correo',
+  verifyDone: 'Correo confirmado',
+  verifyDoneLead: 'Tu correo está verificado. Ya puedes volver a la aplicación.',
+  requestNewLink: 'Solicitar nuevo enlace',
 };
 
 const fr: Messages = {
@@ -224,6 +308,27 @@ const fr: Messages = {
   logoutDone: 'Tu es déconnecté de GamePro ID.',
   logoutDoneLead: 'Ta session a été fermée en toute sécurité.',
   round: 'Manche',
+  forgotLink: 'Mot de passe oublié ?',
+  forgotTitle: "Récupérer l'accès",
+  forgotLead:
+    "Indique l'e-mail de ton compte. S'il est enregistré, nous enverrons un lien pour choisir un nouveau mot de passe.",
+  forgotSubmit: 'Envoyer le lien',
+  forgotSent:
+    'Si un compte GamePro existe pour cet e-mail, le lien de réinitialisation arrivera sous peu. Il est valable 30 minutes.',
+  resetTitle: 'Choisir un nouveau mot de passe',
+  resetLead: 'Choisis un mot de passe solide. Toutes les sessions ouvertes seront fermées.',
+  newPassword: 'Nouveau mot de passe',
+  resetSubmit: 'Enregistrer le mot de passe',
+  resetDone: 'Mot de passe mis à jour',
+  resetDoneLead:
+    "Ton mot de passe a été modifié et toutes les sessions ont été fermées. Reviens à l'application et reconnecte-toi.",
+  tokenInvalid: 'Ce lien est invalide, expiré ou déjà utilisé. Demande-en un nouveau.',
+  verifyTitle: "Confirmer l'e-mail",
+  verifyLead: 'Confirme que cet e-mail appartient à ton compte GamePro.',
+  verifySubmit: "Confirmer l'e-mail",
+  verifyDone: 'E-mail confirmé',
+  verifyDoneLead: "Ton e-mail est vérifié. Tu peux revenir à l'application.",
+  requestNewLink: 'Demander un nouveau lien',
 };
 
 export const MESSAGES: Record<Locale, Messages> = { 'pt-BR': pt_BR, 'pt-PT': pt_PT, en, es, fr };

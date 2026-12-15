@@ -5,8 +5,11 @@
 
 ## Estado atual (2026-12-15)
 
-- `main` @ `09304c6` (PRs #1–#3 mergeados com aprovação do dono e CI verde). Auditoria: `docs/audits/2026-12-15-staging-audit.md`.
-- PR #4 `fix/hash-bearer-token-ids`: tokens bearer gravados como hash (ADR-0007).
+- `main`: PRs #1–#6 mergeados com aprovação explícita do dono e CI verde (#4 hash de tokens bearer,
+  ADR-0007; #5 design system GamePro/CS2, `docs/design/DESIGN_SYSTEM.md`; #6 verificação de e-mail,
+  recuperação de senha e outbox, ADR-0008, migration 0003). Auditoria: `docs/audits/2026-12-15-staging-audit.md`.
+- Fase 2 restante: MFA (TOTP + recovery codes), passkeys, área da conta (perfil, sessões/dispositivos,
+  troca de senha e de e-mail); validação em staging dos fluxos de e-mail após o deploy do #6.
 - **Staging no ar**: `https://core-staging-a5e20f92.up.railway.app` — Railway "GamePro Core"/`staging`,
   serviço `core`, deploy `d767bd08` SUCCESS (commit `09304c6`). Config do serviço: `docs/runbooks/deploy.md`.
 - **Banco**: Supabase `gamepro-core` (ref `cmnzbrvyxocsesmklwgw`, us-east-1, free). Migrations 0001–0002
@@ -25,5 +28,5 @@
 
 ## Próximos passos
 
-1. Fase 2 restante: verificação de e-mail, recuperação de senha, MFA/TOTP + recovery codes, passkeys, sessões/dispositivos, área de conta.
+1. Fase 2 restante: MFA/TOTP + recovery codes, passkeys, sessões/dispositivos, área de conta.
 2. Fase 3: `/v1` + entitlements.

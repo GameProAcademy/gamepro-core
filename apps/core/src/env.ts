@@ -15,6 +15,10 @@ const schema = z.object({
   OIDC_JWKS: z.string().min(1),
   /** 32 bytes em base64 para cifrar segredos de OAuth clients confidenciais. */
   CLIENT_SECRET_ENCRYPTION_KEY: z.string().min(1),
+  /** `outbox` grava e não envia (padrão, seguro para staging); `smtp` envia de verdade. */
+  MAIL_TRANSPORT: z.enum(['outbox', 'smtp']).default('outbox'),
+  SMTP_URL: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;
@@ -26,6 +30,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (env.COOKIE_KEYS.split(',').some((k) => k.trim().length < 32)) {
       throw new Error('Cada COOKIE_KEYS deve ter ao menos 32 caracteres');
     }
+  }
+  if (env.MAIL_TRANSPORT === 'smtp' && (!env.SMTP_URL || !env.MAIL_FROM)) {
+    throw new Error('MAIL_TRANSPORT=smtp exige SMTP_URL e MAIL_FROM');
   }
   return env;
 }
