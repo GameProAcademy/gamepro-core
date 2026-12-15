@@ -5,17 +5,16 @@
 
 ## Estado atual (2026-12-15)
 
-- `main` @ `221bc7c`: PR #1 (fundação + núcleo OIDC) mergeado com CI verde, aprovado pelo dono.
-- PR #2 `feat/staging-db-tls`: TLS do banco verificado com a CA raiz do Supabase (`apps/core/certs`).
-- **Supabase do Core**: projeto `gamepro-core` (ref `cmnzbrvyxocsesmklwgw`, us-east-1, org GamePro, free).
-  Papel de aplicação `core_app` (login, sem superuser/bypassrls; `usage, create` em `public`), criado com
-  verificador SCRAM — a senha em claro nunca foi enviada ao SQL. Nenhuma migration aplicada ainda.
-- **Railway**: projeto "GamePro Core" (`bf5b4a88-…`), ambiente `staging`, serviço `core` (`6fe0af38-…`),
-  região us-east4, saída IPv6 ligada (host direto do Supabase é IPv6), domínio
-  `https://core-staging-a5e20f92.up.railway.app`. Variáveis não secretas definidas (NODE_ENV, PORT=8080,
-  ISSUER, DATABASE_SSL). **Sem fonte conectada e sem deploy** até as variáveis secretas existirem.
-- **Bloqueio atual**: `DATABASE_URL`, `OIDC_JWKS`, `COOKIE_KEYS`, `CLIENT_SECRET_ENCRYPTION_KEY` e
-  `DATABASE_SSL_CA=supabase` ainda não estão no Railway (ver `operations/external-actions.md`, item 0).
+- `main` @ `3c4bc0f` (PRs #1 e #2 mergeados com aprovação do dono e CI verde).
+- **Staging no ar**: `https://core-staging-a5e20f92.up.railway.app` — Railway "GamePro Core"/`staging`,
+  serviço `core`, deploy `3a42dfec` SUCCESS (commit `3c4bc0f`). Config do serviço: `docs/runbooks/deploy.md`.
+- **Banco**: Supabase `gamepro-core` (ref `cmnzbrvyxocsesmklwgw`, us-east-1, free). Migrations 0001–0002
+  aplicadas pelo pre-deploy; todas as tabelas com RLS, donas `core_app`, 0 grants para anon/authenticated;
+  Data API testada de fora com a chave pública → 401/42501 em todas as tabelas.
+- **Validação E2E em staging**: `scripts/smoke-staging.ts` 14/14 PASS (cadastro pela tela, code+PKCE,
+  ID token, userinfo, rotação e reuso de refresh, replay de code revoga tokens, sem PKCE, open redirect).
+- Client `staging-smoke` (público, redirect localhost) existe só no staging para o smoke test.
+- Segredos do staging foram gravados pelo Claude no Railway com aprovação explícita do dono (15/12/2026).
 
 ## Regras do dono para este projeto
 
@@ -25,7 +24,5 @@
 
 ## Próximos passos
 
-1. Merge do PR de fundação com CI verde.
-2. Provisionar Supabase do Core (free) e projeto Railway "GamePro Core" (staging), aplicar migrations, health check.
-3. Fase 2 restante: verificação de e-mail, recuperação de senha, MFA/TOTP + recovery codes, passkeys, sessões/dispositivos, área de conta.
-4. Fase 3: `/v1` + entitlements.
+1. Fase 2 restante: verificação de e-mail, recuperação de senha, MFA/TOTP + recovery codes, passkeys, sessões/dispositivos, área de conta.
+2. Fase 3: `/v1` + entitlements.

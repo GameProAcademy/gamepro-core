@@ -69,7 +69,12 @@ function renderForm(
   );
 }
 
-export function registerInteractionRoutes(app: FastifyInstance, provider: Provider, db: Db): void {
+export function registerInteractionRoutes(
+  app: FastifyInstance,
+  provider: Provider,
+  db: Db,
+  limits: { loginRateLimit: number },
+): void {
   async function load(req: FastifyRequest, reply: FastifyReply): Promise<Interaction | null> {
     try {
       return await provider.interactionDetails(req.raw, reply.raw);
@@ -144,7 +149,7 @@ export function registerInteractionRoutes(app: FastifyInstance, provider: Provid
       .send(renderForm(uid, localeOf(req, interaction), await appName(interaction), mode));
   });
 
-  const strict = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
+  const strict = { config: { rateLimit: { max: limits.loginRateLimit, timeWindow: '1 minute' } } };
 
   app.post('/interaction/:uid/login', strict, async (req, reply) => {
     const { uid } = uidParams.parse(req.params);

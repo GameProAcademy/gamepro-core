@@ -22,7 +22,12 @@ const BASE_SECURITY_HEADERS: Record<string, string> = {
   'x-frame-options': 'DENY',
 };
 
-export async function buildApp(env: Env, db: Db): Promise<CoreApp> {
+export interface BuildOptions {
+  /** Tentativas de login por IP por minuto. Produção usa o padrão; só testes alteram. */
+  loginRateLimit?: number;
+}
+
+export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promise<CoreApp> {
   const provider = createProvider(env, db, new SecretBox(env.CLIENT_SECRET_ENCRYPTION_KEY));
   const oidcCallback = provider.callback();
   const production = env.NODE_ENV === 'production';
@@ -79,6 +84,6 @@ export async function buildApp(env: Env, db: Db): Promise<CoreApp> {
     reply.type('text/css').header('cache-control', 'public, max-age=3600').send(ID_CSS),
   );
 
-  registerInteractionRoutes(app, provider, db);
+  registerInteractionRoutes(app, provider, db, { loginRateLimit: opts.loginRateLimit ?? 10 });
   return { app, provider };
 }

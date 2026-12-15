@@ -157,6 +157,35 @@ describe('telas de interação', () => {
   });
 });
 
+describe('rate limit de login (limite real de produção: 10/min por IP)', () => {
+  it('a 11ª tentativa no mesmo minuto recebe 429', async () => {
+    const fresh = await startHarness();
+    try {
+      await seedPublicClient(fresh);
+      const statuses: number[] = [];
+      for (let i = 0; i < 11; i++) {
+        const b = new Browser(fresh.base);
+        const loc = location(
+          await b.request(
+            authorizeUrl({ client_id: 'cs2pro-web', code_challenge: pkcePair().challenge }),
+          ),
+        );
+        const uid = new URL(loc, fresh.base).pathname.split('/')[2] ?? '';
+        await b.request(loc);
+        const res = await b.post(`/interaction/${uid}/login`, {
+          email: 'nobody@example.com',
+          password: 'wrong-password-123',
+        });
+        statuses.push(res.status);
+      }
+      expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
+      expect(statuses[10]).toBe(429);
+    } finally {
+      await fresh.close();
+    }
+  });
+});
+
 describe('saúde', () => {
   it('health e ready', async () => {
     expect((await fetch(`${h.base}/health`)).status).toBe(200);
