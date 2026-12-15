@@ -5,6 +5,11 @@
 
 ## Estado atual (2026-12-15)
 
+- **Infraestrutura de bancos (15/12/2026, missão de migração; relatório `docs/INFRASTRUCTURE_MIGRATION_FINAL_REPORT.md`,
+  EM ANDAMENTO):** staging do Core no Neon `dawn-tooth-48165279` (0001–0006, `core_owner`/`core_app`, ADR-0010, #24);
+  Supabase `gamepro-core` antigo pausado; backups diários criptografados para o R2 com teste real de restauração em
+  `ops/db-backup` (#29, #31; Railway projeto "GamePro Ops", serviço `db-backup`, 06:17 UTC), papel `gp_backup_ro`
+  em Core prod e staging. Produção do Core segue em 0004 (0005/0006 aguardam release).
 - `main`: PRs #1–#10 mergeados com CI verde (#4 hash de tokens bearer, ADR-0007; #5 design system;
   #6 verificação de e-mail, recuperação de senha e outbox, ADR-0008; #8 template de e-mail do CS2 PRO;
   #9 MFA por e-mail, autologin por link, painel `/account` e `/account/security`, ADR-0009, migration 0004; #10 `amr` no cadastro + E2E de staging).
