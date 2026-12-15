@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createTestDb } from './pglite.js';
+import { createTestDb, createTestDbWithRuntimeRole } from './pglite.js';
 import { migrate } from '../src/db/migrate.js';
 import { MIGRATIONS_DIR } from './pglite.js';
 
@@ -39,17 +39,66 @@ describe('banco do Core', () => {
     await db.close();
   });
 
-  it('nenhuma tabela usa FORCE RLS nem tem policies (mudar isso exige revisar o modelo e este teste)', async () => {
-    const db = await createTestDb();
+  it('sem FORCE RLS; a única policy é core_app_runtime, só para core_app, em toda tabela (ADR-0010)', async () => {
+    const db = await createTestDbWithRuntimeRole();
     const forced = await db.query<{ relname: string }>(
       `select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
           and c.relforcerowsecurity`,
     );
+    const tables = await db.query<{ relname: string }>(
+      `select c.relname from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+        order by 1`,
+    );
+    const policies = await db.query<{ tablename: string; policyname: string; roles: string }>(
+      `select tablename, policyname, array_to_string(roles, ',') as roles from pg_policies
+        where schemaname = 'public' order by 1`,
+    );
+    expect(forced).toEqual([]);
+    expect(policies.map((p) => p.tablename)).toEqual(tables.map((t) => t.relname));
+    for (const p of policies) {
+      expect(p.policyname).toBe('core_app_runtime');
+      expect(p.roles).toBe('core_app');
+    }
+    await db.close();
+  });
+
+  it('sem a role core_app (outros ambientes) a migration 0005 não cria policy nenhuma', async () => {
+    const db = await createTestDb();
     const policies = await db.query<{ policyname: string }>(
       `select policyname from pg_policies where schemaname = 'public'`,
     );
-    expect(forced).toEqual([]);
     expect(policies).toEqual([]);
+    await db.close();
+  });
+
+  it('dono separado do runtime: core_app (não dona) lê e grava; outra role com SELECT vê 0 linhas', async () => {
+    const db = await createTestDbWithRuntimeRole();
+    const [owner] = await db.query<{ owner: string }>(
+      `select pg_get_userbyid(relowner) as owner from pg_class where oid = 'public.users'::regclass`,
+    );
+    expect(owner?.owner).not.toBe('core_app');
+    await db.exec(`create role rls_probe nologin; grant usage on schema public to rls_probe;
+                   grant select on users to rls_probe;`);
+    await db.exec('set role core_app');
+    const [u] = await db.query<{ id: string }>('insert into users default values returning id');
+    await db.query(
+      `insert into audit_logs (actor_type, action, outcome) values ('system', 'probe', 'success')`,
+    );
+    const [seen] = await db.query<{ n: number }>('select count(*)::int as n from users');
+    expect(seen?.n).toBe(1);
+    await expect(db.exec('drop table audit_logs')).rejects.toThrow(
+      /must be owner|permission denied/,
+    );
+    await expect(db.exec('alter table users add column x int')).rejects.toThrow(
+      /must be owner|permission denied/,
+    );
+    await expect(db.exec('truncate users cascade')).rejects.toThrow(/permission denied/);
+    await db.exec('reset role');
+    await db.exec('set role rls_probe');
+    const [probe] = await db.query<{ n: number }>('select count(*)::int as n from users');
+    expect(probe?.n).toBe(0);
+    await db.exec('reset role');
+    expect(u?.id).toBeTruthy();
     await db.close();
   });
 
