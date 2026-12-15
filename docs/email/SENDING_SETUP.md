@@ -34,8 +34,7 @@ Cadastro de teste com `ia@gamepro.academy` (endereço indicado pelo dono) → `v
 1. ~~Escolher a caixa remetente~~ **feito**: `id@gamepro.gg` (Hostinger `AC6b0dc31cd5866897180b91432ba4`), criada
    pelo Claude com autorização do dono. Senha gerada localmente (40 caracteres), gravada só nas variáveis do
    Railway; o dono pode trocá-la no hPanel (e então atualizar `SMTP_URL`).
-2. **Gravar no Railway** (primeiro no serviço `core` do staging, depois no `core-production`), sem passar a senha
-   pelo chat:
+2. **Gravar no Railway** — feito no staging (15/12); na produção, só com aprovação do dono:
    - `MAIL_TRANSPORT=smtp`
    - `SMTP_URL=smtps://id%40gamepro.gg:<senha codificada em URL>@smtp.hostinger.com:465` (SSL; o `@` do usuário
      vira `%40`; caracteres especiais da senha também precisam de codificação). Alternativa:
