@@ -1,8 +1,17 @@
 # Ativar o envio de e-mails do GamePro ID (Hostinger SMTP)
 
 > Decisão do dono (15/12/2026): os e-mails transacionais saem pela **Hostinger**, por SMTP. Isso substitui a
-> recomendação anterior (Brevo, ADR-0008). Estado agora: **nada é enviado**; staging e produção usam
-> `MAIL_TRANSPORT=outbox` e as mensagens ficam em `email_outbox` com status `held`.
+> recomendação anterior (Brevo, ADR-0008). Estado em 15/12/2026 11:05 BRT: **staging envia** pela caixa
+> `id@gamepro.gg` (criada com autorização do dono, plano gratuito); **produção ainda em `outbox`** (não envia).
+
+## Teste real (staging, 15/12/2026)
+
+Cadastro de teste com `ia@gamepro.academy` (endereço indicado pelo dono) → `verify_email`:
+
+- Core: `status=sent`, 1 tentativa, `sent_at` 14:03:07 UTC, corpo apagado do outbox.
+- Hostinger (log de saída): `id@gamepro.gg` → `ia@gamepro.academy`, **Delivered**, `250 2.0.0 Ok`,
+  14:03:13 UTC, `is_spam: false`. Única mensagem de saída do domínio no dia.
+- [PENDENTE] Confirmação do dono de chegada na caixa de entrada (e não no spam) e da aparência.
 
 ## O que existe na Hostinger (consulta somente leitura, 15/12/2026)
 
@@ -22,11 +31,10 @@
 
 ## O que falta (ações do dono)
 
-1. **Escolher a caixa remetente.** Recomendo uma caixa só para o GamePro ID (ex.: `id@gamepro.gg` ou
-   `no-reply@gamepro.gg`), para não misturar com o atendimento e porque o limite de envio é **por caixa**.
-   Criar caixa é uma alteração na Hostinger: o Claude não fez.
-2. **Gravar no Railway** (primeiro no serviço `core` do staging, depois no `core-production`), sem passar a senha
-   pelo chat:
+1. ~~Escolher a caixa remetente~~ **feito**: `id@gamepro.gg` (Hostinger `AC6b0dc31cd5866897180b91432ba4`), criada
+   pelo Claude com autorização do dono. Senha gerada localmente (40 caracteres), gravada só nas variáveis do
+   Railway; o dono pode trocá-la no hPanel (e então atualizar `SMTP_URL`).
+2. **Gravar no Railway** — feito no staging (15/12); na produção, só com aprovação do dono:
    - `MAIL_TRANSPORT=smtp`
    - `SMTP_URL=smtps://id%40gamepro.gg:<senha codificada em URL>@smtp.hostinger.com:465` (SSL; o `@` do usuário
      vira `%40`; caracteres especiais da senha também precisam de codificação). Alternativa:
