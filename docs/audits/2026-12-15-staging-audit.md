@@ -84,3 +84,25 @@ Reversível com um `grant`.
 - [HIPÓTESE] O limite de 20 conexões de `core_app` comporta o pool (10) e o pre-deploy em paralelo; não
   medido sob carga.
 - Não há backup testado do Supabase do Core (plano free: backups diários sem PITR; restauração não testada).
+
+## Validação em staging após PRs #4–#6 (deploy `aecee0e3`, commit `c9cbca9`)
+
+Todos os itens abaixo são **[STAGING]** (ambiente publicado, banco real do Core), não testes locais.
+
+| Verificação                      | Resultado                                                                                                            | Evidência                                             |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Migrations                       | 0001, 0002, 0003                                                                                                     | `schema_migrations`                                   |
+| RLS                              | nenhuma tabela sem RLS (inclui `one_time_tokens`, `email_outbox`)                                                    | `pg_class.relrowsecurity`                             |
+| Assets do design system          | `/assets/id.css` text/css 200; fonte `chakra-petch-700-latin.woff2` font/woff2 200                                   | curl                                                  |
+| Fluxo OIDC                       | 14/14 PASS                                                                                                           | `scripts/smoke-staging.ts`                            |
+| Hash de tokens (ADR-0007)        | AccessToken, RefreshToken e AuthorizationCode ativos: todos `sha256:…`, nenhum `jti` gravado                         | SQL com sessão ativa de `acct-b63dff83@example.com`   |
+| Cadastro → e-mail de verificação | 1 mensagem `verify_email`, locale `es`, status `held`                                                                | `email_outbox`                                        |
+| Verificação                      | GET 200 sem consumir; POST 200; replay 400; `verified_at` preenchido                                                 | `scripts/smoke-staging-account.ts` stage=verify + SQL |
+| Recuperação sem enumeração       | resposta idêntica com e sem conta; 0 e-mails para o inexistente                                                      | stage=forgot + SQL                                    |
+| Troca de senha                   | senha fraca 422 sem consumir; troca 200; access token 401; refresh 400; replay 400; 0 linhas OIDC restantes da conta | stage=reset + SQL                                     |
+| Aviso "senha alterada"           | `password_changed` enfileirado                                                                                       | `email_outbox`                                        |
+| Nenhum e-mail real enviado       | 0 mensagens com status diferente de `held`                                                                           | `email_outbox`                                        |
+| Auditoria                        | `auth.register`, `account.email_verified`, `account.password_reset_requested`, `account.password_reset`              | `audit_logs`                                          |
+
+Contas de teste criadas no staging: `smoke-…@example.com` (smoke OIDC) e `acct-b63dff83@example.com`
+(domínio reservado `example.com`; nenhum e-mail sai do outbox).
