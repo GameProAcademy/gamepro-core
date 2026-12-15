@@ -9,7 +9,7 @@
   EM ANDAMENTO):** staging do Core no Neon `dawn-tooth-48165279` (0001–0006, `core_owner`/`core_app`, ADR-0010, #24);
   Supabase `gamepro-core` antigo pausado; backups diários criptografados para o R2 com teste real de restauração em
   `ops/db-backup` (#29, #31; Railway projeto "GamePro Ops", serviço `db-backup`, 06:17 UTC), papel `gp_backup_ro`
-  em Core prod e staging. Produção do Core segue em 0004 (0005/0006 aguardam release).
+  em Core prod e staging. Produção do Core em 0007 desde 15/12 21:56 UTC (`4172626`). As tabelas continuam com `core_app` como dona: a transferência para `core_owner` (ADR-0010) é da missão de infraestrutura.
 - `main`: PRs #1–#10 mergeados com CI verde (#4 hash de tokens bearer, ADR-0007; #5 design system;
   #6 verificação de e-mail, recuperação de senha e outbox, ADR-0008; #8 template de e-mail do CS2 PRO;
   #9 MFA por e-mail, autologin por link, painel `/account` e `/account/security`, ADR-0009, migration 0004; #10 `amr` no cadastro + E2E de staging).
@@ -64,7 +64,11 @@
   - PRs #26–#28 corrigiram defeitos achados no staging. #27 também afeta a produção (`5821439`): ativar MFA
     pelo navegador provavelmente recebe 403. Precisa de deploy aprovado.
   - Plano de produção: `docs/subscriptions/production-activation.md`.
-  - Produção continua em `5821439` e **não recebe billing sem aprovação explícita**.
+  - **Produção publicada em `4172626`** (deploy `39a4694c`, 15/12 21:56 UTC, aprovação do dono às 18:55 BRT).
+    Migrations 0005–0007 aplicadas e `STRIPE_MODE=live`. O billing segue inerte: não há chave Live nem webhook
+    Live. Ativá-lo segue `docs/subscriptions/production-activation.md` a partir do passo 2, com aprovação.
+  - MFA do admin é opcional (decisão do dono, #33).
+  - Papel `super_admin` para `ia@gamepro.academy`: a conta ainda não existe no staging nem na produção.
   - Nunca tocar no webhook do WordPress (`we_1TN9KAH3Z2Dy2a3YU8N8m01M`) sem aprovação.
 
 ## Regras do dono para este projeto
