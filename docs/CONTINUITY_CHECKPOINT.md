@@ -5,9 +5,9 @@
 
 ## Estado atual (2026-12-15)
 
-- `main`: PRs #1–#9 mergeados com CI verde (#4 hash de tokens bearer, ADR-0007; #5 design system;
+- `main`: PRs #1–#10 mergeados com CI verde (#4 hash de tokens bearer, ADR-0007; #5 design system;
   #6 verificação de e-mail, recuperação de senha e outbox, ADR-0008; #8 template de e-mail do CS2 PRO;
-  #9 MFA por e-mail, autologin por link, painel `/account` e `/account/security`, ADR-0009, migration 0004).
+  #9 MFA por e-mail, autologin por link, painel `/account` e `/account/security`, ADR-0009, migration 0004; #10 `amr` no cadastro + E2E de staging).
   Auditoria: `docs/audits/2026-12-15-staging-audit.md`.
 - **Aprovação geral de merges** (dono, 15/12/2026 08:40 BRT, na conversa): o Claude pode mergear PRs do
   `gamepro-core` sem pedir um a um, desde que `pnpm verify` e o CI estejam verdes. Não cobre produção, DNS,
@@ -20,9 +20,9 @@
 - **Staging validado após #4–#6** (deploy `aecee0e3`): OIDC 14/14, hash de tokens, verificação de e-mail e
   recuperação de senha completas em staging (`docs/audits/2026-12-15-staging-audit.md`). Nenhum e-mail real
   enviado (`MAIL_TRANSPORT=outbox`).
-- **Staging validado após #8–#9** (deploy `4fb9c433`, commit `3ef6f98`): OIDC 14/14; painel, MFA por e-mail
-  e autologin 22/24 na 1ª rodada (1 defeito real de `amr` no cadastro + 1 erro do script, ambos corrigidos
-  no PR `fix/id-register-amr`). Script: `apps/core/scripts/smoke-staging-mfa.ts`.
+- **Staging validado após #8–#10** (deploy `c903e078`, commit `4971151`): OIDC 14/14; painel, MFA por e-mail
+  e autologin **24/24** (`apps/core/scripts/smoke-staging-mfa.ts`). A 1ª rodada (após #9) deu 22/24: defeito
+  de `amr` no cadastro (corrigido no #10) e um erro do script (corrigido). 17/17 e-mails `held`, nenhum enviado.
 - **Staging no ar**: `https://core-staging-a5e20f92.up.railway.app` — Railway "GamePro Core"/`staging`,
   serviço `core`. Config do serviço: `docs/runbooks/deploy.md`.
 - **Banco**: Supabase `gamepro-core` (ref `cmnzbrvyxocsesmklwgw`, us-east-1, free). Migrations 0001–0004

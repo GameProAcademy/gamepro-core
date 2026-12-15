@@ -134,3 +134,8 @@ Merges #8 e #9 feitos pelo Claude com aprovação geral do dono registrada na co
 2. **[ERRO DO SCRIPT, corrigido]** A comparação anti-enumeração do link usava, para o e-mail inexistente, um
    navegador sem interação (400 por definição). Agora cada pedido tem a sua interação e o HTML é comparado
    inteiro, descontando o id da interação.
+
+**Revalidação após o PR #10** (deploy `c903e078`, commit `4971151`): `smoke-staging-mfa.ts` **24/24 PASS**
+com contas novas `mfa-27ada7a1@example.com` e `link-27ada7a1@example.com` (cadastro com `amr` `["pwd"]`;
+resposta do pedido de link idêntica em status e HTML para conta com MFA, sem MFA e inexistente, 200/200/200;
+`login_link` gerado só para a conta sem MFA). `email_outbox`: 17 mensagens, 0 com status diferente de `held`.
