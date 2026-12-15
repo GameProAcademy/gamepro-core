@@ -8,7 +8,7 @@ PART_BYTES="${BACKUP_PART_BYTES:-$((90 * 1024 * 1024))}" # o gateway aceita no m
 log() { # log <nivel> <evento> [json extra]
   local extra="${3:-{\}}"
   jq -cn --arg level "$1" --arg event "$2" --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    --argjson extra "$extra" '{ts:$ts,level:$level,event:$event} + $extra' >&2
+    --argjson extra "$extra" '{ts:$ts,level:$level,event:$event,message:$event} + $extra' >&2
 }
 
 require_env() {
