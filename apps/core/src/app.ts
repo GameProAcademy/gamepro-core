@@ -8,6 +8,8 @@ import type { Db } from './db/db.js';
 import type { Env } from './env.js';
 import { ID_CSS } from './interaction/html.js';
 import { loadFont } from './ui/fonts.js';
+import { registerAccountRoutes } from './account/routes.js';
+import type { MailConfig } from './mail/outbox.js';
 import { registerInteractionRoutes } from './interaction/routes.js';
 import { SecretBox } from './lib/secret-box.js';
 import { createProvider, isOidcPath } from './oidc/provider.js';
@@ -26,6 +28,8 @@ const BASE_SECURITY_HEADERS: Record<string, string> = {
 export interface BuildOptions {
   /** Tentativas de login por IP por minuto. Produção usa o padrão; só testes alteram. */
   loginRateLimit?: number;
+  /** Pedidos de recuperação de senha por IP por minuto. */
+  forgotRateLimit?: number;
 }
 
 export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promise<CoreApp> {
@@ -95,6 +99,20 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     reply.type('text/css').header('cache-control', 'public, max-age=3600').send(ID_CSS),
   );
 
-  registerInteractionRoutes(app, provider, db, { loginRateLimit: opts.loginRateLimit ?? 10 });
+  const mail: MailConfig = {
+    transport: env.MAIL_TRANSPORT,
+    smtpUrl: env.SMTP_URL,
+    from: env.MAIL_FROM,
+  };
+  registerInteractionRoutes(app, provider, db, {
+    loginRateLimit: opts.loginRateLimit ?? 10,
+    issuer: env.ISSUER,
+    mail,
+  });
+  registerAccountRoutes(app, db, {
+    issuer: env.ISSUER,
+    mail,
+    forgotRateLimit: opts.forgotRateLimit ?? 5,
+  });
   return { app, provider };
 }

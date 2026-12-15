@@ -6,6 +6,8 @@ import type { Db } from '../db/db.js';
 import type { Locale } from '../identity/users.js';
 import { authenticate, LOCALES, registerUser, registrationSchema } from '../identity/users.js';
 import { audit } from '../lib/audit.js';
+import { sendVerificationEmail } from '../account/routes.js';
+import type { MailConfig } from '../mail/outbox.js';
 import { LANGUAGE_NAMES, resolveLocale, t } from '../i18n/messages.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { alertBox, authPage, escapeHtml, primaryButton, statePage } from './html.js';
@@ -64,6 +66,7 @@ function renderForm(
        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256"></div>
        ${primaryButton(t(locale, 'signIn'))}
      </form>
+     <p class="alt"><a href="/account/password/forgot?lang=${encodeURIComponent(locale)}">${tr('forgotLink')}</a></p>
      <div class="divider">${tr('noAccount')}</div>
      <a class="btn btn-ghost" href="${base}?mode=register">${tr('createAccount')}</a>
      <p class="alt"><a href="${base}/abort">${tr('cancel')}</a></p>`,
@@ -74,7 +77,7 @@ export function registerInteractionRoutes(
   app: FastifyInstance,
   provider: Provider,
   db: Db,
-  limits: { loginRateLimit: number },
+  limits: { loginRateLimit: number; issuer: string; mail: MailConfig },
 ): void {
   async function load(req: FastifyRequest, reply: FastifyReply): Promise<Interaction | null> {
     try {
@@ -223,6 +226,20 @@ export function registerInteractionRoutes(
           );
       }
       const result = await registerUser(db, parsed.data);
+      if (result.ok) {
+        await sendVerificationEmail(
+          db,
+          limits.mail,
+          limits.issuer,
+          {
+            id: result.userId,
+            email: parsed.data.email.trim(),
+            displayName: parsed.data.displayName,
+            locale: parsed.data.locale,
+          },
+          req.ip,
+        );
+      }
       await audit(db, {
         actorUserId: result.ok ? result.userId : null,
         actorType: 'user',

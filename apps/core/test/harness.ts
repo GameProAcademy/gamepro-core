@@ -23,7 +23,9 @@ export interface Harness {
 
 let jwksCache: string | undefined;
 
-export async function startHarness(opts: { loginRateLimit?: number } = {}): Promise<Harness> {
+export async function startHarness(
+  opts: { loginRateLimit?: number; forgotRateLimit?: number } = {},
+): Promise<Harness> {
   const db = await createTestDb();
   jwksCache ??= await generateSigningJwks();
   const key = randomBytes(32).toString('base64');
@@ -48,6 +50,7 @@ export async function startHarness(opts: { loginRateLimit?: number } = {}): Prom
     COOKIE_KEYS: 'test-cookie-key-0123456789abcdef0123456789',
     OIDC_JWKS: jwksCache,
     CLIENT_SECRET_ENCRYPTION_KEY: key,
+    MAIL_TRANSPORT: 'outbox',
   };
   const core = await buildApp(env, db, opts);
   await core.app.listen({ host: '127.0.0.1', port: probe });
