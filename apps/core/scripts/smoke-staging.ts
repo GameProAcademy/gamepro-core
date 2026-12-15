@@ -6,7 +6,10 @@
  */
 import { randomBytes } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { Browser, location, pkcePair, REDIRECT } from '../test/harness.js';
+import { Browser, location, pkcePair, REDIRECT as HARNESS_REDIRECT } from '../test/harness.js';
+
+// Em produção não existe client com redirect localhost: SMOKE_REDIRECT aponta para o https do client de teste.
+const REDIRECT = process.env.SMOKE_REDIRECT ?? HARNESS_REDIRECT;
 
 const base = process.env.STAGING_URL ?? '';
 const clientId = process.env.SMOKE_CLIENT_ID ?? 'staging-smoke';
@@ -80,8 +83,11 @@ const t1 = await token({
 });
 check('token 200', t1.status === 200, String(t1.status));
 const jwks = createRemoteJWKSet(new URL(`${base}/oauth/jwks`));
+// O issuer é o anunciado no discovery (em produção, o domínio definitivo; a URL testada pode ser a
+// temporária do Railway). SMOKE_ISSUER fixa o valor esperado, para não aceitar qualquer coisa.
+const expectedIssuer = process.env.SMOKE_ISSUER ?? base;
 const { payload } = await jwtVerify(t1.json.id_token ?? '', jwks, {
-  issuer: base,
+  issuer: expectedIssuer,
   audience: clientId,
 });
 check('ID token válido (assinatura, iss, aud)', typeof payload.sub === 'string');

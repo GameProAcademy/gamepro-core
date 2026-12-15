@@ -1,15 +1,12 @@
 # Runbook — deploy de produção
 
-Pré-requisitos (ver `operations/external-actions.md`): ambiente `production` criado no painel do Railway
-(vazio, sem duplicar o staging) e banco de produção decidido e provisionado.
+Estado em 15/12/2026: **implantado** no ambiente `production` (serviço `core-production`), banco Neon
+(`runbooks/neon-production.md`). Primeiro deploy `aa22a099` (commit `7bcac74`), SUCCESS.
 
-## 1. Banco (Supabase de produção)
+## 1. Banco
 
-1. Projeto Supabase exclusivo, região `us-east-1` (perto do Railway us-east4).
-2. Criar a role da aplicação, como no staging (`docs/audits/2026-12-15-staging-audit.md`): `core_app` com
-   `login`, sem `superuser`/`bypassrls`, `connection limit 20`, senha por verifier SCRAM gerado localmente.
-3. `DATABASE_URL` no formato do pooler de sessão do Supabase, **sem** `sslmode` na URL (o app recusa);
-   TLS por `DATABASE_SSL=true` + `DATABASE_SSL_CA=supabase` (CA versionada em `apps/core/certs/`).
+Neon `gamepro-core-production`, branch `production`, database `gamepro_core`, role `core_app`. Detalhes,
+roles, TLS e limites do plano em `runbooks/neon-production.md`.
 
 ## 2. Variáveis do serviço `core` no ambiente `production`
 
@@ -31,7 +28,7 @@ Pré-requisitos (ver `operations/external-actions.md`): ambiente `production` cr
 
 Nunca copiar valores do staging. Nunca imprimir valores.
 
-## 3. Configuração do serviço (igual ao staging, conferida em 15/12)
+## 3. Configuração do serviço `core-production` (aplicada em 15/12)
 
 | Item              | Valor                                                                        |
 | ----------------- | ---------------------------------------------------------------------------- |
@@ -55,7 +52,7 @@ Nunca copiar valores do staging. Nunca imprimir valores.
 
 ## 5. Verificação depois de cada deploy
 
-`STAGING_URL=<url> npx tsx apps/core/scripts/smoke-staging.ts` (OIDC, 14 checks) e
-`smoke-staging-mfa.ts` (painel, MFA, link) usam um client de smoke com redirect localhost, que **não existe
-em produção**. Em produção, os testes seguros são os do relatório (`/health`, `/ready`, discovery, JWKS,
-headers, TLS) mais um client de teste com redirect https próprio, removido ao final.
+Os smokes aceitam `SMOKE_CLIENT_ID`, `SMOKE_REDIRECT` (https) e `SMOKE_ISSUER`. Em produção: criar um
+client público de teste com redirect `https://example.com/...`, rodar `smoke-staging.ts` (14 checks) e
+`smoke-staging-mfa.ts` (24 checks, códigos lidos do `email_outbox` pelo operador) e **desativar** o client
+ao final (`status='disabled'`). Contas de teste ficam `suspended`.

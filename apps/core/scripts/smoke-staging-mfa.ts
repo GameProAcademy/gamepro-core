@@ -11,12 +11,15 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { decodeJwt } from 'jose';
-import { Browser, REDIRECT, location, pkcePair } from '../test/harness.js';
+import { Browser, REDIRECT as HARNESS_REDIRECT, location, pkcePair } from '../test/harness.js';
+
+// Em produção não existe client com redirect localhost: SMOKE_REDIRECT aponta para o https do client de teste.
+const REDIRECT = process.env.SMOKE_REDIRECT ?? HARNESS_REDIRECT;
 
 const base = process.env.STAGING_URL ?? '';
 if (!base.startsWith('https://')) throw new Error('STAGING_URL https obrigatório');
 const DIR = '/tmp/stg-mfa';
-const clientId = 'staging-smoke';
+const clientId = process.env.SMOKE_CLIENT_ID ?? 'staging-smoke';
 mkdirSync(DIR, { recursive: true, mode: 0o700 });
 
 const results: [string, boolean, string?][] = [];

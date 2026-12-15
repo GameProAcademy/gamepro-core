@@ -139,3 +139,39 @@ Merges #8 e #9 feitos pelo Claude com aprovação geral do dono registrada na co
 com contas novas `mfa-27ada7a1@example.com` e `link-27ada7a1@example.com` (cadastro com `amr` `["pwd"]`;
 resposta do pedido de link idêntica em status e HTML para conta com MFA, sem MFA e inexistente, 200/200/200;
 `login_link` gerado só para a conta sem MFA). `email_outbox`: 17 mensagens, 0 com status diferente de `held`.
+
+## Produção (Neon + Railway), 15/12/2026
+
+Deploy `aa22a099` (commit `7bcac74`), serviço `core-production`, ambiente `production`. Testes pela URL
+temporária `https://core-production-production-cc3ed162.up.railway.app`. Todos **[PRODUÇÃO]**.
+
+| Verificação                 | Resultado                                                                                                                                     | Evidência                           |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Migrations                  | 0001–0004 aplicadas pelo pre-deploy (log: `Aplicadas: 0001…, 0004…`)                                                                          | log do deploy + `schema_migrations` |
+| Schema                      | 11 tabelas, RLS em todas, 0 policies, dono `core_app`, 0 grants a outras roles; 24 índices; 46 constraints; só `plpgsql`                      | SQL no Neon                         |
+| Role `core_app`             | sem superuser/createdb/createrole/replication/bypassrls, `noinherit`, limite 20, sem membership                                               | `pg_roles`, `pg_auth_members`       |
+| Health/readiness            | `/health` 200, `/ready` 200                                                                                                                   | curl                                |
+| Discovery/JWKS              | issuer `https://hub.gamepro.gg`; PKCE só `S256`; `response_types` só `code`; JWKS sem campos privados; `kid` diferente do staging             | curl                                |
+| OIDC                        | 14/14 (cadastro, code+PKCE, ID token com `iss` fixo, userinfo, rotação e reuso de refresh, replay de code, sem PKCE, redirect não registrada) | `smoke-staging.ts`                  |
+| Painel, MFA, autologin      | 24/24                                                                                                                                         | `smoke-staging-mfa.ts`              |
+| Redirect `http://localhost` | registrado no banco para o client de teste e mesmo assim recusado (400)                                                                       | curl                                |
+| Cookies                     | `secure; httponly; samesite=lax`                                                                                                              | `set-cookie`                        |
+| Headers                     | CSP sem inline, HSTS (1 ano, sem preload), `frame-ancestors 'none'`, nosniff, `no-referrer`                                                   | curl                                |
+| HTTP em claro               | 301 para https                                                                                                                                | curl                                |
+| CORS                        | POST `/oauth/token`: origem não registrada sem ACAO; origem do redirect registrado com ACAO                                                   | curl                                |
+| Rate limit                  | máx. 10 falhas de login por IP real por minuto, depois 429; valores forjados em `X-Forwarded-For` nunca aparecem em `audit_logs.ip`           | sonda + SQL                         |
+| Cold start                  | compute suspenso → 1ª `/ready` em ~1,0 s; pool reconectou sem erro                                                                            | curl                                |
+| Carga moderada              | 300 requisições, 10 em paralelo: 300×200 em 5 s; p50 47 ms, p95 958 ms, máx. 1,1 s (inclui a saída da workspace)                              | script local                        |
+| E-mail                      | 8 mensagens no outbox, 0 enviadas                                                                                                             | SQL                                 |
+
+**Fatos × hipóteses**
+
+- [FATO] TLS cliente: `ssl` + `rejectUnauthorized: true` (`apps/core/src/db/pg.ts`). [FATO, documentação do
+  Neon] o Neon exige TLS e o proxy dele o termina; por isso `pg_stat_ssl` mostra `ssl=false` no servidor.
+- [FATO] IP forjado não chega ao rate limit nem à auditoria. [HIPÓTESE] o motivo é a borda do Railway
+  reescrever o `X-Forwarded-For`; isso não foi verificado no código do Railway. Ponto de atenção: o app usa
+  `trustProxy: true`; se a hospedagem mudar, revisar.
+- [FATO] As 4 contas de teste e o client `prod-smoke-temp` continuam no banco (contas `suspended`, client
+  `disabled`). O apagamento, que incluía 47 linhas de `audit_logs` dos testes, foi bloqueado pelo modo
+  automático por apagar auditoria. Fica para decisão do dono.
+- [AUSENTE] Restauração de backup do Neon não testada; branch sem proteção (recurso pago).
