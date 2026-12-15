@@ -63,6 +63,17 @@ export function sslFromEnv(env: { DATABASE_SSL?: string; DATABASE_SSL_CA?: strin
   return ssl && env.DATABASE_SSL_CA === 'supabase' ? { ssl, ca: readSupabaseCa() } : { ssl };
 }
 
+/**
+ * URL para migrations: a conexão **direta** (`DATABASE_URL_UNPOOLED`) quando existe. Poolers em modo
+ * transação (Neon `-pooler`, PgBouncer) não servem para DDL longo; o tráfego do app usa `DATABASE_URL`.
+ */
+export function migrationDatabaseUrl(env: {
+  DATABASE_URL?: string;
+  DATABASE_URL_UNPOOLED?: string;
+}): string | undefined {
+  return env.DATABASE_URL_UNPOOLED || env.DATABASE_URL;
+}
+
 export function createPgDb(connectionString: string, opts: { ssl: boolean; ca?: string }): Db {
   if (opts.ssl && /[?&]sslmode=/.test(connectionString)) {
     // node-pg deixa `sslmode` da URL sobrescrever a configuração abaixo; exigimos a nossa.

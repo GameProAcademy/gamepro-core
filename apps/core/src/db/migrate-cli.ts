@@ -1,11 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { createPgDb, sslFromEnv } from './pg.js';
+import { createPgDb, migrationDatabaseUrl, sslFromEnv } from './pg.js';
 import { migrate } from './migrate.js';
 
-const url = process.env.DATABASE_URL;
+const url = migrationDatabaseUrl(process.env);
 if (!url) {
-  console.error('DATABASE_URL não definida');
+  console.error('DATABASE_URL_UNPOOLED/DATABASE_URL não definida');
   process.exit(1);
 }
 const dir =
