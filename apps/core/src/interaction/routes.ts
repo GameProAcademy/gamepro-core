@@ -600,7 +600,9 @@ export function registerInteractionRoutes(
             ),
           );
       }
-      return finish(req, reply, { login: { accountId: result.userId, remember: true } });
+      return finish(req, reply, {
+        login: { accountId: result.userId, remember: true, amr: ['pwd'] },
+      });
     },
   );
 
