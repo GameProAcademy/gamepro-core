@@ -213,6 +213,30 @@ const HOME = `
 .langs a:hover,.langs a:focus-visible{border-color:var(--border-strong);color:var(--foreground)}
 .langs a.active{border-color:oklch(0.9 0.19 131 / 45%);color:var(--primary);background:oklch(0.9 0.19 131 / 10%)}`;
 
+/** Billing: tabelas de dados, chips, admin (mesmos tokens VGL). */
+const BILLING = `
+.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-sm)}
+table.data{width:100%;border-collapse:collapse;font-size:14px}
+table.data th{text-align:left;font:700 11px/1.4 var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground);padding:10px 12px;border-bottom:1px solid var(--border);background:oklch(0.17 0.013 252 / 70%)}
+table.data td{padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+table.data tr:last-child td{border-bottom:none}
+table.data td.num{font-family:var(--font-mono);text-align:right}
+table.data .btn{width:auto;padding:8px 14px;min-height:0}
+.chips{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0}
+.admin{max-width:1280px;margin:0 auto;padding:8px clamp(16px,3vw,40px) 40px;display:grid;grid-template-columns:240px minmax(0,1fr);gap:24px;align-items:start}
+.admin-content{display:flex;flex-direction:column;gap:20px;min-width:0}
+.metrics{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.metric{border:1px solid var(--border);border-radius:var(--radius-sm);padding:14px;background:oklch(0.17 0.013 252 / 70%)}
+.metric .k{font:700 11px/1.4 var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground)}
+.metric .v{font:700 24px/1.2 var(--font-display);color:var(--foreground);margin-top:6px}
+.inline-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.inline-form label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted-foreground)}
+.inline-form input,.inline-form select,.inline-form textarea{background:var(--background-deep);color:var(--foreground);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;font:14px var(--font-sans)}
+.inline-form .btn{width:auto}
+.btn-danger{background:var(--destructive);color:var(--foreground)}
+.mono{font-family:var(--font-mono);font-size:12px}
+@media (max-width:860px){.admin{grid-template-columns:minmax(0,1fr)}}`;
+
 export const ID_CSS = [
   FONT_FACES,
   TOKENS,
@@ -224,4 +248,5 @@ export const ID_CSS = [
   HOME,
   MOTION,
   ART,
+  BILLING,
 ].join('\n');

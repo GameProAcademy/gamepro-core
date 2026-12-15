@@ -114,3 +114,31 @@ export async function authenticate(db: Db, email: string, password: string): Pro
   const { password_hash: _ignored, ...user } = row;
   return { ok: true, user };
 }
+
+/**
+ * Cria um GamePro ID sem senha (conta criada após uma compra confirmada). O e-mail fica não verificado
+ * até o dono definir a senha pelo link enviado a ele. Devolve `null` se o e-mail já existe.
+ */
+export async function createPasswordlessUser(
+  db: Db,
+  input: { email: string; displayName: string; locale: Locale },
+): Promise<string | null> {
+  const email = input.email.trim();
+  const normalized = normalizeEmail(email);
+  if (!z.email().max(254).safeParse(email).success) return null;
+  const existing = await one(db, 'select 1 from user_emails where email_normalized = $1', [
+    normalized,
+  ]);
+  if (existing) return null;
+  const user = await one<{ id: string }>(db, 'insert into users default values returning id');
+  if (!user) throw new Error('Falha ao criar usuário');
+  await db.query(
+    'insert into user_profiles (user_id, display_name, preferred_locale) values ($1, $2, $3)',
+    [user.id, input.displayName.trim().slice(0, 80) || 'GamePro', input.locale],
+  );
+  await db.query(
+    `insert into user_emails (user_id, email, email_normalized, is_primary) values ($1, $2, $3, true)`,
+    [user.id, email, normalized],
+  );
+  return user.id;
+}

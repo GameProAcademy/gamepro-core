@@ -47,6 +47,13 @@
   reconectada em Test Mode; Passe CS2 PRO = All Access; carência de 7 dias.
   - Fundação: migration 0005, webhook assinado e idempotente, processador, entitlements e `/v1/me/*`;
     ADR-0010; estado em `docs/subscriptions/README.md`.
+  - Sistema completo (decisões comerciais do dono às 15:06 BRT): migration 0006, Checkout, conta automática,
+    reivindicação, Portal, reconciliação, Admin com RBAC e MFA, área do assinante, cupons, reembolsos com
+    justificativa, disputas que suspendem só a assinatura afetada, 20 e-mails × 5 idiomas, migração do WordPress
+    (simulação e importação idempotente), relatórios CSV.
+  - Catálogo de teste: `prod_VodPVzv2LLu9ze` com 14 preços que espelham o Live.
+  - Staging com o webhook de teste `we_1UmwsgH3Z2Dy2a3YN62vWQev`. Falta `STRIPE_SECRET_KEY` (ação do dono).
+  - Plano de produção: `docs/subscriptions/production-activation.md`.
   - Produção continua em `5821439` e **não recebe billing sem aprovação explícita**.
   - Nunca tocar no webhook do WordPress (`we_1TN9KAH3Z2Dy2a3YU8N8m01M`) sem aprovação.
 

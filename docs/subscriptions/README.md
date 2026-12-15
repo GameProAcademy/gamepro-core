@@ -1,41 +1,39 @@
-# GamePro Subscriptions & Billing — estado
+# GamePro Subscriptions & Billing 1.0
 
-| Parte                                               | Estado                              | Evidência                                                              |
-| --------------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------- |
-| Gate 0                                              | PASS                                | `docs/audits/subscriptions-gate-0.md`                                  |
-| Modelo de dados com RLS                             | PASS (PGlite)                       | `db/migrations/0005_billing_entitlements.sql`; `test/database.test.ts` |
-| Webhook: assinatura, idempotência, modo             | PASS (eventos assinados localmente) | `test/billing.test.ts`                                                 |
-| Processador, fora de ordem, dead-letter             | PASS (local)                        | `test/billing.test.ts`                                                 |
-| Mapa de estados e carência de 7 dias                | PASS (local)                        | `src/billing/states.ts`; testes                                        |
-| Entitlements e `/v1/me/*`                           | PASS (local)                        | `test/billing.test.ts`                                                 |
-| Checkout Session e criação automática de GamePro ID | NOT STARTED                         | —                                                                      |
-| Customer Portal                                     | NOT STARTED                         | —                                                                      |
-| Reconciliação                                       | PARTIAL (tabela pronta, job não)    | —                                                                      |
-| Admin `/admin/subscriptions` + RBAC/MFA             | PARTIAL (tabela de papéis pronta)   | —                                                                      |
-| Área do assinante `/account/subscription`           | NOT STARTED                         | —                                                                      |
-| E-mails de cobrança (20 × 5)                        | NOT STARTED                         | —                                                                      |
-| Importação dos assinantes do WordPress              | NOT STARTED                         | decisão: o Core assume                                                 |
-| Staging com Stripe Test Mode (E2E)                  | NOT STARTED                         | Test Mode conectado em 15/12/2026                                      |
-| Produção                                            | NOT STARTED                         | exige aprovação explícita                                              |
+Fontes da verdade: a **Stripe** para o financeiro, o **GamePro ID** para a identidade e o módulo Subscriptions
+do Core (`apps/core/src/billing/`) como controlador comercial. Decisões em `docs/adr/0010-subscriptions-billing.md`.
 
-## Variáveis
+| Documento                                            | Conteúdo                                                          |
+| ---------------------------------------------------- | ----------------------------------------------------------------- |
+| [architecture.md](architecture.md)                   | Fluxos, módulos, estados, eventos tratados                        |
+| [rbac.md](rbac.md)                                   | Papéis, matriz de permissões e MFA do Admin                       |
+| [operations.md](operations.md)                       | Variáveis, catálogo, reconciliação, dead-letter, CLI              |
+| [migration-wordpress.md](migration-wordpress.md)     | Auditoria, simulação e importação dos assinantes do WordPress/UAP |
+| [production-activation.md](production-activation.md) | Plano de ativação em produção (exige aprovação)                   |
+| [emails.md](emails.md)                               | Os 20 e-mails × 5 idiomas e quando são enviados                   |
 
-- `STRIPE_WEBHOOK_SECRET`: `whsec_…`, separadas por vírgula para rotação. Sem ela, o webhook responde 404.
-- `STRIPE_MODE`: `test` (padrão) ou `live`.
-- `BILLING_GRACE_DAYS`: padrão `7`.
+## Estado
 
-## E2E no staging com Stripe Test Mode (15/12/2026)
+| Parte                                                            | Estado                                    | Evidência                                                                           |
+| ---------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------- |
+| Gate 0                                                           | PASS                                      | `docs/audits/subscriptions-gate-0.md`                                               |
+| Modelo de dados (0005, 0006) com RLS                             | PASS                                      | `db/migrations/0005_*`, `0006_*`; `test/database.test.ts`; CI `migrations-postgres` |
+| Webhook (assinatura, idempotência, modo)                         | PASS                                      | `test/billing.test.ts`; staging com Stripe Test Mode real                           |
+| Processador (fora de ordem, dead-letter, savepoint)              | PASS                                      | `test/billing.test.ts`                                                              |
+| Estados e carência de 7 dias                                     | PASS                                      | `src/billing/states.ts`; testes                                                     |
+| Checkout pelo servidor (lista fechada de preços)                 | PASS (dublê)                              | `test/billing-full.test.ts`                                                         |
+| GamePro ID criado após pagamento confirmado                      | PASS (dublê)                              | `test/billing-full.test.ts`                                                         |
+| Vínculo seguro (reivindicação pelo dono)                         | PASS (dublê)                              | `test/billing-full.test.ts`                                                         |
+| Customer Portal                                                  | PASS (dublê)                              | `test/billing-full.test.ts`                                                         |
+| Reconciliação (manual + a cada 6 h)                              | PASS (dublê)                              | `test/billing-full.test.ts`                                                         |
+| Admin `/admin/subscriptions` + RBAC + MFA                        | PASS (dublê)                              | `test/billing-full.test.ts`                                                         |
+| Área do assinante `/account/subscription`                        | PASS                                      | `test/billing-full.test.ts`                                                         |
+| Cupons/promo codes, reembolsos com justificativa, disputas       | PASS (dublê)                              | `test/billing-full.test.ts`                                                         |
+| Entitlements para todos os apps + `/v1/apps/:appId/entitlements` | PASS                                      | testes                                                                              |
+| E-mails 20 × 5 no layout CS2 PRO                                 | PASS                                      | `test/billing-full.test.ts`                                                         |
+| Migração WordPress (simulação, importação idempotente)           | PASS (dublê)                              | `test/billing-full.test.ts`                                                         |
+| Relatórios CSV e métricas por moeda                              | PASS                                      | testes                                                                              |
+| Fluxo completo no staging com Checkout real (Test Mode)          | depende de `STRIPE_SECRET_KEY` no staging | ver `operations.md`                                                                 |
+| Produção                                                         | NÃO ATIVADO                               | `production-activation.md`                                                          |
 
-1. Endpoint de teste `we_1UmwsgH3Z2Dy2a3YN62vWQev` → `https://core-staging-a5e20f92.up.railway.app/v1/stripe/webhook`,
-   com 20 eventos. O segredo está só no Railway (staging) e no cofre local; nunca foi commitado.
-2. Variáveis do staging: `STRIPE_WEBHOOK_SECRET`, `STRIPE_MODE=test`, `BILLING_GRACE_DAYS=7`. O deploy aplicou a
-   migration `0005`.
-3. Cliente de teste `cus_Voa5ON4qQ8t4f3` (cartão de teste `pm_card_visa`) e assinatura
-   `sub_1UmwvkH3Z2Dy2a3YD9EypfLF` em "GamePro - Mensal" (USD 14,90). Depois, o cancelamento.
-4. Resultado:
-   - log HTTP do Railway: 5 × `POST /v1/stripe/webhook → 200` (assinatura real da Stripe aceita);
-   - banco do staging: 6 eventos `processed`, 0 pendentes;
-   - assinatura `active/paid/active` → `canceled/ended`; histórico `->active, active>ended`;
-   - 1 fatura registrada;
-   - 0 direitos de acesso: cliente sem GamePro ID vinculado, e o produto de teste não tem política. Era o
-     esperado.
+"Dublê" = Stripe simulada nos testes (`FakeStripe` em `test/billing-full.test.ts`), sem rede.

@@ -1,8 +1,13 @@
 import { z } from 'zod';
 import type { Db } from '../db/db.js';
+import { ACCOUNT_SETUP_TTL_SECONDS, issueToken } from '../identity/tokens.js';
+import { createPasswordlessUser, LOCALES, normalizeEmail, type Locale } from '../identity/users.js';
 import { audit } from '../lib/audit.js';
+import { formatMoney } from '../mail/billing-templates.js';
+import { formatDate } from '../mail/templates.js';
 import { syncSubscriptionGrants } from './entitlements.js';
 import type { StripeEvent } from './events.js';
+import { notifyAdmins, notifyUser, type BillingContext } from './notify.js';
 import { deriveState, STRIPE_SUBSCRIPTION_STATUSES, type AccessStatus } from './states.js';
 
 export interface ProcessorOptions {
@@ -10,13 +15,29 @@ export interface ProcessorOptions {
   now?: () => Date;
   /** Máximo de tentativas antes do dead-letter. */
   maxAttempts?: number;
+  /** E-mails e links; ausente = não envia nada. */
+  ctx?: BillingContext;
+}
+
+interface ApplyOptions {
+  graceDays: number;
+  now: () => Date;
+  ctx?: BillingContext;
+}
+
+/** Evento real ou sintético (reconciliação, importação): o que o processador precisa saber. */
+export interface EventInfo {
+  id: string;
+  type: string;
+  livemode: boolean;
+  created: number;
 }
 
 const idOf = (prefix: string) => z.string().regex(new RegExp(`^${prefix}_[A-Za-z0-9]+$`));
 const ref = (prefix: string) =>
   z.union([idOf(prefix), z.object({ id: idOf(prefix) }).transform((o) => o.id)]);
 
-const subscriptionSchema = z.object({
+export const subscriptionSchema = z.object({
   id: idOf('sub'),
   customer: ref('cus'),
   status: z.enum(STRIPE_SUBSCRIPTION_STATUSES),
@@ -28,17 +49,25 @@ const subscriptionSchema = z.object({
   cancel_at_period_end: z.boolean().optional().default(false),
   canceled_at: z.number().int().nullable().optional(),
   current_period_end: z.number().int().nullable().optional(),
+  trial_end: z.number().int().nullable().optional(),
   metadata: z.record(z.string(), z.string()).optional().default({}),
   items: z.object({
     data: z.array(
       z.object({
-        price: z.object({ id: idOf('price'), product: ref('prod') }),
+        price: z.object({
+          id: idOf('price'),
+          product: ref('prod'),
+          unit_amount: z.number().int().nullable().optional(),
+          currency: z.string().optional(),
+          recurring: z.object({ interval: z.string() }).nullable().optional(),
+        }),
         quantity: z.number().int().positive().optional().default(1),
         current_period_end: z.number().int().nullable().optional(),
       }),
     ),
   }),
 });
+export type StripeSubscription = z.infer<typeof subscriptionSchema>;
 
 const checkoutSchema = z.object({
   id: z.string().regex(/^cs_[A-Za-z0-9_]+$/),
@@ -46,7 +75,12 @@ const checkoutSchema = z.object({
   customer: ref('cus').nullable().optional(),
   subscription: ref('sub').nullable().optional(),
   client_reference_id: z.string().nullable().optional(),
-  customer_details: z.object({ email: z.string().nullable().optional() }).nullable().optional(),
+  locale: z.string().nullable().optional(),
+  metadata: z.record(z.string(), z.string()).nullable().optional(),
+  customer_details: z
+    .object({ email: z.string().nullable().optional(), name: z.string().nullable().optional() })
+    .nullable()
+    .optional(),
 });
 
 const invoiceSchema = z.object({
@@ -58,11 +92,24 @@ const invoiceSchema = z.object({
   amount_due: z.number().int(),
   amount_paid: z.number().int(),
   billing_reason: z.string().nullable().optional(),
+  charge: ref('ch').nullable().optional(),
+  payment_intent: ref('pi').nullable().optional(),
+  hosted_invoice_url: z.string().nullable().optional(),
+  period_end: z.number().int().nullable().optional(),
+});
+
+const upcomingSchema = z.object({
+  subscription: ref('sub').nullable().optional(),
+  currency: z.string().regex(/^[a-z]{3}$/),
+  amount_due: z.number().int(),
+  next_payment_attempt: z.number().int().nullable().optional(),
+  period_end: z.number().int().nullable().optional(),
 });
 
 const refundSchema = z.object({
   id: z.string().regex(/^(re|pyr)_[A-Za-z0-9]+$/),
   charge: ref('ch').nullable().optional(),
+  payment_intent: ref('pi').nullable().optional(),
   status: z.string().nullable(),
   currency: z.string().regex(/^[a-z]{3}$/),
   amount: z.number().int(),
@@ -80,16 +127,33 @@ const chargeSchema = z.object({
 const disputeSchema = z.object({
   id: idOf('dp'),
   charge: ref('ch').nullable().optional(),
+  payment_intent: ref('pi').nullable().optional(),
   status: z.string(),
   currency: z.string().regex(/^[a-z]{3}$/),
   amount: z.number().int(),
   reason: z.string().nullable().optional(),
 });
 
+/** Estados de disputa em que o acesso pago fica retido. */
+const DISPUTE_OPEN = new Set([
+  'warning_needs_response',
+  'warning_under_review',
+  'needs_response',
+  'under_review',
+]);
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+function pickLocale(value: string | null | undefined): Locale {
+  if (!value) return 'pt-BR';
+  const exact = LOCALES.find((l) => l.toLowerCase() === value.toLowerCase());
+  if (exact) return exact;
+  const base = value.slice(0, 2).toLowerCase();
+  return base === 'en' ? 'en' : base === 'es' ? 'es' : base === 'fr' ? 'fr' : 'pt-BR';
+}
+
 /** Garante a linha do cliente (sem vínculo por padrão). */
-async function ensureCustomer(tx: Db, stripeCustomerId: string, livemode: boolean) {
+export async function ensureCustomer(tx: Db, stripeCustomerId: string, livemode: boolean) {
   await tx.query(
     `insert into billing_customers (stripe_customer_id, livemode) values ($1, $2)
      on conflict (stripe_customer_id) do nothing`,
@@ -103,11 +167,72 @@ async function ensureCustomer(tx: Db, stripeCustomerId: string, livemode: boolea
   return row;
 }
 
-async function applySubscription(
+async function linkedUser(tx: Db, subscriptionId: string) {
+  const [row] = await tx.query<{
+    user_id: string | null;
+    origin: string;
+    currency: string | null;
+    notified: Record<string, unknown>;
+  }>(
+    `select c.user_id, s.origin, s.currency, s.notified
+       from billing_subscriptions s join billing_customers c on c.id = s.customer_id
+      where s.stripe_subscription_id = $1 and c.link_status = 'linked'`,
+    [subscriptionId],
+  );
+  return row;
+}
+
+/** Cliente pode receber e-mail de cobrança? Legado só depois da virada (evita duplicar com o WordPress). */
+function customerEmailsAllowed(origin: string, ctx: BillingContext | undefined): boolean {
+  return Boolean(ctx) && (origin !== 'legacy_wordpress' || Boolean(ctx?.legacyCustomerEmails));
+}
+
+async function planLabel(tx: Db, subscriptionId: string): Promise<string | undefined> {
+  const [row] = await tx.query<{ names: string | null }>(
+    `select string_agg(coalesce(p.name, i.stripe_product_id), ', ') as names
+       from billing_subscription_items i left join billing_products p on p.stripe_product_id = i.stripe_product_id
+      where i.stripe_subscription_id = $1`,
+    [subscriptionId],
+  );
+  return row?.names ?? undefined;
+}
+
+/** Marca um aviso único da assinatura; devolve false se já tinha sido enviado. */
+async function markOnce(tx: Db, subscriptionId: string, key: string): Promise<boolean> {
+  const rows = await tx.query<{ ok: boolean }>(
+    `update billing_subscriptions set notified = notified || jsonb_build_object($2::text, now())
+      where stripe_subscription_id = $1 and not (notified ? $2) returning true as ok`,
+    [subscriptionId, key],
+  );
+  return rows.length > 0;
+}
+
+async function notifySubscription(
   tx: Db,
-  event: StripeEvent,
+  opts: ApplyOptions,
+  subscriptionId: string,
+  key: string | null,
+  template: Parameters<typeof notifyUser>[3],
+  extra: (locale: Locale) => Record<string, string | undefined> = () => ({}),
+): Promise<void> {
+  const owner = await linkedUser(tx, subscriptionId);
+  if (!owner?.user_id || !customerEmailsAllowed(owner.origin, opts.ctx)) return;
+  if (key && !(await markOnce(tx, subscriptionId, key))) return;
+  const plan = await planLabel(tx, subscriptionId);
+  const issuer = opts.ctx?.issuer ?? '';
+  await notifyUser(tx, opts.ctx, owner.user_id, template, (c) => ({
+    plan,
+    url: `${issuer}/account/subscription?lang=${encodeURIComponent(c.locale)}`,
+    ...extra(c.locale),
+  }));
+}
+
+export async function applySubscription(
+  tx: Db,
+  event: EventInfo,
   raw: unknown,
-  opts: Required<Omit<ProcessorOptions, 'maxAttempts'>>,
+  opts: ApplyOptions,
+  origin: 'core' | 'stripe' | 'legacy_wordpress' = 'stripe',
 ): Promise<'applied' | 'stale'> {
   const sub = subscriptionSchema.parse(raw);
   const customer = await ensureCustomer(tx, sub.customer, event.livemode);
@@ -116,13 +241,22 @@ async function applySubscription(
     access_status: AccessStatus;
     past_due_since: string | null;
     last_event_created: string;
+    cancel_at_period_end: boolean;
   }>(
-    `select stripe_status, access_status, past_due_since, last_event_created
+    `select stripe_status, access_status, past_due_since, last_event_created, cancel_at_period_end
        from billing_subscriptions where stripe_subscription_id = $1 for update`,
     [sub.id],
   );
   // Fora de ordem: um evento mais antigo que o último aplicado não sobrescreve o estado.
   if (prev && Number(prev.last_event_created) > event.created) return 'stale';
+  const prevPrices = prev
+    ? (
+        await tx.query<{ stripe_price_id: string }>(
+          'select stripe_price_id from billing_subscription_items where stripe_subscription_id = $1 order by 1',
+          [sub.id],
+        )
+      ).map((r) => r.stripe_price_id)
+    : [];
 
   const derived = deriveState(
     sub.status,
@@ -135,20 +269,20 @@ async function applySubscription(
     .map((i) => i.current_period_end)
     .filter((v): v is number => typeof v === 'number');
   const periodEnd = sub.current_period_end ?? (periodEnds.length ? Math.max(...periodEnds) : null);
-  const origin = sub.metadata.gamepro_origin === 'core' ? 'core' : 'stripe';
+  const effectiveOrigin = sub.metadata.gamepro_origin === 'core' ? 'core' : origin;
 
   await tx.query(
     `insert into billing_subscriptions (stripe_subscription_id, customer_id, livemode, stripe_status,
         financial_status, access_status, currency, current_period_end, cancel_at_period_end, canceled_at,
-        past_due_since, grace_until, last_event_created, origin)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        past_due_since, grace_until, last_event_created, origin, trial_end)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
      on conflict (stripe_subscription_id) do update set
         customer_id = excluded.customer_id, stripe_status = excluded.stripe_status,
         financial_status = excluded.financial_status, access_status = excluded.access_status,
         currency = excluded.currency, current_period_end = excluded.current_period_end,
         cancel_at_period_end = excluded.cancel_at_period_end, canceled_at = excluded.canceled_at,
         past_due_since = excluded.past_due_since, grace_until = excluded.grace_until,
-        last_event_created = excluded.last_event_created, updated_at = now()`,
+        last_event_created = excluded.last_event_created, trial_end = excluded.trial_end, updated_at = now()`,
     [
       sub.id,
       customer.id,
@@ -163,7 +297,8 @@ async function applySubscription(
       derived.pastDueSince,
       derived.graceUntil,
       event.created,
-      origin,
+      effectiveOrigin,
+      sub.trial_end ? new Date(sub.trial_end * 1000) : null,
     ],
   );
   await tx.query('delete from billing_subscription_items where stripe_subscription_id = $1', [
@@ -193,19 +328,68 @@ async function applySubscription(
     );
   }
   await syncSubscriptionGrants(tx, sub.id, `stripe:${event.type}:${event.id}`);
+
+  // Avisos (cada um uma vez por transição; reconciliação/importação não notifica).
+  if (event.id.startsWith('evt_')) {
+    const before = prev?.access_status;
+    const after = derived.access;
+    const graceText = (l: Locale) =>
+      derived.graceUntil ? formatDate(derived.graceUntil, l) : undefined;
+    if (after === 'active' && before !== 'active') {
+      if (before === 'grace' || before === 'suspended') {
+        await notifySubscription(tx, opts, sub.id, null, 'billing_access_restored');
+      } else {
+        await notifySubscription(tx, opts, sub.id, 'started', 'billing_subscription_started');
+      }
+    } else if (after === 'suspended' && (before === 'active' || before === 'grace')) {
+      await notifySubscription(tx, opts, sub.id, null, 'billing_access_suspended');
+    } else if (after === 'ended' && before && before !== 'ended' && before !== 'none') {
+      await notifySubscription(tx, opts, sub.id, 'ended', 'billing_subscription_canceled');
+    } else if (after === 'grace' && before !== 'grace') {
+      await notifySubscription(tx, opts, sub.id, null, 'billing_payment_failed', (l) => ({
+        graceUntil: graceText(l),
+      }));
+    }
+    if (prev && after === 'active' && prev.cancel_at_period_end !== sub.cancel_at_period_end) {
+      await notifySubscription(
+        tx,
+        opts,
+        sub.id,
+        null,
+        sub.cancel_at_period_end
+          ? 'billing_cancellation_scheduled'
+          : 'billing_cancellation_reverted',
+        (l) => ({ date: periodEnd ? formatDate(new Date(periodEnd * 1000), l) : undefined }),
+      );
+    }
+    const nowPrices = sub.items.data.map((i) => i.price.id).sort();
+    if (prev && prevPrices.length && prevPrices.join() !== nowPrices.join() && after === 'active') {
+      await notifySubscription(tx, opts, sub.id, null, 'billing_plan_changed');
+    }
+  }
   return 'applied';
 }
 
-/** Checkout concluído: vincula o cliente ao GamePro ID que iniciou o checkout (client_reference_id). */
-async function applyCheckout(tx: Db, event: StripeEvent, raw: unknown): Promise<void> {
+/**
+ * Checkout concluído. Ordem de decisão (sem tomada de conta por e-mail):
+ * 1. `client_reference_id` de um GamePro ID ativo → vincula (ou registra conflito se o cliente já é de outro);
+ * 2. sem referência e e-mail sem conta → cria GamePro ID sem senha e envia link para definir a senha;
+ * 3. sem referência e e-mail que já tem conta → `pending` e link de reivindicação para esse e-mail.
+ */
+async function applyCheckout(
+  tx: Db,
+  event: EventInfo,
+  raw: unknown,
+  opts: ApplyOptions,
+): Promise<void> {
   const cs = checkoutSchema.parse(raw);
   if (!cs.customer) return;
   const customer = await ensureCustomer(tx, cs.customer, event.livemode);
-  const email = cs.customer_details?.email?.trim().toLowerCase() ?? null;
+  const email = cs.customer_details?.email?.trim() ?? null;
   if (email) {
     await tx.query(
       `update billing_customers set email_normalized = $2, updated_at = now() where id = $1`,
-      [customer.id, email],
+      [customer.id, normalizeEmail(email)],
     );
   }
   const ref = cs.client_reference_id ?? null;
@@ -217,31 +401,93 @@ async function applyCheckout(tx: Db, event: StripeEvent, raw: unknown): Promise<
       : [];
 
   let status: 'linked' | 'conflict' | 'pending';
-  if (user && (customer.user_id === null || customer.user_id === user.id)) status = 'linked';
-  else if (user) status = 'conflict';
-  else status = customer.link_status === 'linked' ? 'linked' : 'pending';
+  let method: 'checkout' | 'auto_created' = 'checkout';
+  let linkUser: string | null = null;
+  let reason: string;
+  if (customer.link_status === 'linked' && customer.user_id) {
+    if (user && user.id !== customer.user_id) {
+      status = 'conflict';
+      reason = 'cliente Stripe já vinculado a outro GamePro ID';
+      linkUser = user.id;
+    } else {
+      status = 'linked';
+      linkUser = customer.user_id;
+      reason = `checkout ${cs.id}`;
+    }
+  } else if (user) {
+    status = 'linked';
+    linkUser = user.id;
+    reason = `checkout ${cs.id}`;
+  } else if (email) {
+    const locale = pickLocale(cs.metadata?.gamepro_locale ?? cs.locale);
+    const created = await createPasswordlessUser(tx, {
+      email,
+      displayName: cs.customer_details?.name ?? email.split('@')[0] ?? 'GamePro',
+      locale,
+    });
+    if (created) {
+      status = 'linked';
+      method = 'auto_created';
+      linkUser = created;
+      reason = `GamePro ID criado após pagamento confirmado (${cs.id})`;
+      await audit(tx, {
+        actorType: 'system',
+        action: 'billing.account.auto_created',
+        targetType: 'user',
+        targetId: created,
+        outcome: 'success',
+        metadata: { checkout: cs.id, event: event.id },
+      });
+      const token = await issueToken(
+        tx,
+        created,
+        'password_reset',
+        null,
+        undefined,
+        ACCOUNT_SETUP_TTL_SECONDS,
+      );
+      if (token && opts.ctx) {
+        const issuer = opts.ctx.issuer;
+        await notifyUser(tx, opts.ctx, created, 'billing_account_created', (c) => ({
+          url: `${issuer}/account/password/reset?token=${token}&lang=${encodeURIComponent(c.locale)}`,
+        }));
+      }
+    } else {
+      status = 'pending';
+      reason = 'e-mail já tem GamePro ID: vínculo exige login do dono (link de reivindicação)';
+      const [owner] = await tx.query<{ user_id: string }>(
+        `select e.user_id from user_emails e join users u on u.id = e.user_id and u.status = 'active'
+          where e.email_normalized = $1`,
+        [normalizeEmail(email)],
+      );
+      if (owner && opts.ctx) {
+        const token = await issueToken(tx, owner.user_id, 'billing_claim', null, customer.id);
+        if (token) {
+          const issuer = opts.ctx.issuer;
+          await notifyUser(tx, opts.ctx, owner.user_id, 'billing_claim_subscription', (c) => ({
+            url: `${issuer}/account/subscription/claim?token=${token}&lang=${encodeURIComponent(c.locale)}`,
+          }));
+        }
+      }
+    }
+  } else {
+    status = 'pending';
+    reason = 'checkout sem GamePro ID nem e-mail';
+  }
 
-  if (status !== customer.link_status || (status === 'linked' && customer.user_id === null)) {
-    // Conflito não desfaz o vínculo existente: só registra para revisão do Admin.
+  const changed =
+    status !== customer.link_status || (status === 'linked' && customer.user_id !== linkUser);
+  if (changed) {
     if (status !== 'conflict') {
       await tx.query(
         `update billing_customers set link_status = $2, user_id = $3, updated_at = now() where id = $1`,
-        [customer.id, status, status === 'linked' ? (customer.user_id ?? user?.id ?? null) : null],
+        [customer.id, status, status === 'linked' ? linkUser : null],
       );
     }
     await tx.query(
       `insert into billing_customer_links (customer_id, user_id, method, status, reason)
-       values ($1, $2, 'checkout', $3, $4)`,
-      [
-        customer.id,
-        status === 'conflict' ? (user?.id ?? null) : (user?.id ?? customer.user_id),
-        status,
-        status === 'conflict'
-          ? 'cliente Stripe já vinculado a outro GamePro ID'
-          : status === 'pending'
-            ? 'checkout sem GamePro ID: vínculo exige confirmação (sem tomada de conta por e-mail)'
-            : `checkout ${cs.id}`,
-      ],
+       values ($1, $2, $3, $4, $5)`,
+      [customer.id, linkUser, method, status, reason],
     );
     await audit(tx, {
       actorType: 'system',
@@ -249,28 +495,50 @@ async function applyCheckout(tx: Db, event: StripeEvent, raw: unknown): Promise<
       targetType: 'billing_customer',
       targetId: customer.id,
       outcome: status === 'conflict' ? 'denied' : 'success',
-      metadata: { status, event: event.id },
+      metadata: { status, method, event: event.id },
     });
   }
   // Grants dependem do vínculo: reavalia as assinaturas deste cliente.
-  const subs = await tx.query<{ stripe_subscription_id: string }>(
-    'select stripe_subscription_id from billing_subscriptions where customer_id = $1',
+  const subs = await tx.query<{ stripe_subscription_id: string; access_status: AccessStatus }>(
+    'select stripe_subscription_id, access_status from billing_subscriptions where customer_id = $1',
     [customer.id],
   );
   for (const s of subs) {
     await syncSubscriptionGrants(tx, s.stripe_subscription_id, `stripe:${event.type}:${event.id}`);
+    if (status === 'linked' && s.access_status === 'active' && event.id.startsWith('evt_')) {
+      await notifySubscription(
+        tx,
+        opts,
+        s.stripe_subscription_id,
+        'started',
+        'billing_subscription_started',
+      );
+    }
   }
 }
 
-async function applyInvoice(tx: Db, event: StripeEvent, raw: unknown): Promise<void> {
+async function applyInvoice(
+  tx: Db,
+  event: EventInfo,
+  raw: unknown,
+  opts: ApplyOptions,
+): Promise<void> {
   const inv = invoiceSchema.parse(raw);
   const customer = await ensureCustomer(tx, inv.customer, event.livemode);
+  const hosted =
+    inv.hosted_invoice_url && inv.hosted_invoice_url.startsWith('https://')
+      ? inv.hosted_invoice_url
+      : null;
   await tx.query(
     `insert into billing_invoices (stripe_invoice_id, customer_id, stripe_subscription_id, livemode, status,
-        currency, amount_due, amount_paid, billing_reason, last_event_created)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        currency, amount_due, amount_paid, billing_reason, last_event_created, stripe_charge_id,
+        stripe_payment_intent_id, hosted_invoice_url, period_end)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
      on conflict (stripe_invoice_id) do update set
         status = excluded.status, amount_due = excluded.amount_due, amount_paid = excluded.amount_paid,
+        stripe_charge_id = coalesce(excluded.stripe_charge_id, billing_invoices.stripe_charge_id),
+        stripe_payment_intent_id = coalesce(excluded.stripe_payment_intent_id, billing_invoices.stripe_payment_intent_id),
+        hosted_invoice_url = coalesce(excluded.hosted_invoice_url, billing_invoices.hosted_invoice_url),
         last_event_created = excluded.last_event_created, updated_at = now()
       where billing_invoices.last_event_created <= excluded.last_event_created`,
     [
@@ -284,51 +552,183 @@ async function applyInvoice(tx: Db, event: StripeEvent, raw: unknown): Promise<v
       inv.amount_paid,
       inv.billing_reason ?? null,
       event.created,
+      inv.charge ?? null,
+      inv.payment_intent ?? null,
+      hosted,
+      inv.period_end ? new Date(inv.period_end * 1000) : null,
     ],
+  );
+  if (!inv.subscription || !event.id.startsWith('evt_')) return;
+  const amount = (l: Locale) => formatMoney(inv.amount_paid || inv.amount_due, inv.currency, l);
+  const date = (l: Locale) => formatDate(new Date(event.created * 1000), l);
+  const withUrl = (l: Locale) => ({ amount: amount(l), date: date(l), url: hosted ?? undefined });
+  if (
+    (event.type === 'invoice.paid' || event.type === 'invoice.payment_succeeded') &&
+    inv.amount_paid > 0
+  ) {
+    await notifySubscription(
+      tx,
+      opts,
+      inv.subscription,
+      `paid:${inv.id}`,
+      'billing_payment_succeeded',
+      withUrl,
+    );
+  } else if (event.type === 'invoice.payment_action_required') {
+    await notifySubscription(
+      tx,
+      opts,
+      inv.subscription,
+      `action:${inv.id}`,
+      'billing_payment_action_required',
+      withUrl,
+    );
+  }
+}
+
+async function applyUpcoming(tx: Db, raw: unknown, opts: ApplyOptions): Promise<void> {
+  const up = upcomingSchema.parse(raw);
+  if (!up.subscription) return;
+  const when = up.next_payment_attempt ?? up.period_end ?? null;
+  await notifySubscription(
+    tx,
+    opts,
+    up.subscription,
+    `renewal:${when ?? 'na'}`,
+    'billing_renewal_upcoming',
+    (l) => ({
+      amount: formatMoney(up.amount_due, up.currency, l),
+      date: when ? formatDate(new Date(when * 1000), l) : undefined,
+    }),
   );
 }
 
-async function upsertRefund(tx: Db, livemode: boolean, r: z.infer<typeof refundSchema>) {
+/** Assinatura de uma cobrança (via fatura), para reembolsos e disputas. */
+async function subscriptionOfPayment(
+  tx: Db,
+  charge: string | null | undefined,
+  paymentIntent: string | null | undefined,
+): Promise<string | null> {
+  if (!charge && !paymentIntent) return null;
+  const [row] = await tx.query<{ stripe_subscription_id: string | null }>(
+    `select stripe_subscription_id from billing_invoices
+      where (stripe_charge_id = $1 and $1::text is not null)
+         or (stripe_payment_intent_id = $2 and $2::text is not null)
+      order by updated_at desc limit 1`,
+    [charge ?? null, paymentIntent ?? null],
+  );
+  return row?.stripe_subscription_id ?? null;
+}
+
+async function upsertRefund(
+  tx: Db,
+  event: EventInfo,
+  r: z.infer<typeof refundSchema>,
+  opts: ApplyOptions,
+) {
+  const subId = await subscriptionOfPayment(tx, r.charge, r.payment_intent);
   await tx.query(
-    `insert into billing_refunds (stripe_refund_id, stripe_charge_id, livemode, status, currency, amount, reason)
-     values ($1, $2, $3, $4, $5, $6, $7)
-     on conflict (stripe_refund_id) do update set status = excluded.status, updated_at = now()`,
+    `insert into billing_refunds (stripe_refund_id, stripe_charge_id, livemode, status, currency, amount, reason,
+        stripe_subscription_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)
+     on conflict (stripe_refund_id) do update set status = excluded.status,
+        stripe_subscription_id = coalesce(billing_refunds.stripe_subscription_id, excluded.stripe_subscription_id),
+        updated_at = now()`,
     [
       r.id,
       r.charge ?? null,
-      livemode,
+      event.livemode,
       r.status ?? 'unknown',
       r.currency,
       r.amount,
       r.reason ?? null,
+      subId,
     ],
   );
+  if (r.status !== 'succeeded' || !subId || !event.id.startsWith('evt_')) return;
+  const first = await tx.query(
+    `update billing_refunds set notified_at = now() where stripe_refund_id = $1 and notified_at is null
+     returning 1`,
+    [r.id],
+  );
+  if (!first.length) return;
+  await notifySubscription(tx, opts, subId, null, 'billing_refund_issued', (l) => ({
+    amount: formatMoney(r.amount, r.currency, l),
+  }));
 }
 
-async function applyDispute(tx: Db, event: StripeEvent, raw: unknown): Promise<void> {
+async function applyDispute(
+  tx: Db,
+  event: EventInfo,
+  raw: unknown,
+  opts: ApplyOptions,
+): Promise<void> {
   const d = disputeSchema.parse(raw);
+  const subId = await subscriptionOfPayment(tx, d.charge, d.payment_intent);
   await tx.query(
-    `insert into billing_disputes (stripe_dispute_id, stripe_charge_id, livemode, status, currency, amount, reason)
-     values ($1, $2, $3, $4, $5, $6, $7)
-     on conflict (stripe_dispute_id) do update set status = excluded.status, updated_at = now()`,
-    [d.id, d.charge ?? null, event.livemode, d.status, d.currency, d.amount, d.reason ?? null],
+    `insert into billing_disputes (stripe_dispute_id, stripe_charge_id, livemode, status, currency, amount, reason,
+        stripe_payment_intent_id, stripe_subscription_id)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     on conflict (stripe_dispute_id) do update set status = excluded.status,
+        stripe_subscription_id = coalesce(billing_disputes.stripe_subscription_id, excluded.stripe_subscription_id),
+        updated_at = now()`,
+    [
+      d.id,
+      d.charge ?? null,
+      event.livemode,
+      d.status,
+      d.currency,
+      d.amount,
+      d.reason ?? null,
+      d.payment_intent ?? null,
+      subId,
+    ],
   );
-  // Política de acesso em disputa ainda não decidida pelo dono: registra e audita, não altera acesso.
+  const open = DISPUTE_OPEN.has(d.status);
   await audit(tx, {
     actorType: 'system',
     action: 'billing.dispute',
     targetType: 'billing_dispute',
     targetId: d.id,
     outcome: 'success',
-    metadata: { status: d.status, event: event.id },
+    metadata: { status: d.status, subscription: subId, event: event.id },
   });
+  if (!subId) {
+    // Sem fatura conhecida para a cobrança: alerta o Admin (revisão manual), sem mexer em acesso.
+    if (event.type === 'charge.dispute.created') {
+      await notifyAdmins(tx, opts.ctx, 'billing_admin_dispute_alert', { reference: d.id });
+    }
+    return;
+  }
+  const [cur] = await tx.query<{ dispute_hold: boolean }>(
+    'select dispute_hold from billing_subscriptions where stripe_subscription_id = $1',
+    [subId],
+  );
+  if (!cur) return;
+  // Retém enquanto aberta; libera só quando ganha (ou aviso encerrado). Perdida: fica retida até o Admin.
+  const release = d.status === 'won' || d.status === 'warning_closed';
+  const nextHold = open ? true : release ? false : cur.dispute_hold;
+  if (nextHold === cur.dispute_hold) return;
+  await tx.query(
+    `update billing_subscriptions set dispute_hold = $2, updated_at = now() where stripe_subscription_id = $1`,
+    [subId, nextHold],
+  );
+  await syncSubscriptionGrants(tx, subId, `dispute:${d.id}:${d.status}`);
+  if (nextHold) {
+    await notifyAdmins(tx, opts.ctx, 'billing_admin_dispute_alert', {
+      reference: `${d.id} / ${subId}`,
+    });
+    await notifySubscription(tx, opts, subId, null, 'billing_dispute_access_paused');
+  } else {
+    await notifySubscription(tx, opts, subId, null, 'billing_dispute_access_restored');
+  }
 }
 
 /** Aplica um evento. Retorna `ignored` para tipos que o Core não trata. */
 export async function applyEvent(
   tx: Db,
   event: StripeEvent,
-  opts: Required<Omit<ProcessorOptions, 'maxAttempts'>>,
+  opts: ApplyOptions,
 ): Promise<'processed' | 'ignored'> {
   const obj = event.data.object;
   switch (event.type) {
@@ -339,33 +739,44 @@ export async function applyEvent(
     case 'customer.subscription.resumed':
       await applySubscription(tx, event, obj, opts);
       return 'processed';
+    case 'customer.subscription.trial_will_end': {
+      const sub = subscriptionSchema.parse(obj);
+      await notifySubscription(tx, opts, sub.id, 'trial_end', 'billing_trial_will_end', (l) => ({
+        date: sub.trial_end ? formatDate(new Date(sub.trial_end * 1000), l) : undefined,
+      }));
+      return 'processed';
+    }
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
-      await applyCheckout(tx, event, obj);
+      await applyCheckout(tx, event, obj, opts);
       return 'processed';
     case 'invoice.created':
     case 'invoice.finalized':
     case 'invoice.paid':
     case 'invoice.payment_succeeded':
     case 'invoice.payment_failed':
+    case 'invoice.payment_action_required':
     case 'invoice.voided':
     case 'invoice.marked_uncollectible':
-      await applyInvoice(tx, event, obj);
+      await applyInvoice(tx, event, obj, opts);
+      return 'processed';
+    case 'invoice.upcoming':
+      await applyUpcoming(tx, obj, opts);
       return 'processed';
     case 'charge.refunded': {
       const ch = chargeSchema.parse(obj);
-      for (const r of ch.refunds?.data ?? []) await upsertRefund(tx, event.livemode, r);
+      for (const r of ch.refunds?.data ?? []) await upsertRefund(tx, event, r, opts);
       return 'processed';
     }
     case 'refund.created':
     case 'refund.updated':
     case 'charge.refund.updated':
-      await upsertRefund(tx, event.livemode, refundSchema.parse(obj));
+      await upsertRefund(tx, event, refundSchema.parse(obj), opts);
       return 'processed';
     case 'charge.dispute.created':
     case 'charge.dispute.updated':
     case 'charge.dispute.closed':
-      await applyDispute(tx, event, obj);
+      await applyDispute(tx, event, obj, opts);
       return 'processed';
     default:
       return 'ignored';
@@ -374,14 +785,18 @@ export async function applyEvent(
 
 /**
  * Processa eventos pendentes, um por transação. Falha → retentativa com backoff exponencial;
- * após `maxAttempts`, `dead` (dead-letter, reprocessável pelo Admin). Nunca perde o evento bruto.
+ * após `maxAttempts`, `dead` (dead-letter, reprocessável pelo Admin, com alerta). Nunca perde o evento bruto.
  */
 export async function processPendingEvents(
   db: Db,
   options: ProcessorOptions,
   limit = 50,
 ): Promise<{ processed: number; ignored: number; failed: number }> {
-  const opts = { graceDays: options.graceDays, now: options.now ?? (() => new Date()) };
+  const opts: ApplyOptions = {
+    graceDays: options.graceDays,
+    now: options.now ?? (() => new Date()),
+    ctx: options.ctx,
+  };
   const maxAttempts = options.maxAttempts ?? 8;
   const result = { processed: 0, ignored: 0, failed: 0 };
   for (let i = 0; i < limit; i++) {
@@ -409,17 +824,23 @@ export async function processPendingEvents(
         const attempts = row.attempts + 1;
         const message = (err instanceof Error ? err.message : 'erro').slice(0, 500);
         const delayMs = Math.min(2 ** attempts * 30_000, 6 * 3_600_000);
+        const dead = attempts >= maxAttempts;
         await tx.query(
           `update stripe_webhook_events set status = $2, attempts = $3, last_error = $4,
               next_attempt_at = $5 where id = $1`,
           [
             row.id,
-            attempts >= maxAttempts ? 'dead' : 'failed',
+            dead ? 'dead' : 'failed',
             attempts,
             message,
             new Date(opts.now().getTime() + delayMs),
           ],
         );
+        if (dead) {
+          await notifyAdmins(tx, opts.ctx, 'billing_admin_dead_letter', {
+            reference: row.payload.id,
+          });
+        }
         return 'failed' as const;
       }
     });
@@ -430,7 +851,11 @@ export async function processPendingEvents(
 }
 
 /** Carências vencidas: `grace` → `suspended` (job periódico; a Stripe não envia evento nesse momento). */
-export async function expireGracePeriods(db: Db, now: Date = new Date()): Promise<number> {
+export async function expireGracePeriods(
+  db: Db,
+  now: Date = new Date(),
+  ctx?: BillingContext,
+): Promise<number> {
   return db.transaction(async (tx) => {
     const due = await tx.query<{ stripe_subscription_id: string }>(
       `update billing_subscriptions set access_status = 'suspended', updated_at = now()
@@ -447,6 +872,13 @@ export async function expireGracePeriods(db: Db, now: Date = new Date()): Promis
         [s.stripe_subscription_id],
       );
       await syncSubscriptionGrants(tx, s.stripe_subscription_id, 'grace_expired');
+      await notifySubscription(
+        tx,
+        { graceDays: 0, now: () => now, ctx },
+        s.stripe_subscription_id,
+        null,
+        'billing_access_suspended',
+      );
     }
     return due.length;
   });

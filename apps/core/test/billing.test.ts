@@ -7,6 +7,17 @@ import { signStripePayload, verifyStripeSignature } from '../src/billing/signatu
 import { deriveState } from '../src/billing/states.js';
 import { createTestDb } from './pglite.js';
 import {
+  LIVE_PASS_PRODUCT,
+  seedTestModePolicies,
+  TEST_MODE_PASS_PRODUCT,
+} from '../src/billing/catalog.js';
+
+async function billingDb(): Promise<Db> {
+  const db = await createTestDb();
+  await seedTestModePolicies(db, 'test');
+  return db;
+}
+import {
   seedPublicClient,
   seedUser,
   startHarness,
@@ -14,7 +25,8 @@ import {
   type Harness,
 } from './harness.js';
 
-const PASSE = 'prod_MtQPESsspzMqbw'; // política All Access semeada pela migration 0005
+// Espelho de teste do Passe CS2 PRO (políticas só de teste, semeadas por seedTestModePolicies).
+const PASSE = TEST_MODE_PASS_PRODUCT;
 const PRICE = 'price_1M9eqDH3Z2Dy2a3YN7Fjt2iB';
 // unix (segundos), uma hora atrás: eventos ficam vencidos para o processador (next_attempt_at = now()).
 const T0 = Math.floor(Date.now() / 1000) - 3600;
@@ -149,7 +161,7 @@ describe('mapa de estados', () => {
 
 describe('processamento de eventos', () => {
   it('assinatura sem vínculo não concede nada; checkout com GamePro ID vincula e concede All Access', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     const user = await newUser(db, 'player@example.com');
     await feed(db, [event('customer.subscription.created', subscription('sub_A1', 'active'))]);
     expect(await effectiveEntitlements(db, user)).toEqual([]);
@@ -172,7 +184,7 @@ describe('processamento de eventos', () => {
   });
 
   it('e-mail igual ao de uma conta existente NÃO vincula (sem tomada de conta): fica pending, sem acesso', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     const victim = await newUser(db, 'victim@example.com');
     await feed(db, [
       event('customer.subscription.created', subscription('sub_A1', 'active')),
@@ -187,7 +199,7 @@ describe('processamento de eventos', () => {
   });
 
   it('cliente já vinculado a A e checkout com B → conflict; A mantém o vínculo e B não ganha acesso', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     const a = await newUser(db, 'a@example.com');
     const b = await newUser(db, 'b@example.com');
     await feed(db, [
@@ -210,7 +222,7 @@ describe('processamento de eventos', () => {
   });
 
   it('idempotência: o mesmo evento gravado duas vezes é aplicado uma vez', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     const e = event('customer.subscription.created', subscription('sub_A1', 'active'));
     expect(await storeEvent(db, e)).toBe('stored');
     expect(await storeEvent(db, e)).toBe('duplicate');
@@ -223,7 +235,7 @@ describe('processamento de eventos', () => {
   });
 
   it('fora de ordem: evento antigo chegando depois não sobrescreve estado novo', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     await feed(db, [
       event('customer.subscription.updated', subscription('sub_A1', 'canceled'), T0 + 100),
     ]);
@@ -238,7 +250,7 @@ describe('processamento de eventos', () => {
   });
 
   it('past_due mantém acesso em carência; após 7 dias o job suspende; pagamento reativa', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     const user = await newUser(db, 'p@example.com');
     const day = 86_400;
     await feed(db, [
@@ -270,7 +282,7 @@ describe('processamento de eventos', () => {
   });
 
   it('cancelamento encerra o acesso (expired) e mantém o histórico', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     const user = await newUser(db, 'c@example.com');
     await feed(db, [
       event('customer.subscription.created', subscription('sub_A1', 'active')),
@@ -288,7 +300,7 @@ describe('processamento de eventos', () => {
   });
 
   it('cancelar no fim do período mantém acesso até lá', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     const user = await newUser(db, 'e@example.com');
     await feed(db, [
       event('customer.subscription.created', subscription('sub_A1', 'active')),
@@ -306,7 +318,7 @@ describe('processamento de eventos', () => {
   });
 
   it('produto sem política de acesso não concede nada; conta suspensa não tem direitos vigentes', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     const user = await newUser(db, 'n@example.com');
     const other = subscription('sub_A1', 'active', {
       items: {
@@ -328,7 +340,7 @@ describe('processamento de eventos', () => {
   });
 
   it('fatura, reembolso e disputa são registrados; disputa não altera acesso', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     const user = await newUser(db, 'd@example.com');
     await feed(db, [
       event('customer.subscription.created', subscription('sub_A1', 'active')),
@@ -389,7 +401,7 @@ describe('processamento de eventos', () => {
   });
 
   it('evento inválido: falha com backoff, desfaz efeitos parciais e vira dead-letter sem perder o payload', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     const bad = event('customer.subscription.updated', {
       id: 'sub_BAD',
       customer: 'cus_A1',
@@ -417,8 +429,32 @@ describe('processamento de eventos', () => {
     await db.close();
   });
 
+  it('modo isolado: produto Live em assinatura de teste não concede nada; semear políticas de teste em Live é recusado', async () => {
+    const db = await billingDb();
+    const user = await newUser(db, 'iso@example.com');
+    const liveProductInTest = subscription('sub_A1', 'active', {
+      items: { data: [{ price: { id: PRICE, product: LIVE_PASS_PRODUCT }, quantity: 1 }] },
+    });
+    await feed(db, [
+      event('customer.subscription.created', liveProductInTest),
+      event('checkout.session.completed', checkout(user), T0 + 1),
+    ]);
+    expect(await effectiveEntitlements(db, user)).toEqual([]);
+    await expect(seedTestModePolicies(db, 'live')).rejects.toThrow(/proibidas/);
+    // Assinatura Live do produto de teste também não concede (política de teste é livemode=false).
+    const db2 = await billingDb();
+    const u2 = await newUser(db2, 'iso2@example.com');
+    await feed(db2, [
+      event('customer.subscription.created', subscription('sub_L1', 'active'), T0, true),
+      event('checkout.session.completed', checkout(u2), T0 + 1, true),
+    ]);
+    expect(await effectiveEntitlements(db2, u2)).toEqual([]);
+    await db.close();
+    await db2.close();
+  });
+
   it('tipos não tratados ficam como ignored', async () => {
-    const db = await createTestDb();
+    const db = await billingDb();
     const r = await feed(db, [event('payout.paid', { id: 'po_1' })]);
     expect(r).toEqual({ processed: 0, ignored: 1, failed: 0 });
     await db.close();
@@ -429,6 +465,7 @@ describe('HTTP: webhook e APIs /v1/me', () => {
   let h: Harness;
   beforeAll(async () => {
     h = await startHarness();
+    await seedTestModePolicies(h.db, 'test');
   });
   afterAll(async () => {
     await h.close();

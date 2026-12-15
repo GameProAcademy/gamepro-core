@@ -3,6 +3,7 @@ import type { MessageKey } from '../i18n/messages.js';
 import { LANGUAGE_NAMES, t } from '../i18n/messages.js';
 import { LOCALES } from '../identity/users.js';
 import { heroRadar, icon, stateIcon } from '../ui/art.js';
+import { bt } from '../i18n/billing-messages.js';
 
 export { ID_CSS } from '../ui/styles.js';
 
@@ -151,7 +152,7 @@ ${footer(opts.locale)}`,
 /** Painel da conta: navegação lateral + conteúdo amplo (empilha no mobile). */
 export function accountPage(opts: {
   locale: Locale;
-  active: 'overview' | 'security';
+  active: 'overview' | 'security' | 'subscription';
   title: string;
   content: string;
   signOutHref: string;
@@ -173,6 +174,7 @@ export function accountPage(opts: {
     <span class="eyebrow">${tr(opts.locale, 'accountTitle')}</span>
     ${item('overview', '/account', 'navOverview', 'rank')}
     ${item('security', '/account/security', 'navSecurity', 'shield')}
+    <a class="nav-item${opts.active === 'subscription' ? ' active' : ''}" href="/account/subscription?lang=${l}"${opts.active === 'subscription' ? ' aria-current="page"' : ''}>${icon('link')}${escapeHtml(bt(opts.locale, 'nav'))}</a>
     <a class="nav-item" href="${escapeHtml(opts.signOutHref)}">${icon('arrow')}${tr(opts.locale, 'signOut')}</a>
   </nav>
   <section class="panel hud-corners rise account-content">${opts.content}</section>
@@ -197,4 +199,35 @@ export function alertBox(kind: 'error' | 'success' | 'info', text: string): stri
 
 export function primaryButton(label: string): string {
   return `<button class="btn" type="submit">${escapeHtml(label)}${icon('arrow', 'arrow')}</button>`;
+}
+
+/** Shell do Admin (pt-BR, interno): mesma identidade visual, navegação lateral própria. */
+export function adminPage(opts: {
+  title: string;
+  active: string;
+  nav: { key: string; href: string; label: string }[];
+  content: string;
+  user: string;
+}): string {
+  const items = opts.nav
+    .map(
+      (n) =>
+        `<a class="nav-item${opts.active === n.key ? ' active' : ''}" href="${escapeHtml(n.href)}"${opts.active === n.key ? ' aria-current="page"' : ''}>${escapeHtml(n.label)}</a>`,
+    )
+    .join('\n    ');
+  return document(
+    opts.title,
+    'pt-BR',
+    `${topbar('pt-BR')}
+<main id="main" class="admin">
+  <nav class="side-nav panel" aria-label="Admin">
+    <span class="eyebrow">Admin · Billing</span>
+    ${items}
+    <span class="hint mono">${escapeHtml(opts.user)}</span>
+    <a class="nav-item" href="/oauth/logout?client_id=gamepro-account">${icon('arrow')}Sair</a>
+  </nav>
+  <section class="panel admin-content">${opts.content}</section>
+</main>
+${footer('pt-BR')}`,
+  );
 }

@@ -3,6 +3,10 @@ import { parseArgs } from 'node:util';
 import { createPgDb, sslFromEnv } from './db/pg.js';
 import { loopbackRedirectsAllowed } from './env.js';
 import { createClient } from './identity/clients.js';
+import { findUserByEmail } from './identity/users.js';
+import { audit } from './lib/audit.js';
+import { ADMIN_ROLES, grantRole } from './billing/rbac.js';
+import { seedTestModePolicies } from './billing/catalog.js';
 import { SecretBox } from './lib/secret-box.js';
 import { generateSigningJwks, randomSecret } from './oidc/keys.js';
 
@@ -53,7 +57,42 @@ if (command === 'keys:generate') {
   } finally {
     await db.close();
   }
+} else if (command === 'admin:grant' || command === 'billing:seed-test-policies') {
+  // admin:grant <email> <papel> — bootstrap do primeiro super_admin (depois, pelo Admin).
+  // billing:seed-test-policies — políticas do produto de teste; recusado com STRIPE_MODE=live.
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error('DATABASE_URL é obrigatória');
+  const db = createPgDb(url, sslFromEnv(process.env));
+  try {
+    if (command === 'admin:grant') {
+      const [email, role] = rest;
+      const parsedRole = ADMIN_ROLES.find((r) => r === role);
+      if (!email || !parsedRole)
+        throw new Error(`Uso: admin:grant <email> <${ADMIN_ROLES.join('|')}>`);
+      const user = await findUserByEmail(db, email);
+      if (!user) throw new Error('Nenhum GamePro ID com esse e-mail');
+      const changed = await grantRole(db, user.id, parsedRole, null);
+      await audit(db, {
+        actorType: 'system',
+        action: 'admin.role.grant',
+        targetType: 'user',
+        targetId: user.id,
+        outcome: 'success',
+        metadata: { role: parsedRole, via: 'cli' },
+      });
+      console.log(changed ? `Papel ${parsedRole} concedido.` : 'Já tinha esse papel.');
+      if (!user.mfa_email_enabled)
+        console.log('Atenção: o Admin exige MFA por e-mail ligada nessa conta.');
+    } else {
+      const mode = process.env.STRIPE_MODE === 'live' ? 'live' : 'test';
+      console.log(`Políticas criadas: ${await seedTestModePolicies(db, mode)}`);
+    }
+  } finally {
+    await db.close();
+  }
 } else {
-  console.error('Uso: cli keys:generate | clients:create --id --app --name --type --redirect');
+  console.error(
+    'Uso: cli keys:generate | clients:create --id --app --name --type --redirect | admin:grant <email> <papel> | billing:seed-test-policies',
+  );
   process.exit(1);
 }
