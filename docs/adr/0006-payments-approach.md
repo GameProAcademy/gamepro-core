@@ -1,6 +1,6 @@
 # ADR-0006 — GamePro Payments com Stripe Billing + Payment Element (proposta)
 
-- Status: proposto (implementação na Fase 4)
+- Status: substituído em parte pelo ADR-0010 (Checkout Session hospedado em vez de Payment Element)
 
 - Stripe é a fonte da verdade financeira; o Core não cobra por conta própria.
 - Checkout próprio: backend cria Customer + Subscription com `payment_behavior=default_incomplete` e

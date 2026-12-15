@@ -6,7 +6,8 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type Provider from 'oidc-provider';
 import type { Db } from './db/db.js';
-import type { Env } from './env.js';
+import { stripeWebhookSecrets, type Env } from './env.js';
+import { registerBillingRoutes } from './billing/routes.js';
 import { ID_CSS } from './interaction/html.js';
 import { loadFont } from './ui/fonts.js';
 import { loadImage } from './ui/images.js';
@@ -142,6 +143,10 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
   });
   await ensureAccountClient(db, env.ISSUER);
   registerAccountPanel(app, provider, db, { issuer: env.ISSUER, mail, mfaKey, production });
+  registerBillingRoutes(app, provider, db, {
+    webhookSecrets: stripeWebhookSecrets(env),
+    livemode: env.STRIPE_MODE === 'live',
+  });
   registerSiteRoutes(app);
   registerAccountRoutes(app, db, {
     issuer: env.ISSUER,

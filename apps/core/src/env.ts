@@ -24,7 +24,20 @@ const schema = z.object({
    * em produção só com `true` (o staging usa para o client de smoke). O padrão recusa.
    */
   ALLOW_LOOPBACK_REDIRECTS: z.enum(['true', 'false']).default('false'),
+  /** Segredos `whsec_…` do endpoint de webhook da Stripe, separados por vírgula. Ausente = webhook desligado. */
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  /** Modo Stripe aceito por este ambiente: `test` (staging) ou `live` (produção). */
+  STRIPE_MODE: z.enum(['test', 'live']).default('test'),
+  /** Dias de carência em `past_due` (decisão do dono: 7). */
+  BILLING_GRACE_DAYS: z.coerce.number().int().min(0).max(30).default(7),
 });
+
+export function stripeWebhookSecrets(env: Pick<Env, 'STRIPE_WEBHOOK_SECRET'>): string[] {
+  return (env.STRIPE_WEBHOOK_SECRET ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => /^whsec_[A-Za-z0-9]+$/.test(s));
+}
 
 export type Env = z.infer<typeof schema>;
 
@@ -40,6 +53,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (env.COOKIE_KEYS.split(',').some((k) => k.trim().length < 32)) {
       throw new Error('Cada COOKIE_KEYS deve ter ao menos 32 caracteres');
     }
+  }
+  if (env.STRIPE_WEBHOOK_SECRET && stripeWebhookSecrets(env).length === 0) {
+    throw new Error('STRIPE_WEBHOOK_SECRET inválido (esperado whsec_…)');
   }
   if (env.MAIL_TRANSPORT === 'smtp' && (!env.SMTP_URL || !env.MAIL_FROM)) {
     throw new Error('MAIL_TRANSPORT=smtp exige SMTP_URL e MAIL_FROM');

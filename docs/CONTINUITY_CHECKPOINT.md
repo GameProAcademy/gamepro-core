@@ -42,6 +42,14 @@
 - Client `staging-smoke` (público, redirect localhost) existe só no staging para o smoke test.
 - Segredos do staging foram gravados pelo Claude no Railway com aprovação explícita do dono (15/12/2026).
 
+- **Subscriptions & Billing 1.0** (missão mestre de 15/12): Gate 0 em `docs/audits/subscriptions-gate-0.md`
+  (PR #20). Decisões do dono: o Core assume tudo e migra os assinantes do WordPress/UAP; a Stripe foi
+  reconectada em Test Mode; Passe CS2 PRO = All Access; carência de 7 dias.
+  - Fundação: migration 0005, webhook assinado e idempotente, processador, entitlements e `/v1/me/*`;
+    ADR-0010; estado em `docs/subscriptions/README.md`.
+  - Produção continua em `5821439` e **não recebe billing sem aprovação explícita**.
+  - Nunca tocar no webhook do WordPress (`we_1TN9KAH3Z2Dy2a3YU8N8m01M`) sem aprovação.
+
 ## Regras do dono para este projeto
 
 - Nunca operar o Lovable; não tocar no banco Lovable do CS2 PRO; não misturar com a infra da Academy.
