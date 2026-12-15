@@ -54,3 +54,14 @@
 Modelo de dados (migrations), entitlements com fontes múltiplas, RBAC + MFA de admin, ingestão de webhook com
 verificação de assinatura e idempotência, mapa de estados, templates de e-mail e testes com fixtures assinadas
 localmente (sem chamar a Stripe).
+
+## Decisões do dono (15/12/2026)
+
+| Tema | Decisão | Consequência técnica |
+| --- | --- | --- |
+| Convivência com WordPress/UAP | **Core assume tudo e migra as assinaturas atuais** | Vínculo cliente Stripe ↔ GamePro ID por importação auditada; o webhook do WordPress (`we_1TN9KAH3Z2Dy2a3YU8N8m01M`) só é desligado no fim, com aprovação explícita. Até lá, o Core roda em modo sombra (registra e calcula, não envia e-mails de cobrança). |
+| Test Mode | **O dono reconecta a Stripe com sandbox** | Pendente (ação humana). Até lá: testes com eventos assinados localmente; nenhuma chamada Live de escrita. |
+| Passe CS2 PRO (`prod_MtQPESsspzMqbw`) | **All Access** | Política de acesso: produto → `cs2pro`, `academy`, `community` (entitlement `all_access`). |
+| Carência em `past_due` | **7 dias** | Acesso mantido por 7 dias após a primeira falha; depois `suspended` (identidade nunca é suspensa). |
+
+Itens ainda sem decisão (não inventar): trial, política de reembolso, preço/moedas novos, cupons.
