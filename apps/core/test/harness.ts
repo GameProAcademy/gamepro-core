@@ -24,7 +24,12 @@ export interface Harness {
 let jwksCache: string | undefined;
 
 export async function startHarness(
-  opts: { loginRateLimit?: number; forgotRateLimit?: number; linkRateLimit?: number } = {},
+  opts: {
+    loginRateLimit?: number;
+    forgotRateLimit?: number;
+    linkRateLimit?: number;
+    migrationsDir?: string;
+  } = {},
 ): Promise<Harness> {
   const db = await createTestDb();
   jwksCache ??= await generateSigningJwks();
@@ -51,6 +56,7 @@ export async function startHarness(
     OIDC_JWKS: jwksCache,
     CLIENT_SECRET_ENCRYPTION_KEY: key,
     MAIL_TRANSPORT: 'outbox',
+    ALLOW_LOOPBACK_REDIRECTS: 'false',
   };
   const core = await buildApp(env, db, opts);
   await core.app.listen({ host: '127.0.0.1', port: probe });
@@ -69,14 +75,19 @@ export async function startHarness(
 }
 
 export async function seedPublicClient(h: Harness, clientId = 'cs2pro-web') {
-  return createClient(h.db, h.box, {
-    clientId,
-    applicationKey: 'cs2pro',
-    name: 'CS2 PRO',
-    type: 'public',
-    redirectUris: [REDIRECT],
-    postLogoutRedirectUris: ['http://localhost:5173/'],
-  });
+  return createClient(
+    h.db,
+    h.box,
+    {
+      clientId,
+      applicationKey: 'cs2pro',
+      name: 'CS2 PRO',
+      type: 'public',
+      redirectUris: [REDIRECT],
+      postLogoutRedirectUris: ['http://localhost:5173/'],
+    },
+    { allowLoopback: true },
+  );
 }
 
 export async function seedUser(h: Harness, email = 'player@example.com') {

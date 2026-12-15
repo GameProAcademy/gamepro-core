@@ -70,30 +70,80 @@ describe('cadastro de clients', () => {
     const box = new SecretBox(randomBytes(32).toString('base64'));
     const base = { applicationKey: 'academy', name: 'Academy', type: 'public' as const };
     await expect(
-      createClient(db, box, {
-        ...base,
-        clientId: 'bad1',
-        redirectUris: ['http://evil.example/cb'],
-      }),
+      createClient(
+        db,
+        box,
+        {
+          ...base,
+          clientId: 'bad1',
+          redirectUris: ['http://evil.example/cb'],
+        },
+        { allowLoopback: true },
+      ),
     ).rejects.toThrow();
     await expect(
-      createClient(db, box, {
-        ...base,
-        clientId: 'bad2',
-        redirectUris: ['https://a.example/cb#x'],
-      }),
+      createClient(
+        db,
+        box,
+        {
+          ...base,
+          clientId: 'bad2',
+          redirectUris: ['https://a.example/cb#x'],
+        },
+        { allowLoopback: true },
+      ),
     ).rejects.toThrow();
-    const out = await createClient(db, box, {
-      ...base,
-      clientId: 'academy-api',
-      type: 'confidential',
-      redirectUris: ['https://gamepro.academy/auth/callback'],
-    });
+    const out = await createClient(
+      db,
+      box,
+      {
+        ...base,
+        clientId: 'academy-api',
+        type: 'confidential',
+        redirectUris: ['https://gamepro.academy/auth/callback'],
+      },
+      { allowLoopback: true },
+    );
     expect(out.clientSecret).toBeTruthy();
     const rows = await db.query<{ secret_ciphertext: string }>(
       `select secret_ciphertext from oauth_clients where client_id = 'academy-api'`,
     );
     expect(rows[0]?.secret_ciphertext).not.toContain(out.clientSecret ?? '!');
+    await db.close();
+  });
+
+  it('em produção sem opt-in recusa http://localhost; com opt-in aceita', async () => {
+    const { loopbackRedirectsAllowed } = await import('../src/env.js');
+    const { redirectUriAllowed } = await import('../src/identity/clients.js');
+    expect(
+      loopbackRedirectsAllowed({ NODE_ENV: 'production', ALLOW_LOOPBACK_REDIRECTS: 'false' }),
+    ).toBe(false);
+    expect(
+      loopbackRedirectsAllowed({ NODE_ENV: 'production', ALLOW_LOOPBACK_REDIRECTS: 'true' }),
+    ).toBe(true);
+    expect(loopbackRedirectsAllowed({ NODE_ENV: 'test', ALLOW_LOOPBACK_REDIRECTS: 'false' })).toBe(
+      true,
+    );
+    expect(redirectUriAllowed('http://localhost:5173/callback', false)).toBe(false);
+    expect(redirectUriAllowed('http://localhost:5173/callback', true)).toBe(true);
+    expect(redirectUriAllowed('http://evil.example/cb', true)).toBe(false);
+    expect(redirectUriAllowed('https://hub.gamepro.gg/account/callback', false)).toBe(true);
+    const db = await createTestDb();
+    const box = new SecretBox(randomBytes(32).toString('base64'));
+    await expect(
+      createClient(
+        db,
+        box,
+        {
+          clientId: 'loop',
+          applicationKey: 'x1',
+          name: 'X',
+          type: 'public',
+          redirectUris: ['http://localhost:5173/cb'],
+        },
+        { allowLoopback: false },
+      ),
+    ).rejects.toThrow();
     await db.close();
   });
 });

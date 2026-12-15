@@ -1,6 +1,6 @@
 import Provider, { type Configuration, type JWKS, type KoaContextWithOIDC } from 'oidc-provider';
 import type { Db } from '../db/db.js';
-import type { Env } from '../env.js';
+import { loopbackRedirectsAllowed, type Env } from '../env.js';
 import { findUserById } from '../identity/users.js';
 import type { SecretBox } from '../lib/secret-box.js';
 import { createAdapterClass } from './adapter.js';
@@ -30,7 +30,7 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
   const secureCookies = env.NODE_ENV === 'production';
 
   const configuration: Configuration = {
-    adapter: createAdapterClass(db, box),
+    adapter: createAdapterClass(db, box, { allowLoopback: loopbackRedirectsAllowed(env) }),
     jwks,
     routes: OIDC_ROUTES,
     responseTypes: ['code'],
