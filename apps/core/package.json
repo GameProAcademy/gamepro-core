@@ -1,0 +1,36 @@
+{
+  "name": "@gamepro/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "build": "tsup",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "migrate": "tsx src/db/migrate-cli.ts",
+    "cli": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@fastify/formbody": "^9.0.2",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/rate-limit": "^11.3.0",
+    "@node-rs/argon2": "^2.0.2",
+    "fastify": "^5.12.9",
+    "jose": "^6.3.1",
+    "oidc-provider": "^9.16.1",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@gamepro/id-sdk": "workspace:*",
+    "@types/node": "^22.20.8",
+    "@types/oidc-provider": "^9.16.1",
+    "@types/pg": "^8.15.6",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.16",
+    "vitest": "^3.2.7"
+  }
+}

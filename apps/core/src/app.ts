@@ -1,0 +1,84 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import formbody from '@fastify/formbody';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import Fastify, { type FastifyInstance } from 'fastify';
+import type Provider from 'oidc-provider';
+import type { Db } from './db/db.js';
+import type { Env } from './env.js';
+import { ID_CSS } from './interaction/html.js';
+import { registerInteractionRoutes } from './interaction/routes.js';
+import { SecretBox } from './lib/secret-box.js';
+import { createProvider, isOidcPath } from './oidc/provider.js';
+
+export interface CoreApp {
+  app: FastifyInstance;
+  provider: Provider;
+}
+
+const BASE_SECURITY_HEADERS: Record<string, string> = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+  'x-frame-options': 'DENY',
+};
+
+export async function buildApp(env: Env, db: Db): Promise<CoreApp> {
+  const provider = createProvider(env, db, new SecretBox(env.CLIENT_SECRET_ENCRYPTION_KEY));
+  const oidcCallback = provider.callback();
+  const production = env.NODE_ENV === 'production';
+
+  // Um único servidor HTTP: rotas OIDC vão direto ao oidc-provider (Koa) sem passar pelo
+  // parser de corpo do Fastify; todo o resto é Fastify. Ver ADR-0002.
+  const app = Fastify({
+    logger:
+      env.NODE_ENV === 'test'
+        ? false
+        : { redact: ['req.headers.authorization', 'req.headers.cookie'] },
+    trustProxy: true,
+    serverFactory: (handler) =>
+      createServer((req: IncomingMessage, res: ServerResponse) => {
+        if (req.url && isOidcPath(req.url)) {
+          for (const [k, v] of Object.entries(BASE_SECURITY_HEADERS)) res.setHeader(k, v);
+          if (production) {
+            res.setHeader('strict-transport-security', 'max-age=31536000; includeSubDomains');
+          }
+          void oidcCallback(req, res);
+          return;
+        }
+        handler(req, res);
+      }),
+  });
+
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],
+        styleSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:'],
+        formAction: ["'self'", ...(production ? [] : ['http:'])],
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+      },
+    },
+    hsts: production,
+    referrerPolicy: { policy: 'no-referrer' },
+  });
+  await app.register(rateLimit, { global: false });
+  await app.register(formbody, { bodyLimit: 16_384 });
+
+  app.get('/health', async () => ({ status: 'ok' }));
+  app.get('/ready', async (_req, reply) => {
+    try {
+      await db.query('select 1');
+      return { status: 'ready' };
+    } catch {
+      return reply.code(503).send({ status: 'unavailable' });
+    }
+  });
+  app.get('/assets/id.css', async (_req, reply) =>
+    reply.type('text/css').header('cache-control', 'public, max-age=3600').send(ID_CSS),
+  );
+
+  registerInteractionRoutes(app, provider, db);
+  return { app, provider };
+}

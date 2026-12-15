@@ -1,0 +1,100 @@
+import { z } from 'zod';
+import type { Db } from '../db/db.js';
+import { one } from '../db/db.js';
+import {
+  burnPasswordCheck,
+  hashPassword,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  verifyPassword,
+} from './passwords.js';
+
+export const LOCALES = ['pt-BR', 'en', 'es', 'fr', 'pt-PT'] as const;
+export type Locale = (typeof LOCALES)[number];
+
+export interface UserRecord {
+  id: string;
+  status: 'active' | 'locked' | 'suspended' | 'deleted';
+  email: string;
+  email_verified: boolean;
+  display_name: string;
+  preferred_locale: Locale;
+}
+
+export const registrationSchema = z.object({
+  email: z.email().max(254),
+  password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
+  displayName: z.string().trim().min(1).max(80),
+  locale: z.enum(LOCALES),
+});
+export type Registration = z.infer<typeof registrationSchema>;
+
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+const SELECT_USER = `
+  select u.id, u.status, e.email, (e.verified_at is not null) as email_verified,
+         p.display_name, p.preferred_locale
+    from users u
+    join user_emails e on e.user_id = u.id and e.is_primary
+    join user_profiles p on p.user_id = u.id`;
+
+export async function findUserById(db: Db, id: string): Promise<UserRecord | undefined> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return undefined;
+  return one<UserRecord>(db, `${SELECT_USER} where u.id = $1`, [id]);
+}
+
+export type RegisterResult = { ok: true; userId: string } | { ok: false; reason: 'unavailable' };
+
+export async function registerUser(db: Db, input: Registration): Promise<RegisterResult> {
+  const email = input.email.trim();
+  const normalized = normalizeEmail(email);
+  const passwordHash = await hashPassword(input.password);
+  return db.transaction(async (tx) => {
+    const existing = await one(tx, 'select 1 from user_emails where email_normalized = $1', [
+      normalized,
+    ]);
+    if (existing) return { ok: false, reason: 'unavailable' } as const;
+    const user = await one<{ id: string }>(tx, 'insert into users default values returning id');
+    if (!user) throw new Error('Falha ao criar usuário');
+    await tx.query(
+      'insert into user_profiles (user_id, display_name, preferred_locale) values ($1, $2, $3)',
+      [user.id, input.displayName, input.locale],
+    );
+    await tx.query(
+      `insert into user_emails (user_id, email, email_normalized, is_primary) values ($1, $2, $3, true)`,
+      [user.id, email, normalized],
+    );
+    await tx.query('insert into credentials (user_id, password_hash) values ($1, $2)', [
+      user.id,
+      passwordHash,
+    ]);
+    return { ok: true, userId: user.id } as const;
+  });
+}
+
+export type AuthResult =
+  | { ok: true; user: UserRecord }
+  | { ok: false; reason: 'invalid_credentials' | 'account_unavailable' };
+
+/** Resposta idêntica para e-mail inexistente e senha errada (anti-enumeração). */
+export async function authenticate(db: Db, email: string, password: string): Promise<AuthResult> {
+  const row = await one<UserRecord & { password_hash: string }>(
+    db,
+    `${SELECT_USER.replace('select u.id', 'select c.password_hash, u.id')}
+       join credentials c on c.user_id = u.id
+      where e.email_normalized = $1`,
+    [normalizeEmail(email)],
+  );
+  if (!row) {
+    await burnPasswordCheck(password);
+    return { ok: false, reason: 'invalid_credentials' };
+  }
+  if (!(await verifyPassword(row.password_hash, password))) {
+    return { ok: false, reason: 'invalid_credentials' };
+  }
+  if (row.status !== 'active') return { ok: false, reason: 'account_unavailable' };
+  const { password_hash: _ignored, ...user } = row;
+  return { ok: true, user };
+}

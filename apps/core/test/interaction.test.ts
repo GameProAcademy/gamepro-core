@@ -1,0 +1,165 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  Browser,
+  authorizeUrl,
+  location,
+  pkcePair,
+  seedPublicClient,
+  seedUser,
+  startHarness,
+  type Harness,
+} from './harness.js';
+
+let h: Harness;
+
+beforeAll(async () => {
+  h = await startHarness();
+  await seedPublicClient(h);
+  await seedUser(h, 'known@example.com');
+});
+afterAll(async () => {
+  await h?.close();
+});
+
+async function openInteraction(uiLocales?: string) {
+  const browser = new Browser(h.base);
+  const res = await browser.request(
+    authorizeUrl({
+      client_id: 'cs2pro-web',
+      code_challenge: pkcePair().challenge,
+      ...(uiLocales ? { ui_locales: uiLocales } : {}),
+    }),
+  );
+  const loc = location(res);
+  const uid = new URL(loc, h.base).pathname.split('/')[2] ?? '';
+  return { browser, uid, loc };
+}
+
+describe('telas de interação', () => {
+  it('renderiza login no idioma pedido (ui_locales) com CSP sem inline', async () => {
+    const { browser, loc } = await openInteraction('fr');
+    const res = await browser.request(loc);
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('lang="fr"');
+    expect(html).toContain('Se connecter à GamePro ID');
+    expect(html).toContain('CS2 PRO');
+    expect(html).not.toMatch(/<script/i);
+    const csp = res.headers.get('content-security-policy') ?? '';
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).not.toContain('unsafe-inline');
+  });
+
+  it('mesma mensagem para e-mail inexistente e senha errada (anti-enumeração)', async () => {
+    const a = await openInteraction('en');
+    await a.browser.request(a.loc);
+    const unknown = await a.browser.post(`/interaction/${a.uid}/login`, {
+      email: 'nobody@example.com',
+      password: 'whatever-password',
+    });
+    const b = await openInteraction('en');
+    await b.browser.request(b.loc);
+    const wrong = await b.browser.post(`/interaction/${b.uid}/login`, {
+      email: 'known@example.com',
+      password: 'wrong-password-123',
+    });
+    expect(unknown.status).toBe(401);
+    expect(wrong.status).toBe(401);
+    const msg = 'Incorrect email or password.';
+    expect(await unknown.text()).toContain(msg);
+    expect(await wrong.text()).toContain(msg);
+  });
+
+  it('escapa HTML refletido no formulário', async () => {
+    const { browser, uid, loc } = await openInteraction();
+    await browser.request(loc);
+    const res = await browser.post(`/interaction/${uid}/login`, {
+      email: '"><script>alert(1)</script>',
+      password: 'x',
+    });
+    const html = await res.text();
+    expect(html).not.toContain('<script>alert(1)</script>');
+    expect(html).toContain('&lt;script&gt;');
+  });
+
+  it('cadastro cria conta e conclui o login', async () => {
+    const { browser, uid, loc } = await openInteraction('es');
+    await browser.request(`${loc}?mode=register`);
+    const res = await browser.post(`/interaction/${uid}/register`, {
+      displayName: 'Nueva',
+      email: 'Nueva@Example.com',
+      password: 'una-clave-larga-y-segura',
+      locale: 'es',
+    });
+    expect(res.status).toBe(303);
+    const rows = await h.db.query<{ email_normalized: string; preferred_locale: string }>(
+      `select e.email_normalized, p.preferred_locale from user_emails e
+         join user_profiles p using (user_id) where e.email_normalized = 'nueva@example.com'`,
+    );
+    expect(rows).toEqual([{ email_normalized: 'nueva@example.com', preferred_locale: 'es' }]);
+  });
+
+  it('cadastro recusa senha curta e e-mail já usado (sem duplicar conta)', async () => {
+    const short = await openInteraction();
+    await short.browser.request(short.loc);
+    const r1 = await short.browser.post(`/interaction/${short.uid}/register`, {
+      displayName: 'X',
+      email: 'short@example.com',
+      password: 'curta',
+      locale: 'pt-BR',
+    });
+    expect(r1.status).toBe(422);
+
+    const dup = await openInteraction();
+    await dup.browser.request(dup.loc);
+    const r2 = await dup.browser.post(`/interaction/${dup.uid}/register`, {
+      displayName: 'Dup',
+      email: 'KNOWN@example.com',
+      password: 'outra-senha-bem-longa',
+      locale: 'pt-BR',
+    });
+    expect(r2.status).toBe(422);
+    const count = await h.db.query<{ n: number }>(
+      `select count(*)::int as n from user_emails where email_normalized = 'known@example.com'`,
+    );
+    expect(count[0]?.n).toBe(1);
+  });
+
+  it('POST de login sem o cookie da interação é recusado (CSRF de login)', async () => {
+    const { uid, loc, browser } = await openInteraction();
+    await browser.request(loc);
+    const attacker = new Browser(h.base);
+    const res = await attacker.post(`/interaction/${uid}/login`, {
+      email: 'known@example.com',
+      password: 'correct horse battery',
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it('registra auditoria de login com falha sem gravar a senha', async () => {
+    const rows = await h.db.query<{ outcome: string; metadata: Record<string, unknown> }>(
+      `select outcome, metadata from audit_logs where action = 'auth.login' and outcome = 'failure'`,
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    expect(JSON.stringify(rows)).not.toContain('wrong-password-123');
+  });
+
+  it('cancelar devolve access_denied ao app', async () => {
+    const { browser, uid, loc } = await openInteraction();
+    await browser.request(loc);
+    let res = await browser.request(`/interaction/${uid}/abort`);
+    let next = location(res);
+    for (let i = 0; i < 3 && !next.startsWith('http://localhost:5173'); i++) {
+      res = await browser.request(next);
+      next = location(res);
+    }
+    expect(new URL(next).searchParams.get('error')).toBe('access_denied');
+  });
+});
+
+describe('saúde', () => {
+  it('health e ready', async () => {
+    expect((await fetch(`${h.base}/health`)).status).toBe(200);
+    expect(await (await fetch(`${h.base}/ready`)).json()).toEqual({ status: 'ready' });
+  });
+});
