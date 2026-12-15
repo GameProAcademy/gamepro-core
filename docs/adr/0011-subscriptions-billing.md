@@ -1,4 +1,4 @@
-# ADR-0010 — GamePro Subscriptions & Billing 1.0
+# ADR-0011 — GamePro Subscriptions & Billing 1.0
 
 - Status: aceito (implementado; ver docs/subscriptions/)
 - Substitui em parte: ADR-0006 (o fluxo de pagamento passa a ser **Stripe Checkout Session** criado pelo backend)
@@ -43,3 +43,10 @@
 - A conta de produção precisa de um endpoint de webhook próprio do Core e de uma chave restrita. Isso só será
   criado com aprovação; em teste (staging), primeiro.
 - Os detalhes de operação e o plano de produção estão em `docs/subscriptions/`.
+
+## Nota de numeração
+
+Este ADR nasceu como "ADR-0010" e foi renumerado porque o PR #24 publicou em paralelo o ADR-0010 (dono das tabelas
+separado da role de runtime). O comentário da migration `0005_billing_entitlements.sql` ainda diz "ADR-0010": a
+migration já foi aplicada e não é editada. A colisão das duas migrations `0006_*` foi corrigida pela
+`0007_runtime_policies_billing.sql`.

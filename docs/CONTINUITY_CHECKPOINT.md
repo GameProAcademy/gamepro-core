@@ -46,7 +46,7 @@
   (PR #20). Decisões do dono: o Core assume tudo e migra os assinantes do WordPress/UAP; a Stripe foi
   reconectada em Test Mode; Passe CS2 PRO = All Access; carência de 7 dias.
   - Fundação: migration 0005, webhook assinado e idempotente, processador, entitlements e `/v1/me/*`;
-    ADR-0010; estado em `docs/subscriptions/README.md`.
+    ADR-0011; estado em `docs/subscriptions/README.md`.
   - Sistema completo (decisões comerciais do dono às 15:06 BRT): migration 0006, Checkout, conta automática,
     reivindicação, Portal, reconciliação, Admin com RBAC e MFA, área do assinante, cupons, reembolsos com
     justificativa, disputas que suspendem só a assinatura afetada, 20 e-mails × 5 idiomas, migração do WordPress
