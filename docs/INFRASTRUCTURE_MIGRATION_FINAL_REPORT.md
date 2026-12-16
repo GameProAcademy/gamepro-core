@@ -1,4 +1,4 @@
-# Migração da infraestrutura GamePro — relatório (estado em 15/12/2026, 19:30 UTC)
+# Migração da infraestrutura GamePro — relatório (estado em 16/12/2026, 01:30 UTC)
 
 > **Status: EM ANDAMENTO — a missão NÃO está concluída.** Etapas obrigatórias ainda não executadas
 > estão marcadas como `BLOCKED` ou `NOT TESTED` na matriz (§4), com o motivo e a decisão pendente
@@ -104,33 +104,33 @@ Nenhum plano pago foi contratado.
 
 ## 4. Matriz de testes
 
-| #   | Item                                                              | Status     | Evidência / motivo                                                     |
-| --- | ----------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------- |
-| T1  | Core staging no Neon (schema, papéis, policies)                   | PASS       | hash de schema; 28 policies; smoke OIDC 14/14                          |
-| T2  | Merge #24 sem perder trabalho da outra sessão                     | PASS       | `5c2c308`; 0005 da outra sessão preservada                             |
-| T3  | Supabase Core antigo pausado (não excluído)                       | PASS       | status INACTIVE                                                        |
-| T4  | Binário pg 18.7 de fonte oficial                                  | PASS       | tag/commit e SHA-256 acima                                             |
-| T5  | Divergência do backup explicada                                   | PASS       | §2.3                                                                   |
-| T6  | Restauração completa do export do Lovable                         | PASS       | 173/173 tabelas iguais (local)                                         |
-| T7  | Retenção 6 h — lógica (17 cenários)                               | PASS       | DEMO_RETENTION_V2.md                                                   |
-| T8  | Retenção 6 h — produção ativa                                     | PASS       | migration registrada; cron apagando                                    |
-| T9  | Exclusão das demos de teste                                       | PARTIAL    | 56+11 feitas; 1 agendada (17/12); `.dem` de `r5-forensic-staging` §5.4 |
-| T10 | Dados analíticos preservados                                      | PASS       | contagens antes = depois                                               |
-| T11 | R2 privado + lifecycle 30 dias                                    | PASS       | configuração do bucket                                                 |
-| T12 | Gateway — bucket de backups                                       | PASS       | PUT/GET/LIST + SHA-256 na execução real                                |
-| T13 | Gateway — bucket de evidências RAW                                | NOT TESTED | cópia da evidência não executada (§5)                                  |
-| T14 | Backup + restore real — Core prod e staging                       | PASS       | execução de 15/12 19:20 UTC                                            |
-| T15 | Backup + restore real — Academy                                   | BLOCKED    | §5.1                                                                   |
-| T16 | Backup + restore real — cs2pro                                    | NOT TESTED | banco ainda vazio                                                      |
-| T17 | Migração CS2 PRO → `cs2pro` (DB, Auth, funções, RLS, cron, filas) | BLOCKED    | §5.1–§5.3                                                              |
-| T18 | Isolamento entre duas contas no `cs2pro`                          | NOT TESTED | depende de T17                                                         |
-| T19 | Login, cadastro, recuperação, MFA, sessões no destino             | NOT TESTED | depende de T17/T20                                                     |
-| T20 | Corte (hospedagem Cloudflare + DNS)                               | BLOCKED    | §5.2                                                                   |
-| T21 | Upload/processamento/parser após o corte                          | BLOCKED    | §5.2 (armazenamento temporário de demos)                               |
-| T22 | Core produção: schemas `core`/`pay`, papéis `pay_*`               | NOT TESTED | fase 6 não iniciada; produção ainda em 0004                            |
-| T23 | Monitoramento 14 dias                                             | NOT TESTED | começa no corte                                                        |
-| T24 | Remoção da dependência do Lovable                                 | NOT TESTED | só após T23                                                            |
-| T25 | MFA no Core staging novo                                          | PARTIAL    | 6/6 checks antes da etapa de e-mail real                               |
+| #   | Item                                                              | Status     | Evidência / motivo                                                                                                                   |
+| --- | ----------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| T1  | Core staging no Neon (schema, papéis, policies)                   | PASS       | hash de schema; 28 policies; smoke OIDC 14/14                                                                                        |
+| T2  | Merge #24 sem perder trabalho da outra sessão                     | PASS       | `5c2c308`; 0005 da outra sessão preservada                                                                                           |
+| T3  | Supabase Core antigo pausado (não excluído)                       | PASS       | status INACTIVE                                                                                                                      |
+| T4  | Binário pg 18.7 de fonte oficial                                  | PASS       | tag/commit e SHA-256 acima                                                                                                           |
+| T5  | Divergência do backup explicada                                   | PASS       | §2.3                                                                                                                                 |
+| T6  | Restauração completa do export do Lovable                         | PASS       | 173/173 tabelas iguais (local)                                                                                                       |
+| T7  | Retenção 6 h — lógica (17 cenários)                               | PASS       | DEMO_RETENTION_V2.md                                                                                                                 |
+| T8  | Retenção 6 h — produção ativa                                     | PASS       | migration registrada; cron apagando                                                                                                  |
+| T9  | Exclusão das demos de teste                                       | PARTIAL    | 56+11 feitas; 1 agendada (17/12); `.dem` de `r5-forensic-staging` §5.4                                                               |
+| T10 | Dados analíticos preservados                                      | PASS       | contagens antes = depois                                                                                                             |
+| T11 | R2 privado + lifecycle 30 dias                                    | PASS       | configuração do bucket                                                                                                               |
+| T12 | Gateway — bucket de backups                                       | PASS       | PUT/GET/LIST + SHA-256 na execução real                                                                                              |
+| T13 | Gateway — bucket de evidências RAW                                | PASS       | 4.866/4.866 objetos, 628.352.474 bytes = origem, conferido pela API do R2 (cs2-pro-hub `docs/infrastructure/CS2PRO_MIGRATION.md` M6) |
+| T14 | Backup + restore real — Core prod e staging                       | PASS       | execução de 15/12 19:20 UTC                                                                                                          |
+| T15 | Backup + restore real — Academy                                   | PASS       | 15/12 20:33 UTC: 71 tabelas / 2.254 linhas idênticas (papel `gp_backup_ro` aprovado pelo dono)                                       |
+| T16 | Backup + restore real — cs2pro                                    | NOT TESTED | banco recebeu o ensaio; entra no backup diário a partir do corte                                                                     |
+| T17 | Migração CS2 PRO → `cs2pro` (DB, Auth, funções, RLS, cron, filas) | PARTIAL    | ensaio completo no destino real (M1–M4: 148 tabelas / 130.987 linhas idênticas, 10/10 usuários, 65 FKs, fila); cron só no corte      |
+| T18 | Isolamento entre duas contas no `cs2pro`                          | PASS       | M5: cada conta vê só o seu (A 1/4/4, B 1/42/40), 0 da outra; mesmo comportamento sem sessão que a produção                           |
+| T19 | Login, cadastro, recuperação, MFA, sessões no destino             | NOT TESTED | depende de T17/T20                                                                                                                   |
+| T20 | Corte (hospedagem Cloudflare + DNS)                               | BLOCKED    | §5.2                                                                                                                                 |
+| T21 | Upload/processamento/parser após o corte                          | BLOCKED    | §5.2 (armazenamento temporário de demos)                                                                                             |
+| T22 | Core produção: schemas `core`/`pay`, papéis `pay_*`               | NOT TESTED | fase 6 não iniciada; produção ainda em 0004                                                                                          |
+| T23 | Monitoramento 14 dias                                             | NOT TESTED | começa no corte                                                                                                                      |
+| T24 | Remoção da dependência do Lovable                                 | NOT TESTED | só após T23                                                                                                                          |
+| T25 | MFA no Core staging novo                                          | PARTIAL    | 6/6 checks antes da etapa de e-mail real                                                                                             |
 
 ## 5. Bloqueios e decisões pendentes do dono
 
