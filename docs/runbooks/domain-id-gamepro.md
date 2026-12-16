@@ -5,16 +5,16 @@ necessárias, incluindo DNS.
 
 ## Estado
 
-| Item | Valor |
-| --- | --- |
-| Domínio novo | `id.gamepro.gg`, domínio customizado do serviço `core-production` (Railway) |
-| DNS (Cloudflare, zona `gamepro.gg`) | `CNAME id → 7cjqfcuj.up.railway.app` (só DNS, sem proxy) e `TXT _railway-verify.id` |
-| `ISSUER` (produção) | `https://id.gamepro.gg` |
-| `LEGACY_HOSTS` (produção) | `hub.gamepro.gg` |
-| Domínio antigo | Continua no Railway. Toda página redireciona com 308 para o mesmo caminho em `id.gamepro.gg` |
-| Exceções do redirect | `/v1/stripe/webhook` (a Stripe não segue redirect) e `/assets/email/*` (e-mails já enviados) |
-| Webhook Live da Stripe | URL atualizada para `https://id.gamepro.gg/v1/stripe/webhook`; mesmo segredo |
-| Client `gamepro-account` | Redirect URIs regravados a partir do `ISSUER` em cada boot (`ensureAccountClient`) |
+| Item                                | Valor                                                                                        |
+| ----------------------------------- | -------------------------------------------------------------------------------------------- |
+| Domínio novo                        | `id.gamepro.gg`, domínio customizado do serviço `core-production` (Railway)                  |
+| DNS (Cloudflare, zona `gamepro.gg`) | `CNAME id → 7cjqfcuj.up.railway.app` (só DNS, sem proxy) e `TXT _railway-verify.id`          |
+| `ISSUER` (produção)                 | `https://id.gamepro.gg`                                                                      |
+| `LEGACY_HOSTS` (produção)           | `hub.gamepro.gg`                                                                             |
+| Domínio antigo                      | Continua no Railway. Toda página redireciona com 308 para o mesmo caminho em `id.gamepro.gg` |
+| Exceções do redirect                | `/v1/stripe/webhook` (a Stripe não segue redirect) e `/assets/email/*` (e-mails já enviados) |
+| Webhook Live da Stripe              | URL atualizada para `https://id.gamepro.gg/v1/stripe/webhook`; mesmo segredo                 |
+| Client `gamepro-account`            | Redirect URIs regravados a partir do `ISSUER` em cada boot (`ensureAccountClient`)           |
 
 ## Efeitos
 

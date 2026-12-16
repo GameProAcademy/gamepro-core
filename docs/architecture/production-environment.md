@@ -12,7 +12,7 @@
 | Região           | us-east4, 1 réplica                                         | us-east4, 1 réplica, limite 0,5 GB / 1 vCPU                                                                |
 | Banco            | Supabase `gamepro-core` (`cmnzbrvyxocsesmklwgw`, us-east-1) | **Neon** `gamepro-core-production` (`steep-sound-93144951`, aws-us-east-1) — `runbooks/neon-production.md` |
 | URL temporária   | `https://core-staging-a5e20f92.up.railway.app`              | `https://core-production-production-cc3ed162.up.railway.app`                                               |
-| Issuer           | a própria URL do staging                                    | `https://id.gamepro.gg` (definitivo desde o 1º deploy, sem usuários reais)                                |
+| Issuer           | a própria URL do staging                                    | `https://id.gamepro.gg` (definitivo desde o 1º deploy, sem usuários reais)                                 |
 | DNS              | —                                                           | `gamepro.gg` na **Cloudflare** (registrador Spaceship); registros pendentes com o dono                     |
 | E-mail           | `MAIL_TRANSPORT=outbox`                                     | `MAIL_TRANSPORT=outbox` (nada sai)                                                                         |
 
