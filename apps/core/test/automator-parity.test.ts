@@ -194,8 +194,26 @@ describe('receita "Assinatura Aprovada → Criar Usuário + Mensal/Anual + Curso
     expect(localeForCountry('BR')).toBe('pt-BR');
     expect(localeForCountry('pt')).toBe('pt-PT');
     expect(localeForCountry('FR')).toBe('fr');
-    for (const c of ['ES', 'MX', 'AR', 'CL', 'UY']) expect(localeForCountry(c)).toBe('es');
-    for (const c of ['US', 'UK', 'GB', 'AU', 'NZ', 'DE', 'CO', 'JP']) {
+    for (const c of [
+      'ES',
+      'MX',
+      'AR',
+      'CL',
+      'UY',
+      'CO',
+      'PE',
+      'VE',
+      'EC',
+      'BO',
+      'PY',
+      'CR',
+      'PA',
+    ]) {
+      expect(localeForCountry(c)).toBe('es');
+    }
+    for (const c of ['DO', 'GT', 'HN', 'SV', 'NI', 'CU', 'PR', 'GQ'])
+      expect(localeForCountry(c)).toBe('es');
+    for (const c of ['US', 'UK', 'GB', 'AU', 'NZ', 'DE', 'JP', 'IT']) {
       expect(localeForCountry(c)).toBe('en');
     }
     expect(localeForCountry(null)).toBeUndefined();
@@ -212,7 +230,7 @@ describe('receita "Assinatura Aprovada → Criar Usuário + Mensal/Anual + Curso
       event('customer.subscription.created', sub('sub_co1', 'cus_co1', 'active')),
       event(
         'checkout.session.completed',
-        checkout('cs_test_co1', 'cus_co1', 'sub_co1', 'co@example.com', 'CO', 'pt-BR'),
+        checkout('cs_test_co1', 'cus_co1', 'sub_co1', 'co@example.com', 'DE', 'pt-BR'),
       ),
       event('customer.subscription.created', sub('sub_nc1', 'cus_nc1', 'active')),
       event(

@@ -99,8 +99,9 @@ As divergências seguem decisões do dono ou regras de segurança. Cada uma pode
    auditado.
 4. **Mensal cancelado: 30 min no WP, fim do período no Core.** Pelo mesmo motivo do item 3, o resultado é
    igual quando o cancelamento ocorre no fim do período.
-5. **Países fora da tabela recebem `en`.** É o comportamento da receita. Países de língua espanhola fora da
-   lista (CO, PE, …) também caem em `en`. Para incluí-los, edite `country-locale.ts`.
+5. **Todos os países de língua espanhola recebem `es`** (decisão do dono, 16/12/2026). A receita só listava
+   ES, MX, AR, CL e UY. Agora também entram BO, CO, CR, CU, DO, EC, GQ, GT, HN, NI, PA, PE, PR, PY, SV e VE.
+   Os demais países continuam em `en`.
 
 ## 4. Painel do assinante (`/account/subscription`)
 
