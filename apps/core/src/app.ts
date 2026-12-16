@@ -52,6 +52,9 @@ export interface BuildOptions {
   stripe?: StripeApi;
 }
 
+const versioned = (req: { query: unknown }) =>
+  typeof (req.query as { v?: unknown } | undefined)?.v === 'string';
+
 export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promise<CoreApp> {
   const provider = createProvider(env, db, new SecretBox(env.CLIENT_SECRET_ENCRYPTION_KEY));
   const oidcCallback = provider.callback();
@@ -157,10 +160,10 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       return reply.send(img.body);
     });
   }
-  app.get('/assets/id.js', async (_req, reply) =>
+  app.get('/assets/id.js', async (req, reply) =>
     reply
       .type('text/javascript; charset=utf-8')
-      .header('cache-control', 'public, max-age=3600')
+      .header('cache-control', versioned(req) ? 'public, max-age=31536000, immutable' : 'no-cache')
       .header('x-content-type-options', 'nosniff')
       .send(ID_JS),
   );
@@ -169,8 +172,12 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     if (!img) return reply.code(404).send();
     return reply.type(img.type).header('cache-control', 'public, max-age=86400').send(img.body);
   });
-  app.get('/assets/id.css', async (_req, reply) =>
-    reply.type('text/css').header('cache-control', 'public, max-age=3600').send(ID_CSS),
+  // Endereço versionado (?v=hash) nas páginas: pode ficar em cache por 1 ano.
+  app.get('/assets/id.css', async (req, reply) =>
+    reply
+      .type('text/css')
+      .header('cache-control', versioned(req) ? 'public, max-age=31536000, immutable' : 'no-cache')
+      .send(ID_CSS),
   );
 
   const mail: MailConfig = mailConfigFromEnv(env);
