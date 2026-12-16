@@ -39,6 +39,8 @@ export const BILLING_TEMPLATES = [
   'billing_admin_dead_letter',
   'billing_migration_welcome',
   'billing_payment_action_required',
+  'billing_payment_reminder',
+  'billing_access_final_notice',
 ] as const;
 export type BillingTemplate = (typeof BILLING_TEMPLATES)[number];
 
@@ -270,6 +272,22 @@ const PT_BR: Table = {
     intro: 'Seu banco pediu uma confirmação adicional para concluir o pagamento.',
     cta: 'Confirmar pagamento',
   },
+  billing_payment_reminder: {
+    subject: 'Vai abandonar sua carreira de Pro Player? 🎮',
+    title: 'Todo o seu progresso está em risco',
+    intro:
+      'Ainda não conseguimos processar o pagamento da sua assinatura. Se não for regularizado, seu acesso será pausado.',
+    info: 'Atualize a forma de pagamento ou pague a fatura em aberto na página da sua assinatura.',
+    cta: 'Quero continuar minha jornada',
+  },
+  billing_access_final_notice: {
+    subject: 'Último aviso: seu acesso GamePro será pausado ⛔',
+    title: 'Último aviso antes da pausa',
+    intro:
+      'O pagamento continua pendente e o período de carência termina na data abaixo. Depois dela, os benefícios pagos serão pausados.',
+    info: 'Sua conta GamePro ID continua ativa. Assim que o pagamento for regularizado, o acesso volta automaticamente.',
+    cta: 'Regularizar agora',
+  },
 };
 
 const PT_PT: Table = {
@@ -396,6 +414,22 @@ const PT_PT: Table = {
     title: 'Confirmação necessária',
     intro: 'O seu banco pediu uma confirmação adicional para concluir o pagamento.',
     cta: 'Confirmar pagamento',
+  },
+  billing_payment_reminder: {
+    subject: 'Vai abandonar a sua carreira de Pro Player? 🎮',
+    title: 'Todo o seu progresso está em risco',
+    intro:
+      'Ainda não conseguimos processar o pagamento da sua subscrição. Se não for regularizado, o seu acesso será pausado.',
+    info: 'Atualize o método de pagamento ou pague a fatura em aberto na página da sua subscrição.',
+    cta: 'Quero continuar a minha jornada',
+  },
+  billing_access_final_notice: {
+    subject: 'Último aviso: o seu acesso GamePro será pausado ⛔',
+    title: 'Último aviso antes da pausa',
+    intro:
+      'O pagamento continua pendente e o período de carência termina na data abaixo. Depois dela, os benefícios pagos serão pausados.',
+    info: 'A sua conta GamePro ID continua ativa. Assim que o pagamento for regularizado, o acesso volta automaticamente.',
+    cta: 'Regularizar agora',
   },
 };
 
@@ -533,6 +567,22 @@ const EN: Table = {
     title: 'Confirmation required',
     intro: 'Your bank asked for an extra confirmation to complete the payment.',
     cta: 'Confirm payment',
+  },
+  billing_payment_reminder: {
+    subject: 'Giving up on your Pro Player career? 🎮',
+    title: 'All your progress is at risk',
+    intro:
+      'We still could not process your subscription payment. If it is not resolved, your access will be paused.',
+    info: 'Update your payment method or pay the open invoice on your subscription page.',
+    cta: 'I want to keep going',
+  },
+  billing_access_final_notice: {
+    subject: 'Final notice: your GamePro access will be paused ⛔',
+    title: 'Final notice before the pause',
+    intro:
+      'Your payment is still pending and the grace period ends on the date below. After that, your paid benefits will be paused.',
+    info: 'Your GamePro ID account stays active. As soon as the payment goes through, access comes back automatically.',
+    cta: 'Fix it now',
   },
 };
 
@@ -672,6 +722,22 @@ const ES: Table = {
     title: 'Confirmación necesaria',
     intro: 'Tu banco pidió una confirmación adicional para completar el pago.',
     cta: 'Confirmar pago',
+  },
+  billing_payment_reminder: {
+    subject: '¿Vas a abandonar tu carrera de Pro Player? 🎮',
+    title: 'Todo tu progreso está en riesgo',
+    intro:
+      'Todavía no pudimos procesar el pago de tu suscripción. Si no se regulariza, tu acceso será pausado.',
+    info: 'Actualiza tu método de pago o paga la factura pendiente en la página de tu suscripción.',
+    cta: 'Quiero seguir mi camino',
+  },
+  billing_access_final_notice: {
+    subject: 'Último aviso: tu acceso a GamePro será pausado ⛔',
+    title: 'Último aviso antes de la pausa',
+    intro:
+      'El pago sigue pendiente y el período de gracia termina en la fecha indicada. Después, los beneficios de pago serán pausados.',
+    info: 'Tu cuenta GamePro ID sigue activa. En cuanto se regularice el pago, el acceso vuelve automáticamente.',
+    cta: 'Regularizar ahora',
   },
 };
 
@@ -815,12 +881,30 @@ const FR: Table = {
     intro: 'Votre banque a demandé une confirmation supplémentaire pour finaliser le paiement.',
     cta: 'Confirmer le paiement',
   },
+  billing_payment_reminder: {
+    subject: 'Vous abandonnez votre carrière de Pro Player ? 🎮',
+    title: 'Toute votre progression est en jeu',
+    intro:
+      'Nous n’avons toujours pas pu traiter le paiement de votre abonnement. S’il n’est pas régularisé, votre accès sera suspendu.',
+    info: 'Mettez à jour votre moyen de paiement ou réglez la facture en attente sur la page de votre abonnement.',
+    cta: 'Je veux continuer',
+  },
+  billing_access_final_notice: {
+    subject: 'Dernier rappel : votre accès GamePro va être suspendu ⛔',
+    title: 'Dernier rappel avant la suspension',
+    intro:
+      'Le paiement est toujours en attente et la période de grâce se termine à la date ci-dessous. Ensuite, les avantages payants seront suspendus.',
+    info: 'Votre compte GamePro ID reste actif. Dès que le paiement est régularisé, l’accès revient automatiquement.',
+    cta: 'Régulariser maintenant',
+  },
 };
 
 const COPY: Record<Locale, Table> = { 'pt-BR': PT_BR, 'pt-PT': PT_PT, en: EN, es: ES, fr: FR };
 
 const TONE: Partial<Record<BillingTemplate, NoticeTone>> = {
   billing_payment_failed: 'warning',
+  billing_payment_reminder: 'warning',
+  billing_access_final_notice: 'danger',
   billing_access_suspended: 'danger',
   billing_dispute_access_paused: 'warning',
   billing_claim_subscription: 'warning',

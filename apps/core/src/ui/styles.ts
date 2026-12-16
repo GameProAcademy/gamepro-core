@@ -235,6 +235,14 @@ table.data .btn{width:auto;padding:8px 14px;min-height:0}
 .inline-form .btn{width:auto}
 .btn-danger{background:var(--destructive);color:var(--foreground)}
 .mono{font-family:var(--font-mono);font-size:12px}
+.sub-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.sub-actions form{margin:0}
+.sub-actions .btn{width:auto}
+.btn-link-danger{background:transparent;border:none;color:oklch(0.8 0.12 25);text-decoration:underline;padding:8px 4px;min-height:0;width:auto;box-shadow:none}
+.btn-link-danger:hover{background:transparent;color:oklch(0.88 0.1 25);box-shadow:none}
+.sub-alert{margin-top:12px}
+.save{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;font-size:11px;font-weight:700;background:oklch(0.72 0.15 155 / 18%);color:oklch(0.9 0.08 155)}
+.faq{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:var(--muted-foreground);font-size:14px}
 @media (max-width:860px){.admin{grid-template-columns:minmax(0,1fr)}}`;
 
 export const ID_CSS = [

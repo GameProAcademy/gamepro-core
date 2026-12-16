@@ -117,26 +117,129 @@ export async function createCheckout(
   return { ok: true, url };
 }
 
+/**
+ * Destinos do Portal do Cliente da Stripe. `home` abre a página inicial (faturas, cartões, dados fiscais);
+ * os demais são deep links (flows) direto para a ação, voltando ao painel ao concluir.
+ */
+export type PortalFlow =
+  | { type: 'home' }
+  | { type: 'payment_method_update' }
+  | { type: 'subscription_cancel'; subscription: string }
+  | { type: 'subscription_update'; subscription: string };
+
+/** Assinatura do usuário (neste modo) com o cliente Stripe dela; `undefined` se não for dele. */
+async function ownedSubscription(
+  db: Db,
+  rt: BillingRuntime,
+  userId: string,
+  subscriptionId: string,
+): Promise<{ customer: string; stripe_status: string; cancel_at_period_end: boolean } | undefined> {
+  const [row] = await db.query<{
+    customer: string;
+    stripe_status: string;
+    cancel_at_period_end: boolean;
+  }>(
+    `select c.stripe_customer_id as customer, s.stripe_status, s.cancel_at_period_end
+       from billing_subscriptions s
+       join billing_customers c on c.id = s.customer_id and c.user_id = $1 and c.link_status = 'linked'
+      where s.stripe_subscription_id = $2 and s.livemode = $3`,
+    [userId, subscriptionId, rt.livemode],
+  );
+  return row;
+}
+
 export async function createPortal(
   db: Db,
   rt: BillingRuntime,
   userId: string,
   locale: Locale,
+  flow: PortalFlow = { type: 'home' },
 ): Promise<string | null> {
   if (!rt.stripe || rt.stripe.livemode !== rt.livemode) return null;
-  const [c] = await db.query<{ stripe_customer_id: string }>(
-    `select stripe_customer_id from billing_customers
-      where user_id = $1 and link_status = 'linked' and livemode = $2 order by created_at limit 1`,
-    [userId, rt.livemode],
-  );
-  if (!c) return null;
-  const session = await rt.stripe.post('/v1/billing_portal/sessions', {
-    customer: c.stripe_customer_id,
-    return_url: `${rt.issuer}/account/subscription?lang=${encodeURIComponent(locale)}`,
+  let customer: string | undefined;
+  if (flow.type === 'subscription_cancel' || flow.type === 'subscription_update') {
+    // A assinatura tem de ser do usuário logado (nunca por ID vindo do navegador sem checagem).
+    customer = (await ownedSubscription(db, rt, userId, flow.subscription))?.customer;
+  } else {
+    const [c] = await db.query<{ stripe_customer_id: string }>(
+      `select stripe_customer_id from billing_customers
+        where user_id = $1 and link_status = 'linked' and livemode = $2 order by created_at limit 1`,
+      [userId, rt.livemode],
+    );
+    customer = c?.stripe_customer_id;
+  }
+  if (!customer) return null;
+  const returnUrl = `${rt.issuer}/account/subscription?lang=${encodeURIComponent(locale)}`;
+  const base = {
+    customer,
+    return_url: returnUrl,
     locale: STRIPE_LOCALE[locale],
     ...(rt.portalConfiguration ? { configuration: rt.portalConfiguration } : {}),
-  });
+  };
+  const after = { type: 'redirect', redirect: { return_url: `${returnUrl}&portal=done` } };
+  const flowData =
+    flow.type === 'payment_method_update'
+      ? { type: flow.type, after_completion: after }
+      : flow.type === 'subscription_cancel'
+        ? {
+            type: flow.type,
+            subscription_cancel: { subscription: flow.subscription },
+            after_completion: after,
+          }
+        : flow.type === 'subscription_update'
+          ? {
+              type: flow.type,
+              subscription_update: { subscription: flow.subscription },
+              after_completion: after,
+            }
+          : undefined;
+  let session;
+  try {
+    session = await rt.stripe.post(
+      '/v1/billing_portal/sessions',
+      flowData ? { ...base, flow_data: flowData } : base,
+    );
+  } catch (err) {
+    // Flow não habilitado na configuração do portal (ex.: troca de plano desligada): abre a página inicial.
+    if (!flowData) throw err;
+    session = await rt.stripe.post('/v1/billing_portal/sessions', base);
+  }
   const url = typeof session.url === 'string' ? session.url : '';
   if (!url.startsWith('https://billing.stripe.com/')) throw new Error('URL do portal inesperada');
   return url;
+}
+
+/**
+ * Desfaz o cancelamento agendado (`cancel_at_period_end=false`) de uma assinatura do próprio usuário.
+ * A Stripe é a fonte da verdade: o estado local muda quando o webhook `customer.subscription.updated`
+ * chega (e ele dispara o e-mail de cancelamento revertido).
+ */
+export async function reactivateSubscription(
+  db: Db,
+  rt: BillingRuntime,
+  userId: string,
+  subscriptionId: string,
+  ip?: string,
+): Promise<'ok' | 'not_found' | 'not_scheduled' | 'unavailable'> {
+  if (!rt.stripe || rt.stripe.livemode !== rt.livemode) return 'unavailable';
+  const sub = await ownedSubscription(db, rt, userId, subscriptionId);
+  if (!sub) return 'not_found';
+  if (!sub.cancel_at_period_end || !['active', 'trialing'].includes(sub.stripe_status)) {
+    return 'not_scheduled';
+  }
+  await rt.stripe.post(
+    `/v1/subscriptions/${subscriptionId}`,
+    { cancel_at_period_end: false },
+    `reactivate-${subscriptionId}-${Math.floor(Date.now() / 600_000)}`,
+  );
+  await audit(db, {
+    actorUserId: userId,
+    actorType: 'user',
+    action: 'billing.subscription.reactivate',
+    targetType: 'stripe_subscription',
+    targetId: subscriptionId,
+    outcome: 'success',
+    ip: ip ?? null,
+  });
+  return 'ok';
 }

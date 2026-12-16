@@ -1,6 +1,44 @@
 import type { Locale } from '../identity/users.js';
 
 const ptBR = {
+  cycle: 'Ciclo',
+  memberSince: 'Assinante desde',
+  nextCharge: 'Próxima cobrança',
+  market: 'Região',
+  save: 'economize',
+  pastDueTitle: 'Pagamento pendente',
+  pastDueBody:
+    'Não conseguimos cobrar sua assinatura. Atualize a forma de pagamento ou pague a fatura em aberto para manter o acesso.',
+  suspendedBody:
+    'Seu acesso está pausado por falta de pagamento. Regularize e ele volta na hora, com todo o seu progresso.',
+  cancelingBody:
+    'Sua assinatura não será renovada. Você mantém o acesso até a data de término. Mudou de ideia? Reative com um clique.',
+  endedBody:
+    'Assinatura encerrada. Sua conta continua ativa e você pode assinar de novo quando quiser.',
+  updatePayment: 'Atualizar forma de pagamento',
+  payInvoice: 'Pagar fatura em aberto',
+  changePlan: 'Trocar plano (mensal ↔ anual)',
+  cancelSub: 'Cancelar assinatura',
+  cancelHint: 'Sem multa e sem fidelidade: o acesso continua até o fim do período já pago.',
+  reactivate: 'Reativar assinatura',
+  reactivated: 'Assinatura reativada: a renovação automática está ligada de novo.',
+  actionFailed: 'Não foi possível concluir agora. Tente de novo em instantes.',
+  portal: 'Portal de cobrança (cartões, faturas e dados fiscais)',
+  invoicePdf: 'PDF',
+  invPaid: 'Paga',
+  invOpen: 'Em aberto',
+  invVoid: 'Anulada',
+  invUncollectible: 'Não cobrada',
+  entAll: 'Acesso completo',
+  entBonus: 'Conteúdo bônus (plano anual)',
+  helpTitle: 'Perguntas frequentes',
+  helpCancel:
+    'Posso cancelar quando quiser? Sim. O cancelamento vale para a próxima renovação e o acesso continua até o fim do período pago.',
+  helpFail:
+    'E se o pagamento falhar? Você tem um período de carência com o acesso liberado e recebe avisos por e-mail. Basta atualizar o cartão.',
+  helpSwitch:
+    'Posso mudar para o anual? Sim, em “Trocar plano”. A Stripe mostra o valor exato antes de confirmar. Conteúdo bônus é exclusivo do anual.',
+  helpSecurity: 'Os dados do cartão ficam só na Stripe; o GamePro nunca vê nem guarda o número.',
   nav: 'Assinatura',
   title: 'Minha assinatura',
   none: 'Você ainda não tem assinatura ativa.',
@@ -44,6 +82,28 @@ export type BillingKey = keyof BillingMessages;
 
 const ptPT: BillingMessages = {
   ...ptBR,
+  memberSince: 'Subscritor desde',
+  pastDueBody:
+    'Não conseguimos cobrar a sua subscrição. Atualize o método de pagamento ou pague a fatura em aberto para manter o acesso.',
+  suspendedBody:
+    'O seu acesso está pausado por falta de pagamento. Regularize e ele volta de imediato, com todo o seu progresso.',
+  cancelingBody:
+    'A sua subscrição não será renovada. Mantém o acesso até à data de fim. Mudou de ideias? Reative com um clique.',
+  endedBody:
+    'Subscrição terminada. A sua conta continua ativa e pode subscrever de novo quando quiser.',
+  updatePayment: 'Atualizar método de pagamento',
+  cancelSub: 'Cancelar subscrição',
+  cancelHint: 'Sem penalização nem fidelização: o acesso continua até ao fim do período já pago.',
+  reactivate: 'Reativar subscrição',
+  reactivated: 'Subscrição reativada: a renovação automática está ligada de novo.',
+  portal: 'Portal de faturação (cartões, faturas e dados fiscais)',
+  helpCancel:
+    'Posso cancelar quando quiser? Sim. O cancelamento vale para a próxima renovação e o acesso continua até ao fim do período pago.',
+  helpFail:
+    'E se o pagamento falhar? Tem um período de tolerância com o acesso ativo e recebe avisos por e-mail. Basta atualizar o cartão.',
+  helpSwitch:
+    'Posso mudar para o anual? Sim, em “Trocar plano”. A Stripe mostra o valor exato antes de confirmar. O conteúdo bónus é exclusivo do anual.',
+  entBonus: 'Conteúdo bónus (plano anual)',
   nav: 'Subscrição',
   title: 'A minha subscrição',
   none: 'Ainda não tem uma subscrição ativa.',
@@ -66,6 +126,44 @@ const ptPT: BillingMessages = {
 };
 
 const en: BillingMessages = {
+  cycle: 'Billing cycle',
+  memberSince: 'Member since',
+  nextCharge: 'Next charge',
+  market: 'Region',
+  save: 'save',
+  pastDueTitle: 'Payment pending',
+  pastDueBody:
+    'We could not charge your subscription. Update your payment method or pay the open invoice to keep your access.',
+  suspendedBody:
+    'Your access is paused for non-payment. Fix it and it comes back instantly, with all your progress.',
+  cancelingBody:
+    'Your subscription will not renew. You keep access until the end date. Changed your mind? Reactivate in one click.',
+  endedBody: 'Subscription ended. Your account stays active and you can subscribe again anytime.',
+  updatePayment: 'Update payment method',
+  payInvoice: 'Pay open invoice',
+  changePlan: 'Change plan (monthly ↔ yearly)',
+  cancelSub: 'Cancel subscription',
+  cancelHint:
+    'No fees, no lock-in: access continues until the end of the period you already paid for.',
+  reactivate: 'Reactivate subscription',
+  reactivated: 'Subscription reactivated: automatic renewal is back on.',
+  actionFailed: 'We could not complete this right now. Please try again shortly.',
+  portal: 'Billing portal (cards, invoices and tax details)',
+  invoicePdf: 'PDF',
+  invPaid: 'Paid',
+  invOpen: 'Open',
+  invVoid: 'Void',
+  invUncollectible: 'Uncollectible',
+  entAll: 'Full access',
+  entBonus: 'Bonus content (yearly plan)',
+  helpTitle: 'FAQ',
+  helpCancel:
+    'Can I cancel anytime? Yes. Cancellation applies to the next renewal and access continues until the end of the paid period.',
+  helpFail:
+    'What if a payment fails? You get a grace period with access kept and email reminders. Just update your card.',
+  helpSwitch:
+    'Can I switch to yearly? Yes, under “Change plan”. Stripe shows the exact amount before you confirm. Bonus content is yearly-only.',
+  helpSecurity: 'Card details stay with Stripe; GamePro never sees or stores the card number.',
   nav: 'Subscription',
   title: 'My subscription',
   none: 'You do not have an active subscription yet.',
@@ -107,6 +205,46 @@ const en: BillingMessages = {
 };
 
 const es: BillingMessages = {
+  cycle: 'Ciclo',
+  memberSince: 'Suscriptor desde',
+  nextCharge: 'Próximo cobro',
+  market: 'Región',
+  save: 'ahorra',
+  pastDueTitle: 'Pago pendiente',
+  pastDueBody:
+    'No pudimos cobrar tu suscripción. Actualiza tu método de pago o paga la factura pendiente para mantener el acceso.',
+  suspendedBody:
+    'Tu acceso está en pausa por falta de pago. Regularízalo y vuelve al instante, con todo tu progreso.',
+  cancelingBody:
+    'Tu suscripción no se renovará. Mantienes el acceso hasta la fecha de fin. ¿Cambiaste de idea? Reactívala con un clic.',
+  endedBody:
+    'Suscripción finalizada. Tu cuenta sigue activa y puedes suscribirte de nuevo cuando quieras.',
+  updatePayment: 'Actualizar método de pago',
+  payInvoice: 'Pagar factura pendiente',
+  changePlan: 'Cambiar plan (mensual ↔ anual)',
+  cancelSub: 'Cancelar suscripción',
+  cancelHint:
+    'Sin penalización ni permanencia: el acceso sigue hasta el final del periodo ya pagado.',
+  reactivate: 'Reactivar suscripción',
+  reactivated: 'Suscripción reactivada: la renovación automática está activada de nuevo.',
+  actionFailed: 'No se pudo completar ahora. Inténtalo de nuevo en unos instantes.',
+  portal: 'Portal de facturación (tarjetas, facturas y datos fiscales)',
+  invoicePdf: 'PDF',
+  invPaid: 'Pagada',
+  invOpen: 'Pendiente',
+  invVoid: 'Anulada',
+  invUncollectible: 'Incobrable',
+  entAll: 'Acceso completo',
+  entBonus: 'Contenido bonus (plan anual)',
+  helpTitle: 'Preguntas frecuentes',
+  helpCancel:
+    '¿Puedo cancelar cuando quiera? Sí. La cancelación vale para la próxima renovación y el acceso sigue hasta el final del periodo pagado.',
+  helpFail:
+    '¿Y si falla el pago? Tienes un periodo de gracia con acceso y recibes avisos por correo. Solo actualiza tu tarjeta.',
+  helpSwitch:
+    '¿Puedo pasar al anual? Sí, en “Cambiar plan”. Stripe muestra el importe exacto antes de confirmar. El contenido bonus es exclusivo del anual.',
+  helpSecurity:
+    'Los datos de la tarjeta quedan solo en Stripe; GamePro nunca ve ni guarda el número.',
   nav: 'Suscripción',
   title: 'Mi suscripción',
   none: 'Todavía no tienes una suscripción activa.',
@@ -147,6 +285,46 @@ const es: BillingMessages = {
 };
 
 const fr: BillingMessages = {
+  cycle: 'Cycle',
+  memberSince: 'Abonné depuis',
+  nextCharge: 'Prochain prélèvement',
+  market: 'Région',
+  save: 'économisez',
+  pastDueTitle: 'Paiement en attente',
+  pastDueBody:
+    'Nous n’avons pas pu débiter votre abonnement. Mettez à jour votre moyen de paiement ou réglez la facture en attente pour garder l’accès.',
+  suspendedBody:
+    'Votre accès est suspendu pour défaut de paiement. Régularisez et il revient immédiatement, avec toute votre progression.',
+  cancelingBody:
+    'Votre abonnement ne sera pas renouvelé. Vous gardez l’accès jusqu’à la date de fin. Vous avez changé d’avis ? Réactivez en un clic.',
+  endedBody:
+    'Abonnement terminé. Votre compte reste actif et vous pouvez vous réabonner à tout moment.',
+  updatePayment: 'Mettre à jour le moyen de paiement',
+  payInvoice: 'Régler la facture en attente',
+  changePlan: 'Changer de formule (mensuel ↔ annuel)',
+  cancelSub: 'Résilier l’abonnement',
+  cancelHint:
+    'Sans frais ni engagement : l’accès continue jusqu’à la fin de la période déjà payée.',
+  reactivate: 'Réactiver l’abonnement',
+  reactivated: 'Abonnement réactivé : le renouvellement automatique est de nouveau actif.',
+  actionFailed: 'Impossible de terminer maintenant. Réessayez dans quelques instants.',
+  portal: 'Portail de facturation (cartes, factures et données fiscales)',
+  invoicePdf: 'PDF',
+  invPaid: 'Payée',
+  invOpen: 'En attente',
+  invVoid: 'Annulée',
+  invUncollectible: 'Irrécouvrable',
+  entAll: 'Accès complet',
+  entBonus: 'Contenu bonus (formule annuelle)',
+  helpTitle: 'Questions fréquentes',
+  helpCancel:
+    'Puis-je résilier à tout moment ? Oui. La résiliation s’applique au prochain renouvellement et l’accès continue jusqu’à la fin de la période payée.',
+  helpFail:
+    'Et si un paiement échoue ? Vous avez une période de grâce avec l’accès maintenu et des rappels par e-mail. Mettez simplement à jour votre carte.',
+  helpSwitch:
+    'Puis-je passer à l’annuel ? Oui, via « Changer de formule ». Stripe affiche le montant exact avant confirmation. Le contenu bonus est réservé à l’annuel.',
+  helpSecurity:
+    'Les données de carte restent chez Stripe ; GamePro ne voit ni ne stocke jamais le numéro.',
   nav: 'Abonnement',
   title: 'Mon abonnement',
   none: 'Vous n’avez pas encore d’abonnement actif.',

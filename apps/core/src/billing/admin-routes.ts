@@ -821,7 +821,9 @@ ${
     // A política nasce no modo do ambiente: em produção (Live) nunca existe política de teste.
     await db.query(
       `insert into billing_access_policies (stripe_product_id, app_key, entitlement_key, livemode)
-       values ($1, $2, $3, $4) on conflict on constraint billing_access_policies_unique do update set active = true`,
+       values ($1, $2, $3, $4)
+       on conflict (stripe_product_id, app_key, entitlement_key, livemode, (coalesce(recurring_interval, '*')))
+       do update set active = true`,
       [parsed.data.product, parsed.data.app, parsed.data.entitlement, livemode],
     );
     await adminAudit(

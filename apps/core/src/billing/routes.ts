@@ -171,8 +171,16 @@ export function registerBillingRoutes(
     const userId = await bearerUser(provider, db, req);
     if (!userId) return unauthorized(reply);
     const subscriptions = await db.query<Record<string, unknown>>(
+      // plan_type e legacy_status: mesmos valores que as receitas do WordPress gravavam no usuário
+      // (plan_type monthly/yearly; subscription_status active/overdue/canceled/deleted).
       `select s.stripe_subscription_id as id, s.financial_status, s.access_status, s.currency,
               s.current_period_end, s.cancel_at_period_end, s.grace_until,
+              case max(i.recurring_interval) when 'year' then 'yearly' when 'month' then 'monthly' end as plan_type,
+              case when s.access_status = 'grace' then 'overdue'
+                   when s.access_status = 'active' and s.cancel_at_period_end then 'canceled'
+                   when s.access_status = 'active' then 'active'
+                   when s.access_status in ('suspended', 'ended') then 'deleted'
+                   else 'pending' end as legacy_status,
               coalesce(array_agg(i.stripe_product_id) filter (where i.stripe_product_id is not null), '{}') as products
          from billing_subscriptions s
          join billing_customers c on c.id = s.customer_id and c.link_status = 'linked' and c.user_id = $1

@@ -12,7 +12,13 @@ import { sameOriginRequest } from '../lib/same-origin.js';
 import { formatMoney } from '../mail/billing-templates.js';
 import { formatDate } from '../mail/templates.js';
 import { sellablePrices } from './catalog.js';
-import { createCheckout, createPortal, type BillingRuntime } from './checkout.js';
+import {
+  createCheckout,
+  createPortal,
+  reactivateSubscription,
+  type BillingRuntime,
+  type PortalFlow,
+} from './checkout.js';
 import { effectiveEntitlements } from './entitlements.js';
 import { syncSubscriptionGrants } from './entitlements.js';
 
@@ -55,6 +61,7 @@ function send(reply: FastifyReply, code: number, body: string) {
 }
 
 const priceIdSchema = z.string().regex(/^price_[A-Za-z0-9]+$/);
+const subIdSchema = z.string().regex(/^sub_[A-Za-z0-9]+$/);
 
 export function registerSubscriptionAccountRoutes(
   app: FastifyInstance,
@@ -85,39 +92,85 @@ export function registerSubscriptionAccountRoutes(
   async function plansHtml(locale: Locale, action: string): Promise<string> {
     const prices = await sellablePrices(db, rt.livemode);
     if (!prices.length) return `<p class="hint">${tr(locale, 'unavailable')}</p>`;
+    // Economia do anual frente a 12 mensalidades do mesmo mercado (mesma moeda e mesmo rótulo na Stripe).
+    const market = (p: (typeof prices)[number]) =>
+      `${p.stripe_product_id}|${p.currency}|${p.nickname ?? ''}`;
+    const monthly = new Map(
+      prices.filter((p) => p.recurring_interval === 'month').map((p) => [market(p), p.unit_amount]),
+    );
+    const saving = (p: (typeof prices)[number]): string => {
+      if (p.recurring_interval !== 'year') return '';
+      const m = monthly.get(market(p));
+      if (!m || m * 12 <= p.unit_amount) return '';
+      const pct = Math.round((1 - p.unit_amount / (m * 12)) * 100);
+      return pct > 0 ? `<span class="save">${tr(locale, 'save')} ${pct}%</span>` : '';
+    };
     const rows = prices
       .map(
         (
           p,
-        ) => `<tr><td>${escapeHtml(p.product_name)}</td><td>${escapeHtml(p.currency.toUpperCase())}</td>
-<td>${escapeHtml(formatMoney(p.unit_amount, p.currency, locale))} · ${tr(locale, p.recurring_interval === 'year' ? 'yearly' : 'monthly')}</td>
+        ) => `<tr><td>${escapeHtml(p.product_name)}</td><td>${escapeHtml(p.nickname ?? p.currency.toUpperCase())}</td>
+<td>${escapeHtml(formatMoney(p.unit_amount, p.currency, locale))} · ${tr(locale, p.recurring_interval === 'year' ? 'yearly' : 'monthly')}${saving(p)}</td>
 <td><form method="post" action="${action}?lang=${encodeURIComponent(locale)}"><input type="hidden" name="price" value="${escapeHtml(p.stripe_price_id)}"><button class="btn" type="submit">${tr(locale, 'subscribe')}</button></form></td></tr>`,
       )
       .join('\n');
-    return `<div class="table-wrap"><table class="data"><thead><tr><th>${tr(locale, 'plans')}</th><th>${tr(locale, 'currency')}</th><th>${tr(locale, 'amount')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    return `<div class="table-wrap"><table class="data"><thead><tr><th>${tr(locale, 'plans')}</th><th>${tr(locale, 'market')}</th><th>${tr(locale, 'amount')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
+
+  const postButton = (
+    locale: Locale,
+    action: string,
+    label: BillingKey,
+    cls: string,
+    fields: Record<string, string> = {},
+  ) =>
+    `<form method="post" action="${action}?lang=${encodeURIComponent(locale)}">${Object.entries(
+      fields,
+    )
+      .map(([k, v]) => `<input type="hidden" name="${k}" value="${escapeHtml(v)}">`)
+      .join('')}<button class="${cls}" type="submit">${tr(locale, label)}</button></form>`;
 
   async function overview(user: UserRecord, locale: Locale, notice?: string): Promise<string> {
     const subs = await db.query<{
       id: string;
+      stripe_status: string;
       access_status: string;
       cancel_at_period_end: boolean;
       current_period_end: string | null;
       grace_until: string | null;
       dispute_hold: boolean;
+      started_at: string | null;
+      created_at: string;
       products: string | null;
+      interval: string | null;
+      amount: string | null;
+      currency: string | null;
+      open_invoice: string | null;
     }>(
-      `select s.stripe_subscription_id as id, s.access_status, s.cancel_at_period_end, s.current_period_end,
-              s.grace_until, s.dispute_hold,
+      `select s.stripe_subscription_id as id, s.stripe_status, s.access_status, s.cancel_at_period_end,
+              s.current_period_end, s.grace_until, s.dispute_hold, s.started_at, s.created_at,
               (select string_agg(coalesce(p.name, i.stripe_product_id), ', ')
                  from billing_subscription_items i left join billing_products p using (stripe_product_id)
-                where i.stripe_subscription_id = s.stripe_subscription_id) as products
+                where i.stripe_subscription_id = s.stripe_subscription_id) as products,
+              (select max(i.recurring_interval) from billing_subscription_items i
+                where i.stripe_subscription_id = s.stripe_subscription_id) as interval,
+              (select sum(coalesce(i.unit_amount, pr.unit_amount) * i.quantity)
+                 from billing_subscription_items i left join billing_prices pr using (stripe_price_id)
+                where i.stripe_subscription_id = s.stripe_subscription_id) as amount,
+              coalesce(s.currency, (select max(coalesce(i.currency, pr.currency))
+                 from billing_subscription_items i left join billing_prices pr using (stripe_price_id)
+                where i.stripe_subscription_id = s.stripe_subscription_id)) as currency,
+              (select inv.hosted_invoice_url from billing_invoices inv
+                where inv.stripe_subscription_id = s.stripe_subscription_id and inv.status = 'open'
+                  and inv.hosted_invoice_url is not null
+                order by inv.created_at desc limit 1) as open_invoice
          from billing_subscriptions s
          join billing_customers c on c.id = s.customer_id and c.user_id = $1 and c.link_status = 'linked'
-        where s.livemode = $2
-        order by s.created_at desc`,
+        where s.livemode = $2 and s.access_status <> 'none'
+        order by (s.access_status = 'ended'), s.created_at desc`,
       [user.id, rt.livemode],
     );
+    const canAct = Boolean(rt.stripe);
     const statusLabel = (s: (typeof subs)[number]): string => {
       if (s.dispute_hold) return tr(locale, 'disputeHold');
       if (s.access_status === 'active' && s.cancel_at_period_end) return tr(locale, 'stCanceling');
@@ -130,28 +183,96 @@ export function registerSubscriptionAccountRoutes(
       };
       return tr(locale, key[s.access_status] ?? 'stNone');
     };
+    const card = (s: (typeof subs)[number]): string => {
+      const date = (v: string | null) => (v ? escapeHtml(formatDate(new Date(v), locale)) : '—');
+      const live = s.access_status !== 'ended';
+      const canceling = s.cancel_at_period_end && live;
+      const rows: [BillingKey, string][] = [
+        [
+          'status',
+          `<span class="badge ${s.access_status === 'active' && !s.dispute_hold && !canceling ? 'badge-ok' : 'badge-warn'}">${statusLabel(s)}</span>`,
+        ],
+      ];
+      if (s.interval) {
+        rows.push(['cycle', tr(locale, s.interval === 'year' ? 'yearly' : 'monthly')]);
+      }
+      if (s.amount !== null && s.currency) {
+        rows.push(['amount', escapeHtml(formatMoney(Number(s.amount), s.currency, locale))]);
+      }
+      if (s.access_status === 'active' && !canceling)
+        rows.push(['nextCharge', date(s.current_period_end)]);
+      else if (canceling || s.access_status === 'ended')
+        rows.push(['ends', date(s.current_period_end)]);
+      if (s.access_status === 'grace') rows.push(['graceUntil', date(s.grace_until)]);
+      rows.push(['memberSince', date(s.started_at ?? s.created_at)]);
+
+      let alert = '';
+      if (s.access_status === 'grace') {
+        alert = alertBox('error', `${bt(locale, 'pastDueTitle')}: ${bt(locale, 'pastDueBody')}`);
+      } else if (s.access_status === 'suspended' && !s.dispute_hold) {
+        alert = alertBox('error', bt(locale, 'suspendedBody'));
+      } else if (canceling) {
+        alert = alertBox('info', bt(locale, 'cancelingBody'));
+      } else if (!live) {
+        alert = alertBox('info', bt(locale, 'endedBody'));
+      }
+
+      const actions: string[] = [];
+      if (canAct && live) {
+        const unpaid = s.access_status === 'grace' || s.access_status === 'suspended';
+        if (unpaid && s.open_invoice) {
+          actions.push(
+            `<a class="btn" href="${escapeHtml(s.open_invoice)}" rel="noopener noreferrer" target="_blank">${tr(locale, 'payInvoice')}</a>`,
+          );
+        }
+        if (canceling) {
+          actions.push(
+            postButton(locale, '/account/subscription/reactivate', 'reactivate', 'btn', {
+              subscription: s.id,
+            }),
+          );
+        }
+        actions.push(
+          postButton(
+            locale,
+            '/account/subscription/portal',
+            'updatePayment',
+            unpaid && !s.open_invoice ? 'btn' : 'btn btn-ghost',
+            { flow: 'payment_method_update' },
+          ),
+        );
+        if (s.access_status === 'active' && !canceling && !s.dispute_hold) {
+          actions.push(
+            postButton(locale, '/account/subscription/portal', 'changePlan', 'btn btn-ghost', {
+              flow: 'subscription_update',
+              subscription: s.id,
+            }),
+          );
+        }
+      }
+      const cancel =
+        canAct && live && !canceling && ['active', 'trialing', 'past_due'].includes(s.stripe_status)
+          ? `<div class="sub-actions">${postButton(locale, '/account/subscription/portal', 'cancelSub', 'btn-link-danger', { flow: 'subscription_cancel', subscription: s.id })}</div><p class="hint">${tr(locale, 'cancelHint')}</p>`
+          : '';
+      return `<section class="card-block"><h2>${escapeHtml(s.products ?? s.id)}</h2>
+<dl class="kv">${rows.map(([k, v]) => `<dt>${tr(locale, k)}</dt><dd>${v}</dd>`).join('')}</dl>
+${alert ? `<div class="sub-alert">${alert}</div>` : ''}
+${actions.length ? `<div class="sub-actions">${actions.join('')}</div>` : ''}
+${cancel}</section>`;
+    };
     const subsHtml = subs.length
-      ? subs
-          .map((s) => {
-            const end = s.current_period_end
-              ? formatDate(new Date(s.current_period_end), locale)
-              : '—';
-            const dateLabel =
-              s.cancel_at_period_end || s.access_status === 'ended' ? 'ends' : 'renews';
-            const grace =
-              s.access_status === 'grace' && s.grace_until
-                ? `<dt>${tr(locale, 'graceUntil')}</dt><dd>${escapeHtml(formatDate(new Date(s.grace_until), locale))}</dd>`
-                : '';
-            return `<section class="card-block"><h2>${escapeHtml(s.products ?? s.id)}</h2>
-<dl class="kv"><dt>${tr(locale, 'status')}</dt><dd><span class="badge ${s.access_status === 'active' && !s.dispute_hold ? 'badge-ok' : 'badge-warn'}">${statusLabel(s)}</span></dd>
-<dt>${tr(locale, dateLabel)}</dt><dd>${escapeHtml(end)}</dd>${grace}</dl></section>`;
-          })
-          .join('\n')
+      ? subs.map(card).join('\n')
       : `<p class="hint">${tr(locale, 'none')}</p>`;
 
     const ents = await effectiveEntitlements(db, user.id);
+    const entLabel = (e: (typeof ents)[number]) => {
+      const app = APP_NAMES[e.app] ?? e.app;
+      if (e.entitlement === 'all_access') return `${app} · ${bt(locale, 'entAll')}`;
+      if (e.entitlement === 'bonus_content') return `${app} · ${bt(locale, 'entBonus')}`;
+      return `${app} · ${e.entitlement}`;
+    };
     const entsHtml = ents.length
-      ? `<ul class="chips">${ents.map((e) => `<li class="chip">${escapeHtml(APP_NAMES[e.app] ?? e.app)}</li>`).join('')}</ul>`
+      ? `<ul class="chips">${ents.map((e) => `<li class="chip">${escapeHtml(entLabel(e))}</li>`).join('')}</ul>`
       : `<p class="hint">${tr(locale, 'noAccess')}</p>`;
 
     const invoices = await db.query<{
@@ -161,19 +282,30 @@ export function registerSubscriptionAccountRoutes(
       amount_due: string;
       status: string;
       hosted_invoice_url: string | null;
+      invoice_pdf: string | null;
     }>(
-      `select i.created_at, i.currency, i.amount_paid, i.amount_due, i.status, i.hosted_invoice_url
+      `select i.created_at, i.currency, i.amount_paid, i.amount_due, i.status, i.hosted_invoice_url, i.invoice_pdf
          from billing_invoices i join billing_customers c on c.id = i.customer_id
         where c.user_id = $1 and c.link_status = 'linked' and i.livemode = $2 and i.status <> 'draft'
         order by i.created_at desc limit 24`,
       [user.id, rt.livemode],
     );
+    const invStatus: Record<string, BillingKey> = {
+      paid: 'invPaid',
+      open: 'invOpen',
+      void: 'invVoid',
+      uncollectible: 'invUncollectible',
+    };
+    const link = (href: string | null, label: BillingKey) =>
+      href
+        ? `<a href="${escapeHtml(href)}" rel="noopener noreferrer" target="_blank">${tr(locale, label)}</a>`
+        : '';
     const invHtml = invoices.length
       ? `<div class="table-wrap"><table class="data"><tbody>${invoices
-          .map(
-            (i) =>
-              `<tr><td>${escapeHtml(formatDate(new Date(i.created_at), locale))}</td><td>${escapeHtml(formatMoney(Number(i.amount_paid) || Number(i.amount_due), i.currency, locale))}</td><td>${escapeHtml(i.status)}</td><td>${i.hosted_invoice_url ? `<a href="${escapeHtml(i.hosted_invoice_url)}" rel="noopener noreferrer" target="_blank">${tr(locale, 'invoiceView')}</a>` : ''}</td></tr>`,
-          )
+          .map((i) => {
+            const st = invStatus[i.status];
+            return `<tr><td>${escapeHtml(formatDate(new Date(i.created_at), locale))}</td><td class="num">${escapeHtml(formatMoney(Number(i.amount_paid) || Number(i.amount_due), i.currency, locale))}</td><td>${st ? tr(locale, st) : escapeHtml(i.status)}</td><td>${link(i.hosted_invoice_url, 'invoiceView')} ${link(i.invoice_pdf, 'invoicePdf')}</td></tr>`;
+          })
           .join('')}</tbody></table></div>`
       : '';
 
@@ -182,17 +314,20 @@ export function registerSubscriptionAccountRoutes(
       [user.id, rt.livemode],
     );
     const manage =
-      hasCustomer.length && rt.stripe
-        ? `<form method="post" action="/account/subscription/portal?lang=${encodeURIComponent(locale)}"><button class="btn btn-ghost" type="submit">${tr(locale, 'manage')}</button></form>`
+      hasCustomer.length && canAct
+        ? `<div class="sub-actions">${postButton(locale, '/account/subscription/portal', 'portal', 'btn btn-ghost')}</div>`
         : '';
-    const anyActive = subs.some((s) => s.access_status !== 'ended');
+    const anyLive = subs.some((s) => s.access_status !== 'ended');
+    const faq = `<section class="card-block"><h2>${tr(locale, 'helpTitle')}</h2><ul class="faq">
+<li>${tr(locale, 'helpCancel')}</li><li>${tr(locale, 'helpFail')}</li><li>${tr(locale, 'helpSwitch')}</li><li>${tr(locale, 'helpSecurity')}</li></ul></section>`;
     return `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h1>${tr(locale, 'title')}</h1></div>
 ${notice ?? ''}
 ${subsHtml}
 ${manage}
 <section class="card-block"><h2>${tr(locale, 'access')}</h2>${entsHtml}</section>
 ${invHtml ? `<section class="card-block"><h2>${tr(locale, 'invoices')}</h2>${invHtml}</section>` : ''}
-${anyActive ? '' : `<section class="card-block"><h2>${tr(locale, 'plans')}</h2>${await plansHtml(locale, '/account/subscription/checkout')}</section>`}`;
+${anyLive ? '' : `<section class="card-block"><h2>${tr(locale, 'plans')}</h2>${await plansHtml(locale, '/account/subscription/checkout')}</section>`}
+${faq}`;
   }
 
   app.get('/account/subscription', async (req, reply) => {
@@ -201,11 +336,13 @@ ${anyActive ? '' : `<section class="card-block"><h2>${tr(locale, 'plans')}</h2>$
     if (!s) return reply.redirect(`/account/login?lang=${encodeURIComponent(locale)}`, 303);
     const q = (req.query as { checkout?: unknown }).checkout;
     const notice =
-      q === 'success'
-        ? alertBox('success', bt(locale, 'checkoutSuccess'))
-        : q === 'canceled'
-          ? alertBox('error', bt(locale, 'checkoutCanceled'))
-          : undefined;
+      (req.query as { reactivated?: unknown }).reactivated === '1'
+        ? alertBox('success', bt(locale, 'reactivated'))
+        : q === 'success'
+          ? alertBox('success', bt(locale, 'checkoutSuccess'))
+          : q === 'canceled'
+            ? alertBox('error', bt(locale, 'checkoutCanceled'))
+            : undefined;
     return send(reply, 200, page(locale, await overview(s.user, locale, notice)));
   });
 
@@ -242,6 +379,14 @@ ${anyActive ? '' : `<section class="card-block"><h2>${tr(locale, 'plans')}</h2>$
     },
   );
 
+  const portalBody = z.object({
+    flow: z
+      .enum(['home', 'payment_method_update', 'subscription_cancel', 'subscription_update'])
+      .optional()
+      .default('home'),
+    subscription: subIdSchema.optional(),
+  });
+
   app.post(
     '/account/subscription/portal',
     { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
@@ -250,12 +395,66 @@ ${anyActive ? '' : `<section class="card-block"><h2>${tr(locale, 'plans')}</h2>$
       const locale = localeOf(req, s?.user);
       if (!s) return reply.redirect(`/account/login?lang=${encodeURIComponent(locale)}`, 303);
       if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
-      const url = await createPortal(db, rt, s.user.id, locale);
+      const body = portalBody.safeParse(req.body ?? {});
+      const fail = async (code: number, key: BillingKey) =>
+        send(
+          reply,
+          code,
+          page(locale, await overview(s.user, locale, alertBox('error', bt(locale, key)))),
+        );
+      if (!body.success) return fail(400, 'actionFailed');
+      const { flow, subscription } = body.data;
+      const target: PortalFlow | null =
+        flow === 'subscription_cancel' || flow === 'subscription_update'
+          ? subscription
+            ? { type: flow, subscription }
+            : null
+          : flow === 'payment_method_update'
+            ? { type: flow }
+            : { type: 'home' };
+      if (!target) return fail(400, 'actionFailed');
+      let url: string | null;
+      try {
+        url = await createPortal(db, rt, s.user.id, locale, target);
+      } catch (err) {
+        req.log.error({ err }, 'billing portal');
+        return fail(502, 'actionFailed');
+      }
       if (url) return reply.redirect(url, 303);
+      return fail(409, 'unavailable');
+    },
+  );
+
+  app.post(
+    '/account/subscription/reactivate',
+    { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const s = await sessionUser(provider, db, req, reply);
+      const locale = localeOf(req, s?.user);
+      if (!s) return reply.redirect(`/account/login?lang=${encodeURIComponent(locale)}`, 303);
+      if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
+      const id = subIdSchema.safeParse(
+        (req.body as { subscription?: unknown } | undefined)?.subscription,
+      );
+      let result: Awaited<ReturnType<typeof reactivateSubscription>> = 'not_found';
+      if (id.success) {
+        try {
+          result = await reactivateSubscription(db, rt, s.user.id, id.data, req.ip);
+        } catch (err) {
+          req.log.error({ err }, 'billing reactivate');
+          result = 'unavailable';
+        }
+      }
+      if (result === 'ok') {
+        return reply.redirect(
+          `/account/subscription?reactivated=1&lang=${encodeURIComponent(locale)}`,
+          303,
+        );
+      }
       return send(
         reply,
-        409,
-        page(locale, await overview(s.user, locale, alertBox('error', bt(locale, 'unavailable')))),
+        result === 'not_found' ? 404 : 409,
+        page(locale, await overview(s.user, locale, alertBox('error', bt(locale, 'actionFailed')))),
       );
     },
   );
