@@ -50,7 +50,7 @@ enviada pelo dono) com **"HUB ID" em verde lima** ao lado, no mesmo padrão da A
 (`apps/core/assets/email/gamepro-hub-id-logo-v1.png`, 617×120, exibido a 206×40) foi renderizado em 3x com
 fundo transparente, na fonte IBM Plex Sans 600 e na cor `oklch(0.9 0.19 131)`, a mesma do site.
 
-- Servido pelo Core em `https://hub.gamepro.gg/assets/email/gamepro-hub-id-logo-v1.png`, com cache imutável e
+- Servido pelo Core em `https://id.gamepro.gg/assets/email/gamepro-hub-id-logo-v1.png`, com cache imutável e
   `Cross-Origin-Resource-Policy: cross-origin` (webmails carregam de outro domínio).
 - Marcação idêntica à da Academy (`<img … style="display:block;border:0;…">`); `apps/core/src/mail/brand.ts`.
 - Nome versionado: ao trocar a arte, gerar `-v2`.

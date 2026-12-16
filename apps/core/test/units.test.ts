@@ -127,7 +127,7 @@ describe('cadastro de clients', () => {
     expect(redirectUriAllowed('http://localhost:5173/callback', false)).toBe(false);
     expect(redirectUriAllowed('http://localhost:5173/callback', true)).toBe(true);
     expect(redirectUriAllowed('http://evil.example/cb', true)).toBe(false);
-    expect(redirectUriAllowed('https://hub.gamepro.gg/account/callback', false)).toBe(true);
+    expect(redirectUriAllowed('https://id.gamepro.gg/account/callback', false)).toBe(true);
     const db = await createTestDb();
     const box = new SecretBox(randomBytes(32).toString('base64'));
     await expect(

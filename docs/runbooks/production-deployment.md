@@ -10,21 +10,21 @@ roles, TLS e limites do plano em `runbooks/neon-production.md`.
 
 ## 2. Variáveis do serviço `core` no ambiente `production`
 
-| Variável                       | Obrigatória | Valor em produção                                                           | Origem                |
-| ------------------------------ | ----------- | --------------------------------------------------------------------------- | --------------------- |
-| `NODE_ENV`                     | sim         | `production`                                                                | fixo                  |
-| `PORT`                         | sim         | `8080` (porta do domínio Railway)                                           | fixo                  |
-| `ISSUER`                       | sim         | temporário `https://<prod>.up.railway.app`; depois `https://hub.gamepro.gg` | Railway / DNS         |
-| `DATABASE_URL`                 | sim         | Supabase **de produção**, role `core_app`                                   | Supabase produção     |
-| `DATABASE_SSL`                 | sim         | `true`                                                                      | fixo                  |
-| `DATABASE_SSL_CA`              | sim         | `supabase`                                                                  | CA pública versionada |
-| `COOKIE_KEYS`                  | sim         | nova, ≥ 32 caracteres cada                                                  | `keys:generate`       |
-| `OIDC_JWKS`                    | sim         | novo par de chaves                                                          | `keys:generate`       |
-| `CLIENT_SECRET_ENCRYPTION_KEY` | sim         | nova, 32 bytes base64                                                       | `keys:generate`       |
-| `MAIL_TRANSPORT`               | não         | `outbox` (padrão) até o provedor estar pronto                               | decisão do dono       |
-| `SMTP_URL`, `MAIL_FROM`        | só com smtp | **pendente** (Brevo + domínio remetente)                                    | conta do dono         |
-| `ALLOW_LOOPBACK_REDIRECTS`     | não         | **não definir** (padrão `false`)                                            | —                     |
-| `STRIPE_*`                     | futuro      | **pendente** (Fase de pagamentos)                                           | conta Stripe do dono  |
+| Variável                       | Obrigatória | Valor em produção                                                          | Origem                |
+| ------------------------------ | ----------- | -------------------------------------------------------------------------- | --------------------- |
+| `NODE_ENV`                     | sim         | `production`                                                               | fixo                  |
+| `PORT`                         | sim         | `8080` (porta do domínio Railway)                                          | fixo                  |
+| `ISSUER`                       | sim         | temporário `https://<prod>.up.railway.app`; depois `https://id.gamepro.gg` | Railway / DNS         |
+| `DATABASE_URL`                 | sim         | Supabase **de produção**, role `core_app`                                  | Supabase produção     |
+| `DATABASE_SSL`                 | sim         | `true`                                                                     | fixo                  |
+| `DATABASE_SSL_CA`              | sim         | `supabase`                                                                 | CA pública versionada |
+| `COOKIE_KEYS`                  | sim         | nova, ≥ 32 caracteres cada                                                 | `keys:generate`       |
+| `OIDC_JWKS`                    | sim         | novo par de chaves                                                         | `keys:generate`       |
+| `CLIENT_SECRET_ENCRYPTION_KEY` | sim         | nova, 32 bytes base64                                                      | `keys:generate`       |
+| `MAIL_TRANSPORT`               | não         | `outbox` (padrão) até o provedor estar pronto                              | decisão do dono       |
+| `SMTP_URL`, `MAIL_FROM`        | só com smtp | **pendente** (Brevo + domínio remetente)                                   | conta do dono         |
+| `ALLOW_LOOPBACK_REDIRECTS`     | não         | **não definir** (padrão `false`)                                           | —                     |
+| `STRIPE_*`                     | futuro      | **pendente** (Fase de pagamentos)                                          | conta Stripe do dono  |
 
 Nunca copiar valores do staging. Nunca imprimir valores.
 

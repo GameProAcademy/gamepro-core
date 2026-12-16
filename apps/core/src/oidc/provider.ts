@@ -50,9 +50,10 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
     },
     claims: {
       // `amr` (pwd, otp, email) vai no ID token: os apps podem exigir MFA.
-      openid: ['sub', 'amr'],
+      // `gamepro_id`: identificador público de 6 caracteres (padrão do ecossistema); `sub` segue o UUID.
+      openid: ['sub', 'amr', 'gamepro_id'],
       email: ['email', 'email_verified'],
-      profile: ['name', 'locale'],
+      profile: ['name', 'locale', 'country'],
     },
     extraClientMetadata: {
       properties: ['gamepro_first_party'],
@@ -131,6 +132,8 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
         accountId: user.id,
         claims: () => ({
           sub: user.id,
+          gamepro_id: user.public_id,
+          country: user.country ?? undefined,
           email: user.email,
           email_verified: user.email_verified,
           name: user.display_name,

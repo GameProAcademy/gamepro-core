@@ -7,14 +7,30 @@ import { fileURLToPath } from 'node:url';
  * Imagens públicas da marca. Lista fechada (nada de caminho vindo da URL). Os arquivos ficam em
  * apps/core/assets/ e são lidos a partir de src/ (tsx) ou dist/ (bundle): ambos estão em apps/core/.
  */
-const IMAGES: Record<string, { file: string; crossOrigin: boolean }> = {
+type Entry = { file: string; crossOrigin: boolean; type: string };
+const png = (file: string, crossOrigin = false): Entry => ({
+  file,
+  crossOrigin,
+  type: 'image/png',
+});
+const IMAGES: Record<string, Entry> = {
   // Logo oficial enviada pelo dono (15/12/2026); usada no cabeçalho do site.
-  'brand/gamepro-logo.png': { file: 'brand/gamepro-logo.png', crossOrigin: false },
+  'brand/gamepro-logo.png': png('brand/gamepro-logo.png'),
   // Logo + "HUB ID" (3x) para os e-mails: carregada por clientes e webmails de outros domínios.
-  'email/gamepro-hub-id-logo-v1.png': {
-    file: 'email/gamepro-hub-id-logo-v1.png',
-    crossOrigin: true,
-  },
+  'email/gamepro-hub-id-logo-v1.png': png('email/gamepro-hub-id-logo-v1.png', true),
+  // Ícone do site (enviado pelo dono em 16/12/2026).
+  'icon/favicon.ico': { file: 'icon/favicon.ico', crossOrigin: false, type: 'image/x-icon' },
+  'icon/favicon-32.png': png('icon/favicon-32.png'),
+  'icon/favicon-48.png': png('icon/favicon-48.png'),
+  'icon/apple-touch-icon.png': png('icon/apple-touch-icon.png'),
+  'icon/icon-192.png': png('icon/icon-192.png'),
+  // Bandeiras do seletor de idioma: as mesmas do CS2 PRO (flag-icons 7, MIT; ver LICENSE-flag-icons.txt).
+  ...Object.fromEntries(
+    ['br', 'us', 'es', 'fr', 'pt'].map((c) => [
+      `flags/${c}.svg`,
+      { file: `flags/${c}.svg`, crossOrigin: false, type: 'image/svg+xml' },
+    ]),
+  ),
 };
 
 const cache = new Map<string, Buffer>();
@@ -34,7 +50,7 @@ function assetsDir(): string {
 
 export async function loadImage(
   path: string,
-): Promise<{ body: Buffer; crossOrigin: boolean } | undefined> {
+): Promise<{ body: Buffer; crossOrigin: boolean; type: string } | undefined> {
   const entry = IMAGES[path];
   if (!entry) return undefined;
   let body = cache.get(path);
@@ -42,5 +58,5 @@ export async function loadImage(
     body = await readFile(resolve(assetsDir(), entry.file));
     cache.set(path, body);
   }
-  return { body, crossOrigin: entry.crossOrigin };
+  return { body, crossOrigin: entry.crossOrigin, type: entry.type };
 }

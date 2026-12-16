@@ -266,7 +266,7 @@ describe('e-mails de cobrança', () => {
           plan: 'Passe CS2 PRO',
           amount: formatMoney(1990, 'brl', locale),
           date: '1 jan 2027',
-          url: 'https://hub.gamepro.gg/account/subscription',
+          url: 'https://id.gamepro.gg/account/subscription',
         });
         expect(r.subject.length).toBeGreaterThan(5);
         expect(r.html).toContain(EMAIL_BRAND.logoUrl);

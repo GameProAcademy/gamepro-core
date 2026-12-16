@@ -6,7 +6,8 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type Provider from 'oidc-provider';
 import type { Db } from './db/db.js';
-import { mailConfigFromEnv, stripeWebhookSecrets, type Env } from './env.js';
+import { legacyHosts, mailConfigFromEnv, stripeWebhookSecrets, type Env } from './env.js';
+import { readLocaleCookie, runWithRequest } from './lib/request-context.js';
 import { registerBillingRoutes } from './billing/routes.js';
 import { registerSubscriptionAccountRoutes } from './billing/account-routes.js';
 import { registerAdminRoutes } from './billing/admin-routes.js';
@@ -54,6 +55,8 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
   const provider = createProvider(env, db, new SecretBox(env.CLIENT_SECRET_ENCRYPTION_KEY));
   const oidcCallback = provider.callback();
   const production = env.NODE_ENV === 'production';
+  const issuerOrigin = new URL(env.ISSUER).origin;
+  const oldHosts = legacyHosts(env);
 
   // Um único servidor HTTP: rotas OIDC vão direto ao oidc-provider (Koa) sem passar pelo
   // parser de corpo do Fastify; todo o resto é Fastify. Ver ADR-0002.
@@ -65,15 +68,32 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     trustProxy: true,
     serverFactory: (handler) =>
       createServer((req: IncomingMessage, res: ServerResponse) => {
-        if (req.url && isOidcPath(req.url)) {
-          for (const [k, v] of Object.entries(BASE_SECURITY_HEADERS)) res.setHeader(k, v);
-          if (production) {
-            res.setHeader('strict-transport-security', 'max-age=31536000; includeSubDomains');
-          }
-          void oidcCallback(req, res);
+        const host = (req.headers.host ?? '').split(':')[0]?.toLowerCase() ?? '';
+        const path = req.url ?? '/';
+        if (
+          oldHosts.includes(host) &&
+          !path.startsWith('/v1/stripe/webhook') &&
+          !path.startsWith('/assets/email/')
+        ) {
+          // Domínio antigo → GamePro ID novo, preservando caminho, query e método (308).
+          res.writeHead(308, { location: `${issuerOrigin}${path}`, 'cache-control': 'no-store' });
+          res.end();
           return;
         }
-        handler(req, res);
+        // Idioma escolhido no seletor vale como preferência do navegador (o `?lang=` ainda tem prioridade).
+        const chosen = readLocaleCookie(req.headers.cookie);
+        if (chosen) req.headers['accept-language'] = chosen;
+        runWithRequest(req, () => {
+          if (isOidcPath(path)) {
+            for (const [k, v] of Object.entries(BASE_SECURITY_HEADERS)) res.setHeader(k, v);
+            if (production) {
+              res.setHeader('strict-transport-security', 'max-age=31536000; includeSubDomains');
+            }
+            void oidcCallback(req, res);
+            return;
+          }
+          handler(req, res);
+        });
       }),
   });
 
@@ -119,18 +139,26 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       .header('access-control-allow-origin', '*')
       .send(font);
   });
-  for (const dir of ['brand', 'email'] as const) {
+  for (const dir of ['brand', 'email', 'icon', 'flags'] as const) {
     app.get(`/assets/${dir}/:file`, async (req, reply) => {
       const img = await loadImage(`${dir}/${(req.params as { file: string }).file}`);
       if (!img) return reply.code(404).send({ error: 'not_found' });
       reply
-        .type('image/png')
+        .type(img.type)
         .header('cache-control', 'public, max-age=31536000, immutable')
         .header('x-content-type-options', 'nosniff');
+      // SVG servido como documento não pode executar nada.
+      if (img.type === 'image/svg+xml')
+        reply.header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'");
       if (img.crossOrigin) reply.header('cross-origin-resource-policy', 'cross-origin');
       return reply.send(img.body);
     });
   }
+  app.get('/favicon.ico', async (_req, reply) => {
+    const img = await loadImage('icon/favicon.ico');
+    if (!img) return reply.code(404).send();
+    return reply.type(img.type).header('cache-control', 'public, max-age=86400').send(img.body);
+  });
   app.get('/assets/id.css', async (_req, reply) =>
     reply.type('text/css').header('cache-control', 'public, max-age=3600').send(ID_CSS),
   );

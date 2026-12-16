@@ -24,6 +24,7 @@ import { consumeToken, issueToken, peekToken } from '../identity/tokens.js';
 import { enqueueEmail } from '../mail/outbox.js';
 import { sendVerificationEmail } from '../account/routes.js';
 import type { MailConfig } from '../mail/outbox.js';
+import { countryOptions, isCountry } from '../i18n/countries.js';
 import { LANGUAGE_NAMES, resolveLocale, t } from '../i18n/messages.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { alertBox, authPage, escapeHtml, primaryButton, statePage } from './html.js';
@@ -41,6 +42,7 @@ function renderForm(
   mode: Mode,
   error?: MessageKey,
   email = '',
+  country?: string,
 ): string {
   const tr = (k: MessageKey, v?: Record<string, string>) => escapeHtml(t(locale, k, v));
   const err = error ? alertBox('error', t(locale, error)) : '';
@@ -66,6 +68,8 @@ function renderForm(
          <span class="hint" id="pw-hint">${tr('passwordHint')}</span></div>
          <div class="field"><label for="locale">${tr('language')}</label>
          <select id="locale" name="locale">${options}</select></div>
+         <div class="field"><label for="country">${tr('countryLabel')}</label>
+         <select id="country" name="country" autocomplete="country"><option value="">—</option>${countryOptions(locale, country)}</select></div>
          ${primaryButton(t(locale, 'createAccount'))}
        </form>
        <p class="alt">${tr('haveAccount')} <a href="${base}">${tr('signIn')}</a></p>`,
@@ -87,6 +91,13 @@ function renderForm(
      <a class="btn btn-ghost" href="${base}?mode=register">${tr('createAccount')}</a>
      <p class="alt"><a href="${base}/abort">${tr('cancel')}</a></p>`,
   });
+}
+
+/** País sugerido no cadastro: cabeçalho de geolocalização da Cloudflare, se houver. O usuário pode trocar. */
+function suggestedCountry(req: FastifyRequest): string | undefined {
+  const raw = req.headers['cf-ipcountry'];
+  const code = typeof raw === 'string' ? raw.toUpperCase() : undefined;
+  return isCountry(code) ? code : undefined;
 }
 
 export function registerInteractionRoutes(
@@ -179,7 +190,17 @@ export function registerInteractionRoutes(
     const mode: Mode = (req.query as { mode?: string }).mode === 'register' ? 'register' : 'login';
     return reply
       .type('text/html')
-      .send(renderForm(uid, localeOf(req, interaction), await appName(interaction), mode));
+      .send(
+        renderForm(
+          uid,
+          localeOf(req, interaction),
+          await appName(interaction),
+          mode,
+          undefined,
+          '',
+          suggestedCountry(req),
+        ),
+      );
   });
 
   const strict = { config: { rateLimit: { max: limits.loginRateLimit, timeWindow: '1 minute' } } };
@@ -562,7 +583,10 @@ export function registerInteractionRoutes(
             ),
           );
       }
-      const result = await registerUser(db, parsed.data);
+      const result = await registerUser(db, {
+        ...parsed.data,
+        country: isCountry(parsed.data.country) ? parsed.data.country : undefined,
+      });
       if (result.ok) {
         await sendVerificationEmail(
           db,

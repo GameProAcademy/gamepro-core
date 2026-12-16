@@ -28,7 +28,7 @@ describe('página inicial do GamePro ID', () => {
     expect(body).toContain(`href="/login?lang=${encodeURIComponent(locale)}"`);
     expect(body).toContain(`href="/register?lang=${encodeURIComponent(locale)}"`);
     for (const other of LOCALES)
-      expect(body).toContain(`href="/?lang=${encodeURIComponent(other)}"`);
+      expect(body).toContain(`href="/locale/${encodeURIComponent(other)}?next=%2F"`);
     expect(body).not.toMatch(/style="/);
     expect(body).not.toMatch(/<script/);
     expect(body).not.toContain('Route GET');

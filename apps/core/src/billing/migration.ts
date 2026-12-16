@@ -250,6 +250,7 @@ export async function runMigration(
               email: row.email,
               displayName: row.name ?? row.email.split('@')[0] ?? 'GamePro',
               locale: localeForCountry(row.country) ?? 'pt-BR',
+              country: row.country ?? undefined,
             });
             method = 'auto_created';
             if (userId && input.sendInvites && input.ctx) {

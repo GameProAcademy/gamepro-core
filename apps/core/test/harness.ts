@@ -34,6 +34,7 @@ export async function startHarness(
     migrationsDir?: string;
     stripe?: StripeApi;
     legacyImport?: boolean;
+    legacyHosts?: string;
   } = {},
 ): Promise<Harness> {
   const db = await createTestDb();
@@ -67,6 +68,7 @@ export async function startHarness(
     BILLING_GRACE_DAYS: 7,
     BILLING_LEGACY_EMAILS: 'false',
     BILLING_LEGACY_IMPORT: opts.legacyImport ? 'enabled' : 'disabled',
+    ...(opts.legacyHosts ? { LEGACY_HOSTS: opts.legacyHosts } : {}),
   };
   const core = await buildApp(env, db, opts);
   await core.app.listen({ host: '127.0.0.1', port: probe });

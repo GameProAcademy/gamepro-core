@@ -357,10 +357,10 @@ describe('receita "Pagamento Falhou (Grace Period)": régua D0 → D3 → véspe
         const m = renderBillingEmail(t, locale, {
           name: 'Ana',
           graceUntil: '20/12/2026',
-          url: 'https://hub.gamepro.gg/account/subscription',
+          url: 'https://id.gamepro.gg/account/subscription',
         });
         expect(m.subject.length).toBeGreaterThan(10);
-        expect(m.html).toContain('https://hub.gamepro.gg/account/subscription');
+        expect(m.html).toContain('https://id.gamepro.gg/account/subscription');
         expect(m.text).not.toMatch(/undefined|\{\{/);
       }
     }

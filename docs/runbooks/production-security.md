@@ -19,8 +19,8 @@
 
 ## Antes de abrir para usuários reais
 
-- [ ] Certificado de `hub.gamepro.gg` emitido (o `ISSUER` definitivo já está configurado).
-- [ ] Provedor de e-mail com SPF, DKIM e DMARC no domínio **remetente** (não é `hub.gamepro.gg`).
+- [ ] Certificado de `id.gamepro.gg` emitido (o `ISSUER` definitivo já está configurado).
+- [ ] Provedor de e-mail com SPF, DKIM e DMARC no domínio **remetente** (não é `id.gamepro.gg`).
 - [ ] Backup do banco de produção decidido e restauração testada.
 - [ ] Admin com RBAC e MFA obrigatória (ainda não implementado).
 - [ ] Alertas de erro/latência (observabilidade da Fase 9).

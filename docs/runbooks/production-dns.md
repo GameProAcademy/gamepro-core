@@ -1,4 +1,4 @@
-# Runbook — DNS de produção (`hub.gamepro.gg`)
+# Runbook — DNS de produção (`id.gamepro.gg`)
 
 > O Claude **não** altera DNS. Este runbook é para o proprietário.
 
@@ -26,7 +26,7 @@ ligado depois, com SSL/TLS em Full (strict); não é necessário.
 1. O Railway tenta validar o TXT sozinho por até 72 h. Passado isso, o Claude usa `retry-domain-certificate`.
 2. O Claude confere (`domain-status`: verified + certificado emitido) e roda os testes pela URL definitiva.
 3. HSTS já é enviado em produção (`max-age=31536000; includeSubDomains`, **sem preload**). O navegador só o
-   aplica a `hub.gamepro.gg` depois de uma resposta HTTPS válida nesse host, ou seja, depois do certificado.
+   aplica a `id.gamepro.gg` depois de uma resposta HTTPS válida nesse host, ou seja, depois do certificado.
    Preload exigiria analisar todo o `gamepro.gg` e não deve ser pedido.
 
 Estado em 15/12/2026: domínio **não verificado**, certificado `VALIDATING_OWNERSHIP`, CNAME e TXT inexistentes.

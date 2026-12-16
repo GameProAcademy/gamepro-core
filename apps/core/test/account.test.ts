@@ -263,7 +263,7 @@ describe('e-mails transacionais', () => {
         // Única imagem permitida: a logo HUB ID servida pelo próprio Core (decisão do dono, 15/12/2026).
         expect(r.html.match(/<img/gi)?.length).toBe(1);
         expect([...r.html.matchAll(/src="([^"]*)"/g)].map((m) => m[1])).toEqual([
-          'https://hub.gamepro.gg/assets/email/gamepro-hub-id-logo-v1.png',
+          'https://id.gamepro.gg/assets/email/gamepro-hub-id-logo-v1.png',
         ]);
       }
     }

@@ -129,7 +129,7 @@ describe('paridade com o template de e-mail do CS2 PRO', () => {
         expect(logoCell(r.html)).toBe(OUR_LOGO_IMG);
         expect(r.html.match(/<img/gi)?.length).toBe(1);
         expect(r.html.match(/src="/gi)?.length).toBe(1);
-        expect(EMAIL_BRAND.logoUrl.startsWith('https://hub.gamepro.gg/assets/email/')).toBe(true);
+        expect(EMAIL_BRAND.logoUrl.startsWith('https://id.gamepro.gg/assets/email/')).toBe(true);
         expect(r.html).not.toContain(CS2_LOGO);
         expect(r.html).toContain(`lang="${l}"`);
         expect(r.html).not.toContain('<b>x</b>');

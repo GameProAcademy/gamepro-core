@@ -12,7 +12,7 @@
 | Região           | us-east4, 1 réplica                                         | us-east4, 1 réplica, limite 0,5 GB / 1 vCPU                                                                |
 | Banco            | Supabase `gamepro-core` (`cmnzbrvyxocsesmklwgw`, us-east-1) | **Neon** `gamepro-core-production` (`steep-sound-93144951`, aws-us-east-1) — `runbooks/neon-production.md` |
 | URL temporária   | `https://core-staging-a5e20f92.up.railway.app`              | `https://core-production-production-cc3ed162.up.railway.app`                                               |
-| Issuer           | a própria URL do staging                                    | `https://hub.gamepro.gg` (definitivo desde o 1º deploy, sem usuários reais)                                |
+| Issuer           | a própria URL do staging                                    | `https://id.gamepro.gg` (definitivo desde o 1º deploy, sem usuários reais)                                 |
 | DNS              | —                                                           | `gamepro.gg` na **Cloudflare** (registrador Spaceship); registros pendentes com o dono                     |
 | E-mail           | `MAIL_TRANSPORT=outbox`                                     | `MAIL_TRANSPORT=outbox` (nada sai)                                                                         |
 
@@ -27,10 +27,10 @@
 
 ## Issuer definitivo antes do DNS
 
-O dono pediu `ISSUER=https://hub.gamepro.gg` desde o início. Como não há usuários nem apps integrados, isso
+O dono pediu `ISSUER=https://id.gamepro.gg` desde o início. Como não há usuários nem apps integrados, isso
 evita trocar o issuer depois (o que invalidaria sessões e tokens). Consequências até o DNS existir:
 
-- o discovery anuncia `issuer: https://hub.gamepro.gg`, com endpoints na URL que recebeu a requisição;
-- links de e-mail e o redirect do painel (`/account/callback`) apontam para `hub.gamepro.gg`, que ainda não
+- o discovery anuncia `issuer: https://id.gamepro.gg`, com endpoints na URL que recebeu a requisição;
+- links de e-mail e o redirect do painel (`/account/callback`) apontam para `id.gamepro.gg`, que ainda não
   resolve: o painel só funciona de ponta a ponta depois do DNS;
-- nenhum app deve ser integrado à produção antes do certificado de `hub.gamepro.gg` ser emitido.
+- nenhum app deve ser integrado à produção antes do certificado de `id.gamepro.gg` ser emitido.

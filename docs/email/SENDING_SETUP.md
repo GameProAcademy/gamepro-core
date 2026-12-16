@@ -50,7 +50,7 @@ Cadastro de teste com `ia@gamepro.academy` (endereço indicado pelo dono) → `v
   a fila do Core tenta de novo com backoff, mas o usuário espera.
 - Os planos Business Starter e Premium têm 1.000 e 3.000 por dia, e DKIM personalizado. Mudar de plano é decisão
   de custo do dono.
-- A logo dos e-mails é carregada de `https://hub.gamepro.gg`; se o Core estiver fora, o e-mail mostra o `alt`.
+- A logo dos e-mails é carregada de `https://id.gamepro.gg`; se o Core estiver fora, o e-mail mostra o `alt`.
 
 ## Railway Hobby bloqueia SMTP de saída → Hostinger Mail API (15/12/2026)
 

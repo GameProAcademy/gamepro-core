@@ -88,7 +88,7 @@ const r2 = await b.request(authorize(pk2.challenge));
 check('client desativado não inicia autorização', r2.status === 400, String(r2.status));
 const fresh = new Browser(base);
 const other = await fresh.request(
-  `/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id: 'gamepro-account', scope: 'openid', redirect_uri: 'https://hub.gamepro.gg/account/callback', state: 's', code_challenge: pk2.challenge, code_challenge_method: 'S256' })}`,
+  `/oauth/authorize?${new URLSearchParams({ response_type: 'code', client_id: 'gamepro-account', scope: 'openid', redirect_uri: 'https://id.gamepro.gg/account/callback', state: 's', code_challenge: pk2.challenge, code_challenge_method: 'S256' })}`,
 );
 const loc2 = location(other);
 const uid2 = new URL(loc2, base).pathname.split('/')[2] ?? '';

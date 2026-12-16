@@ -14,6 +14,8 @@ export type Locale = (typeof LOCALES)[number];
 
 export interface UserRecord {
   id: string;
+  /** Identificador GamePro público (6 caracteres [A-Za-z0-9]). */
+  public_id: string;
   status: 'active' | 'locked' | 'suspended' | 'deleted';
   email: string;
   email_verified: boolean;
@@ -21,6 +23,8 @@ export interface UserRecord {
   preferred_locale: Locale;
   mfa_email_enabled: boolean;
   created_at: string;
+  /** País (ISO 3166-1 alfa-2) ou null. */
+  country: string | null;
 }
 
 export const registrationSchema = z.object({
@@ -28,6 +32,13 @@ export const registrationSchema = z.object({
   password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
   displayName: z.string().trim().min(1).max(80),
   locale: z.enum(LOCALES),
+  country: z.preprocess(
+    (v) => (v === '' || v === null ? undefined : v),
+    z
+      .string()
+      .regex(/^[A-Z]{2}$/)
+      .optional(),
+  ),
 });
 export type Registration = z.infer<typeof registrationSchema>;
 
@@ -36,8 +47,8 @@ export function normalizeEmail(email: string): string {
 }
 
 const SELECT_USER = `
-  select u.id, u.status, e.email, (e.verified_at is not null) as email_verified,
-         p.display_name, p.preferred_locale, u.mfa_email_enabled, u.created_at
+  select u.id, u.public_id, u.status, e.email, (e.verified_at is not null) as email_verified,
+         p.display_name, p.preferred_locale, u.mfa_email_enabled, u.created_at, p.country
     from users u
     join user_emails e on e.user_id = u.id and e.is_primary
     join user_profiles p on p.user_id = u.id`;
@@ -54,6 +65,14 @@ export function maskEmail(email: string): string {
   const head = local.slice(0, 1);
   const tail = local.length > 2 ? local.slice(-1) : '';
   return `${head}***${tail}@${domain}`;
+}
+
+export async function findUserByPublicId(
+  db: Db,
+  publicId: string,
+): Promise<UserRecord | undefined> {
+  if (!/^[A-Za-z0-9]{6}$/.test(publicId)) return undefined;
+  return one<UserRecord>(db, `${SELECT_USER} where u.public_id = $1`, [publicId]);
 }
 
 export async function findUserById(db: Db, id: string): Promise<UserRecord | undefined> {
@@ -75,8 +94,8 @@ export async function registerUser(db: Db, input: Registration): Promise<Registe
     const user = await one<{ id: string }>(tx, 'insert into users default values returning id');
     if (!user) throw new Error('Falha ao criar usuário');
     await tx.query(
-      'insert into user_profiles (user_id, display_name, preferred_locale) values ($1, $2, $3)',
-      [user.id, input.displayName, input.locale],
+      'insert into user_profiles (user_id, display_name, preferred_locale, country) values ($1, $2, $3, $4)',
+      [user.id, input.displayName, input.locale, input.country ?? null],
     );
     await tx.query(
       `insert into user_emails (user_id, email, email_normalized, is_primary) values ($1, $2, $3, true)`,
@@ -121,7 +140,7 @@ export async function authenticate(db: Db, email: string, password: string): Pro
  */
 export async function createPasswordlessUser(
   db: Db,
-  input: { email: string; displayName: string; locale: Locale },
+  input: { email: string; displayName: string; locale: Locale; country?: string },
 ): Promise<string | null> {
   const email = input.email.trim();
   const normalized = normalizeEmail(email);
@@ -133,8 +152,13 @@ export async function createPasswordlessUser(
   const user = await one<{ id: string }>(db, 'insert into users default values returning id');
   if (!user) throw new Error('Falha ao criar usuário');
   await db.query(
-    'insert into user_profiles (user_id, display_name, preferred_locale) values ($1, $2, $3)',
-    [user.id, input.displayName.trim().slice(0, 80) || 'GamePro', input.locale],
+    'insert into user_profiles (user_id, display_name, preferred_locale, country) values ($1, $2, $3, $4)',
+    [
+      user.id,
+      input.displayName.trim().slice(0, 80) || 'GamePro',
+      input.locale,
+      input.country ?? null,
+    ],
   );
   await db.query(
     `insert into user_emails (user_id, email, email_normalized, is_primary) values ($1, $2, $3, true)`,
