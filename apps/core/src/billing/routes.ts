@@ -127,7 +127,12 @@ export function registerBillingRoutes(
     const userId = await bearerUser(provider, db, req);
     if (!userId) return unauthorized(reply);
     const entitlements = await effectiveEntitlements(db, userId);
-    return reply.header('cache-control', 'no-store').send({ user: userId, entitlements });
+    const [u] = await db.query<{ public_id: string }>('select public_id from users where id = $1', [
+      userId,
+    ]);
+    return reply
+      .header('cache-control', 'no-store')
+      .send({ user: userId, gamepro_id: u?.public_id, entitlements });
   });
 
   app.get(
@@ -143,14 +148,24 @@ export function registerBillingRoutes(
           .send({ error: 'invalid_client' });
       }
       if (appKey !== appId) return reply.code(403).send({ error: 'forbidden' });
-      const user = (req.query as { user?: unknown }).user;
-      if (typeof user !== 'string' || !/^[0-9a-f-]{36}$/i.test(user)) {
-        return reply.code(400).send({ error: 'bad_request' });
-      }
-      const entitlements = await effectiveEntitlements(db, user, appId);
-      return reply
-        .header('cache-control', 'no-store')
-        .send({ user, app: appId, active: entitlements.length > 0, entitlements });
+      // `user`: o `sub` (UUID) ou o Identificador GamePro de 6 caracteres.
+      const raw = (req.query as { user?: unknown }).user;
+      const byUuid = typeof raw === 'string' && /^[0-9a-f-]{36}$/i.test(raw);
+      const byPublic = typeof raw === 'string' && /^[A-Za-z0-9]{6}$/.test(raw);
+      if (!byUuid && !byPublic) return reply.code(400).send({ error: 'bad_request' });
+      const [u] = await db.query<{ id: string; public_id: string }>(
+        `select id, public_id from users where ${byUuid ? 'id = $1::uuid' : 'public_id = $1'}`,
+        [raw],
+      );
+      const user = u?.id ?? (byUuid ? String(raw) : '');
+      const entitlements = u ? await effectiveEntitlements(db, u.id, appId) : [];
+      return reply.header('cache-control', 'no-store').send({
+        user,
+        gamepro_id: u?.public_id ?? null,
+        app: appId,
+        active: entitlements.length > 0,
+        entitlements,
+      });
     },
   );
 

@@ -4,6 +4,7 @@ import { LANGUAGE_NAMES, t } from '../i18n/messages.js';
 import { LOCALES } from '../identity/users.js';
 import { heroRadar, icon, stateIcon } from '../ui/art.js';
 import { bt } from '../i18n/billing-messages.js';
+import { currentReturnPath } from '../lib/request-context.js';
 
 export { ID_CSS } from '../ui/styles.js';
 
@@ -35,6 +36,9 @@ function document(title: string, lang: string, content: string): string {
 <title>${escapeHtml(title === 'GamePro ID' ? title : `${title} · GamePro ID`)}</title>
 <link rel="preload" href="/assets/fonts/chakra-petch-700-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/id.css">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/icon/favicon-32.png">
+<link rel="apple-touch-icon" href="/assets/icon/apple-touch-icon.png">
 </head>
 <body>
 <a class="skip" href="#main">${lang.startsWith('pt') ? 'Ir para o conteúdo' : lang === 'es' ? 'Ir al contenido' : lang === 'fr' ? 'Aller au contenu' : 'Skip to content'}</a>
@@ -44,13 +48,44 @@ ${content}
 </html>`;
 }
 
+/**
+ * Seletor de idioma idêntico ao do CS2 PRO (gamepro.network, `LanguageSelector`): mesma ordem de idiomas,
+ * mesmas bandeiras (flag-icons), gatilho com globo + bandeira + nome + seta, menu alinhado à direita com o
+ * item atual marcado. Sem JavaScript (o site não roda script: CSP `default-src 'none'`), com `<details>`.
+ * A escolha vai para o cookie `gamepro_locale` (e para o perfil, se houver sessão).
+ */
+const SELECTOR_LOCALES: { value: Locale; flag: string }[] = [
+  { value: 'pt-BR', flag: 'br' },
+  { value: 'en', flag: 'us' },
+  { value: 'es', flag: 'es' },
+  { value: 'fr', flag: 'fr' },
+  { value: 'pt-PT', flag: 'pt' },
+];
+const flagImg = (code: string) =>
+  `<img class="flag" src="/assets/flags/${code}.svg" alt="" aria-hidden="true" width="640" height="480" decoding="async" draggable="false">`;
+const GLOBE = `<svg class="lang-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`;
+const CHEVRON = `<svg class="lang-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+const CHECK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>`;
+
+export function languageSelector(locale: Locale): string {
+  const current = SELECTOR_LOCALES.find((l) => l.value === locale) ?? SELECTOR_LOCALES[0];
+  const next = encodeURIComponent(currentReturnPath());
+  const label = tr(locale, 'language');
+  const items = SELECTOR_LOCALES.map((l) => {
+    const selected = l.value === locale;
+    return `<a class="lang-item" role="option" aria-selected="${selected}" data-state="${selected ? 'checked' : 'unchecked'}" lang="${escapeHtml(l.value)}" hreflang="${escapeHtml(l.value)}" href="/locale/${encodeURIComponent(l.value)}?next=${next}"><span class="lang-check">${selected ? CHECK : ''}</span><span class="lang-item-text">${flagImg(l.flag)}${escapeHtml(LANGUAGE_NAMES[l.value])}</span></a>`;
+  }).join('');
+  return `<details class="lang-select"><summary class="lang-trigger" aria-label="${label}" aria-haspopup="listbox">${GLOBE}<span class="lang-value">${flagImg(current?.flag ?? 'br')}<span class="lang-label">${escapeHtml(LANGUAGE_NAMES[current?.value ?? 'pt-BR'])}</span></span>${CHEVRON}</summary><div class="lang-menu" role="listbox" aria-label="${label}">${items}</div></details>`;
+}
+
 function topbar(locale: Locale): string {
   return `<header class="topbar">
   <a class="brand" href="/?lang=${encodeURIComponent(locale)}" aria-label="GamePro HUB ID"><img class="brand-logo" src="/assets/brand/gamepro-logo.png" alt="" width="130" height="28"><span class="brand-hub">HUB ID</span></a>
-  <nav class="apps" aria-label="${tr(locale, 'ecosystem')}">
+  <div class="topbar-right"><nav class="apps" aria-label="${tr(locale, 'ecosystem')}">
     <span class="chip">CS2 PRO</span><span class="chip">Academy</span><span class="chip">Community</span>
     <span class="chip"><span class="chip-dot" aria-hidden="true"></span>${tr(locale, 'statusOnline')}</span>
   </nav>
+  ${languageSelector(locale)}</div>
 </header>`;
 }
 
@@ -99,7 +134,7 @@ export function homePage(locale: Locale): string {
   const l = encodeURIComponent(locale);
   const langs = LOCALES.map(
     (code) =>
-      `<a href="/?lang=${encodeURIComponent(code)}" hreflang="${escapeHtml(code)}" lang="${escapeHtml(code)}"${code === locale ? ' aria-current="true" class="active"' : ''}>${escapeHtml(LANGUAGE_NAMES[code])}</a>`,
+      `<a href="/locale/${encodeURIComponent(code)}?next=%2F" hreflang="${escapeHtml(code)}" lang="${escapeHtml(code)}"${code === locale ? ' aria-current="true" class="active"' : ''}>${escapeHtml(LANGUAGE_NAMES[code])}</a>`,
   ).join('');
   const app = (name: string, key: MessageKey) =>
     `<li><span class="app-name">${escapeHtml(name)}</span><span class="app-desc">${tr(locale, key)}</span></li>`;

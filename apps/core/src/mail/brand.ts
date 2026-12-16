@@ -6,7 +6,7 @@
  * /assets/email/. Nome versionado (-v1): ao trocar a arte, gere -v2 para clientes de e-mail não reaproveitarem
  * a imagem antiga em cache.
  */
-export const HUB_ORIGIN = 'https://hub.gamepro.gg';
+export const HUB_ORIGIN = 'https://id.gamepro.gg';
 
 export const EMAIL_BRAND = {
   logoUrl: `${HUB_ORIGIN}/assets/email/gamepro-hub-id-logo-v1.png`,

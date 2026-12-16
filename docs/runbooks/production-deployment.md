@@ -14,7 +14,7 @@ roles, TLS e limites do plano em `runbooks/neon-production.md`.
 | ------------------------------ | ----------- | --------------------------------------------------------------------------- | --------------------- |
 | `NODE_ENV`                     | sim         | `production`                                                                | fixo                  |
 | `PORT`                         | sim         | `8080` (porta do domínio Railway)                                           | fixo                  |
-| `ISSUER`                       | sim         | temporário `https://<prod>.up.railway.app`; depois `https://hub.gamepro.gg` | Railway / DNS         |
+| `ISSUER`                       | sim         | temporário `https://<prod>.up.railway.app`; depois `https://id.gamepro.gg` | Railway / DNS         |
 | `DATABASE_URL`                 | sim         | Supabase **de produção**, role `core_app`                                   | Supabase produção     |
 | `DATABASE_SSL`                 | sim         | `true`                                                                      | fixo                  |
 | `DATABASE_SSL_CA`              | sim         | `supabase`                                                                  | CA pública versionada |

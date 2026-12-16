@@ -2,6 +2,10 @@ import type { Locale } from '../identity/users.js';
 import { LOCALES } from '../identity/users.js';
 
 const pt_BR = {
+  countryLabel: 'País',
+  countrySave: 'Salvar país',
+  countrySaved: 'País atualizado.',
+  countryUnset: 'Não informado',
   signInTitle: 'Entrar no GamePro ID',
   signInLead: 'Use sua conta GamePro para acessar {app}.',
   registerTitle: 'Criar conta GamePro',
@@ -130,6 +134,8 @@ type Messages = typeof pt_BR;
 
 const pt_PT: Messages = {
   ...pt_BR,
+  countrySave: 'Guardar país',
+  countryUnset: 'Não indicado',
   signInTitle: 'Iniciar sessão no GamePro ID',
   signInLead: 'Utilize a sua conta GamePro para aceder a {app}.',
   registerTitle: 'Criar conta GamePro',
@@ -251,6 +257,10 @@ const pt_PT: Messages = {
 };
 
 const en: Messages = {
+  countryLabel: 'Country',
+  countrySave: 'Save country',
+  countrySaved: 'Country updated.',
+  countryUnset: 'Not set',
   signInTitle: 'Sign in to GamePro ID',
   signInLead: 'Use your GamePro account to access {app}.',
   registerTitle: 'Create a GamePro account',
@@ -378,6 +388,10 @@ const en: Messages = {
 };
 
 const es: Messages = {
+  countryLabel: 'País',
+  countrySave: 'Guardar país',
+  countrySaved: 'País actualizado.',
+  countryUnset: 'Sin indicar',
   signInTitle: 'Inicia sesión en GamePro ID',
   signInLead: 'Usa tu cuenta GamePro para acceder a {app}.',
   registerTitle: 'Crear una cuenta GamePro',
@@ -506,6 +520,10 @@ const es: Messages = {
 };
 
 const fr: Messages = {
+  countryLabel: 'Pays',
+  countrySave: 'Enregistrer le pays',
+  countrySaved: 'Pays mis à jour.',
+  countryUnset: 'Non renseigné',
   signInTitle: 'Se connecter à GamePro ID',
   signInLead: 'Utilisez votre compte GamePro pour accéder à {app}.',
   registerTitle: 'Créer un compte GamePro',

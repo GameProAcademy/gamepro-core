@@ -456,6 +456,7 @@ async function applyCheckout(
       email,
       displayName: cs.customer_details?.name ?? email.split('@')[0] ?? 'GamePro',
       locale,
+      country,
     });
     if (created) {
       status = 'linked';
@@ -529,6 +530,13 @@ async function applyCheckout(
       outcome: status === 'conflict' ? 'denied' : 'success',
       metadata: { status, method, event: event.id },
     });
+  }
+  // País do perfil vem da cobrança quando o usuário ainda não informou (nunca sobrescreve a escolha dele).
+  if (status === 'linked' && linkUser && country) {
+    await tx.query('update user_profiles set country = $2 where user_id = $1 and country is null', [
+      linkUser,
+      country,
+    ]);
   }
   // Grants dependem do vínculo: reavalia as assinaturas deste cliente.
   const subs = await tx.query<{ stripe_subscription_id: string; access_status: AccessStatus }>(

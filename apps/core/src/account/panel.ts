@@ -1,11 +1,13 @@
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { LOCALE_COOKIE, safeNext } from '../lib/request-context.js';
+import { countryName, countryOptions, isCountry } from '../i18n/countries.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
 import type { Db } from '../db/db.js';
 import { createMfaChallenge, MFA_CODE_TTL_MINUTES, verifyMfaChallenge } from '../identity/mfa.js';
 import type { Locale, UserRecord } from '../identity/users.js';
-import { findUserById, maskEmail } from '../identity/users.js';
+import { findUserById, LOCALES, maskEmail } from '../identity/users.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { resolveLocale, t } from '../i18n/messages.js';
 import { accountPage, alertBox, escapeHtml, primaryButton } from '../interaction/html.js';
@@ -85,6 +87,34 @@ export function registerAccountPanel(
     return user;
   }
 
+  // Seletor de idioma (topo de todas as páginas): grava o cookie e, com sessão, o idioma do perfil.
+  app.get('/locale/:code', async (req, reply) => {
+    const code = LOCALES.find((l) => l === (req.params as { code: string }).code);
+    const next = safeNext((req.query as { next?: unknown }).next);
+    if (!code) return reply.redirect(next, 303);
+    const cookie = [
+      `${LOCALE_COOKIE}=${encodeURIComponent(code)}`,
+      'Path=/',
+      'Max-Age=31536000',
+      'SameSite=Lax',
+      ...(opts.production ? ['Secure'] : []),
+    ].join('; ');
+    // Só navegação vinda do próprio site altera o perfil (um link de outro site muda no máximo o cookie).
+    if (req.headers['sec-fetch-site'] === 'same-origin') {
+      const user = await currentUser(req, reply);
+      if (user && user.preferred_locale !== code) {
+        await db.query('update user_profiles set preferred_locale = $2 where user_id = $1', [
+          user.id,
+          code,
+        ]);
+      }
+    }
+    return reply
+      .header('set-cookie', cookie)
+      .header('cache-control', 'no-store')
+      .redirect(next, 303);
+  });
+
   app.get('/account/login', async (req, reply) => {
     const state = randomBytes(24).toString('base64url');
     const challenge = createHash('sha256').update(randomBytes(32)).digest('base64url');
@@ -128,7 +158,7 @@ export function registerAccountPanel(
     return reply.redirect('/account', 303);
   });
 
-  function overview(user: UserRecord, locale: Locale): string {
+  function overview(user: UserRecord, locale: Locale, notice?: string): string {
     const tr = (k: MessageKey) => escapeHtml(t(locale, k));
     const verified = user.email_verified
       ? `<span class="badge badge-ok">${tr('verifiedYes')}</span>`
@@ -136,13 +166,25 @@ export function registerAccountPanel(
     const mfa = user.mfa_email_enabled
       ? `<span class="badge badge-ok">${tr('mfaStatusOn')}</span>`
       : `<span class="badge badge-warn">${tr('mfaStatusOff')}</span>`;
+    const country = user.country
+      ? escapeHtml(countryName(user.country, locale))
+      : `<span class="hint">${tr('countryUnset')}</span>`;
     return `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h1>${escapeHtml(user.display_name)}</h1></div>
+${notice ?? ''}
 <dl class="kv">
-  <dt>${tr('accountId')}</dt><dd><code>${escapeHtml(user.id)}</code></dd>
+  <dt>${tr('accountId')}</dt><dd><code class="gp-id">${escapeHtml(user.public_id)}</code></dd>
+  <dt>${tr('countryLabel')}</dt><dd>${country}</dd>
   <dt>${tr('emailLabel')}</dt><dd>${escapeHtml(user.email)} ${verified}</dd>
   <dt>${tr('memberSince')}</dt><dd>${escapeHtml(formatDate(new Date(user.created_at), locale))}</dd>
   <dt>${tr('navSecurity')}</dt><dd>${mfa}</dd>
-</dl>`;
+</dl>
+<section class="card-block">
+  <h2>${tr('countryLabel')}</h2>
+  <form class="inline-form" method="post" action="/account/profile/country?lang=${encodeURIComponent(locale)}">
+    <label for="country">${tr('countryLabel')}<select id="country" name="country" autocomplete="country"><option value="">—</option>${countryOptions(locale, user.country)}</select></label>
+    <button class="btn btn-ghost" type="submit">${tr('countrySave')}</button>
+  </form>
+</section>`;
   }
 
   function security(
@@ -192,6 +234,44 @@ ${notice ? alertBox(notice.kind, t(locale, notice.key)) : ''}
       page(locale, 'overview', t(locale, 'accountTitle'), overview(user, locale)),
     );
   });
+
+  app.post(
+    '/account/profile/country',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const user = await requireUser(req, reply);
+      if (!user) return reply;
+      if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
+      const locale = localeFor(req, user);
+      const raw = (req.body as { country?: unknown } | undefined)?.country;
+      const country = raw === '' ? null : isCountry(raw) ? raw : undefined;
+      if (country === undefined) return reply.code(400).send({ error: 'bad_request' });
+      await db.query('update user_profiles set country = $2 where user_id = $1', [
+        user.id,
+        country,
+      ]);
+      await audit(db, {
+        actorUserId: user.id,
+        actorType: 'user',
+        action: 'account.profile.country',
+        targetType: 'user',
+        targetId: user.id,
+        outcome: 'success',
+        ip: req.ip,
+      });
+      const fresh = (await findUserById(db, user.id)) ?? user;
+      return send(
+        reply,
+        200,
+        page(
+          locale,
+          'overview',
+          t(locale, 'accountTitle'),
+          overview(fresh, locale, alertBox('success', t(locale, 'countrySaved'))),
+        ),
+      );
+    },
+  );
 
   app.get('/account/security', async (req, reply) => {
     const user = await requireUser(req, reply);

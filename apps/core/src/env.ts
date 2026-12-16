@@ -49,7 +49,20 @@ const schema = z.object({
   BILLING_LEGACY_IMPORT: z.enum(['enabled', 'disabled']).default('disabled'),
   /** Dias de carência em `past_due` (decisão do dono: 7). */
   BILLING_GRACE_DAYS: z.coerce.number().int().min(0).max(30).default(7),
+  /**
+   * Hosts antigos do GamePro ID (ex.: hub.gamepro.gg), separados por vírgula: redirecionam (308) para o
+   * ISSUER. O webhook da Stripe e as imagens dos e-mails continuam respondendo neles (a Stripe não segue
+   * redirects e e-mails antigos apontam para lá).
+   */
+  LEGACY_HOSTS: z
+    .string()
+    .regex(/^[a-z0-9.-]+(,[a-z0-9.-]+)*$/)
+    .optional(),
 });
+
+export function legacyHosts(env: Pick<Env, 'LEGACY_HOSTS'>): string[] {
+  return (env.LEGACY_HOSTS ?? '').split(',').filter(Boolean);
+}
 
 export function stripeWebhookSecrets(env: Pick<Env, 'STRIPE_WEBHOOK_SECRET'>): string[] {
   return (env.STRIPE_WEBHOOK_SECRET ?? '')

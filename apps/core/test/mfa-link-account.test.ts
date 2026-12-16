@@ -94,7 +94,13 @@ describe('painel da conta', () => {
     const page = await b.request('/account');
     expect(page.status).toBe(200);
     const html = await page.text();
-    expect(html).toContain(id);
+    const [u] = await h.db.query<{ public_id: string }>(
+      'select public_id from users where id = $1',
+      [id],
+    );
+    expect(u?.public_id).toMatch(/^[A-Za-z0-9]{6}$/);
+    expect(html).toContain(`<code class="gp-id">${u?.public_id}</code>`);
+    expect(html).not.toContain(id); // o UUID interno não aparece mais no painel
     expect(html).toContain('panel@example.com');
     expect(html).toContain('class="account"');
   });
