@@ -86,6 +86,13 @@
     - Painel com pagar fatura, atualizar cartão, trocar plano e cancelar por deep links do portal, mais reativar
       e PDF.
     - `plan_type` e `legacy_status` em `/v1/me/subscriptions`.
+    - **Produção em `9aa89ef`** (deploy `baa60ff3`, 16/12 06:11 UTC, aprovação do dono às 03:10 BRT). Migration
+      0008 aplicada; 33 tabelas, todas com RLS; usuários e auditoria preservados. A venda pelo Core continua
+      fechada (`checkout_enabled=false`) até a Academy ler os direitos do Core.
+    - #42 (`c0c1925`): todos os países de língua espanhola recebem `es` (pedido do dono). Está no staging; a
+      produção depende de aprovação.
+    - O portal Live usa a configuração padrão (a mesma do WordPress): cancelar, cartão e faturas ligados; troca
+      de plano desligada. Uma configuração própria do Core depende de decisão do dono.
 
 ## Regras do dono para este projeto
 
