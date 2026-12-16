@@ -1,5 +1,6 @@
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { LOCALE_COOKIE, safeNext } from '../lib/request-context.js';
+import { registerViewer } from '../admin/viewer.js';
 import { isCountry } from '../i18n/countries.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
@@ -16,7 +17,10 @@ import {
   countryField,
   countryLabel,
   escapeHtml,
+  hudCard,
+  hudHead,
   primaryButton,
+  statTiles,
 } from '../interaction/html.js';
 import { audit } from '../lib/audit.js';
 import { sameOriginRequest } from '../lib/same-origin.js';
@@ -63,7 +67,9 @@ export function registerAccountPanel(
     const session = await provider.Session.get(ctx);
     if (!session.accountId) return null;
     const user = await findUserById(db, session.accountId);
-    return user && user.status === 'active' ? user : null;
+    if (!user || user.status !== 'active') return null;
+    await registerViewer(db, user);
+    return user;
   }
 
   function localeFor(req: FastifyRequest, user?: UserRecord | null): Locale {
@@ -167,31 +173,52 @@ export function registerAccountPanel(
 
   function overview(user: UserRecord, locale: Locale, notice?: string): string {
     const tr = (k: MessageKey) => escapeHtml(t(locale, k));
-    const verified = user.email_verified
-      ? `<span class="badge badge-ok">${tr('verifiedYes')}</span>`
-      : `<span class="badge badge-warn">${tr('verifiedNo')}</span>`;
-    const mfa = user.mfa_email_enabled
-      ? `<span class="badge badge-ok">${tr('mfaStatusOn')}</span>`
-      : `<span class="badge badge-warn">${tr('mfaStatusOff')}</span>`;
+    const badge = (ok: boolean, yes: MessageKey, no: MessageKey) =>
+      `<span class="badge ${ok ? 'badge-ok' : 'badge-warn'}">${tr(ok ? yes : no)}</span>`;
     const country = user.country
       ? countryLabel(locale, user.country)
       : `<span class="hint">${tr('countryUnset')}</span>`;
-    return `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h1>${escapeHtml(user.display_name)}</h1></div>
+    const since = escapeHtml(formatDate(new Date(user.created_at), locale));
+    return `${hudHead('GamePro ID // ' + t(locale, 'profileSection'), user.display_name, `${tr('memberSince')}: ${since}`, 'A SITE')}
 ${notice ?? ''}
-<dl class="kv">
+${statTiles([
+  {
+    icon: 'id',
+    label: t(locale, 'tileId'),
+    value: `<code class="gp-id">${escapeHtml(user.public_id)}</code>`,
+    tone: 'ct',
+  },
+  { icon: 'globe', label: t(locale, 'tileCountry'), value: country },
+  {
+    icon: 'mail',
+    label: t(locale, 'tileEmail'),
+    value: badge(user.email_verified, 'verifiedYes', 'verifiedNo'),
+    tone: user.email_verified ? 'ok' : 'warn',
+  },
+  {
+    icon: 'shield',
+    label: t(locale, 'tileSecurity'),
+    value: badge(user.mfa_email_enabled, 'mfaStatusOn', 'mfaStatusOff'),
+    tone: user.mfa_email_enabled ? 'ok' : 't',
+  },
+])}
+${hudCard(
+  t(locale, 'accountSection'),
+  `<dl class="kv">
+  <dt>${tr('emailLabel')}</dt><dd>${escapeHtml(user.email)}</dd>
   <dt>${tr('accountId')}</dt><dd><code class="gp-id">${escapeHtml(user.public_id)}</code></dd>
-  <dt>${tr('countryLabel')}</dt><dd>${country}</dd>
-  <dt>${tr('emailLabel')}</dt><dd>${escapeHtml(user.email)} ${verified}</dd>
-  <dt>${tr('memberSince')}</dt><dd>${escapeHtml(formatDate(new Date(user.created_at), locale))}</dd>
-  <dt>${tr('navSecurity')}</dt><dd>${mfa}</dd>
-</dl>
-<section class="card-block">
-  <h2>${tr('countryLabel')}</h2>
-  <form class="country-form" method="post" action="/account/profile/country?lang=${encodeURIComponent(locale)}">
+  <dt>${tr('memberSince')}</dt><dd>${since}</dd>
+</dl>`,
+  { icon: 'id', tag: 'CT SPAWN' },
+)}
+${hudCard(
+  t(locale, 'countryLabel'),
+  `<form class="country-form" method="post" action="/account/profile/country?lang=${encodeURIComponent(locale)}">
     ${countryField(locale, user.country)}
     <button class="btn btn-ghost" type="submit">${tr('countrySave')}</button>
-  </form>
-</section>`;
+  </form>`,
+  { icon: 'globe', tag: 'MID' },
+)}`;
   }
 
   function security(
@@ -204,21 +231,36 @@ ${notice ?? ''}
     const status = user.mfa_email_enabled
       ? `<span class="badge badge-ok">${tr('mfaStatusOn')}</span>`
       : `<span class="badge badge-warn">${tr('mfaStatusOff')}</span>`;
-    return `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h1>${tr('securityTitle')}</h1></div>
+    return `${hudHead('GamePro ID // ' + t(locale, 'navSecurity'), t(locale, 'securityTitle'), undefined, 'B SITE')}
 ${notice ? alertBox(notice.kind, t(locale, notice.key)) : ''}
-<section class="card-block">
-  <h2>${tr('mfaTitle')}</h2>
-  <p>${status}</p>
-  <p class="hint">${tr('mfaEnableLead')}</p>
+${statTiles([
+  {
+    icon: 'shield',
+    label: t(locale, 'mfaTitle'),
+    value: status,
+    tone: user.mfa_email_enabled ? 'ok' : 't',
+  },
+  {
+    icon: 'mail',
+    label: t(locale, 'tileEmail'),
+    value: `<span class="badge ${user.email_verified ? 'badge-ok' : 'badge-warn'}">${tr(user.email_verified ? 'verifiedYes' : 'verifiedNo')}</span>`,
+    tone: user.email_verified ? 'ok' : 'warn',
+  },
+])}
+${hudCard(
+  t(locale, 'mfaTitle'),
+  `<p class="hint">${tr('mfaEnableLead')}</p>
   <form method="post" action="/account/security/mfa/start?lang=${encodeURIComponent(locale)}">
     <input type="hidden" name="action" value="${action}">
     <button class="btn${action === 'disable' ? ' btn-ghost' : ''}" type="submit">${tr(action === 'enable' ? 'mfaEnable' : 'mfaDisable')}</button>
-  </form>
-</section>
-<section class="card-block">
-  <h2>${tr('password')}</h2>
-  <a class="btn btn-ghost" href="/account/password/forgot?lang=${encodeURIComponent(locale)}">${tr('changePasswordLink')}</a>
-</section>`;
+  </form>`,
+  { icon: 'shield', tag: 'DEFUSE' },
+)}
+${hudCard(
+  t(locale, 'password'),
+  `<a class="btn btn-ghost" href="/account/password/forgot?lang=${encodeURIComponent(locale)}">${tr('changePasswordLink')}</a>`,
+  { icon: 'key', tag: 'LOCKDOWN' },
+)}`;
   }
 
   function page(locale: Locale, active: 'overview' | 'security', title: string, content: string) {

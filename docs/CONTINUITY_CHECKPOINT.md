@@ -111,6 +111,13 @@
   - `script-src 'self'` (só `/assets/id.js`);
   - CSS e JS com versão por hash na URL.
 
+- **16/12 — Administração de membros + visual HUD nas páginas internas** (PR deste ramo):
+  - `/account/admin` (painel) e `/account/admin/members`: lista, busca e filtros, IP de cadastro e último
+    IP, bloquear e desbloquear com motivo (encerra sessões), criar membro com convite, sessões, notas, CSV,
+    auditoria.
+  - Migration 0010 e papéis `user_admin`/`user_support`. Ver `docs/runbooks/members-admin.md`.
+  - Correção do campo País (layout em coluna).
+
 ## Regras do dono para este projeto
 
 - Nunca operar o Lovable; não tocar no banco Lovable do CS2 PRO; não misturar com a infra da Academy.

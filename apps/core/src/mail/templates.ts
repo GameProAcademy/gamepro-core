@@ -24,7 +24,7 @@ import {
   type BillingTemplate,
 } from './billing-templates.js';
 
-export type LinkTemplate = 'verify_email' | 'password_reset' | 'login_link';
+export type LinkTemplate = 'verify_email' | 'password_reset' | 'login_link' | 'account_invite';
 export type CodeTemplate = 'mfa_code';
 export type NoticeTemplate = 'password_changed' | 'mfa_enabled' | 'mfa_disabled';
 export type TemplateName = LinkTemplate | CodeTemplate | NoticeTemplate | BillingTemplate;
@@ -96,6 +96,19 @@ const FALLBACK: Record<Locale, string> = {
 
 const LINK: Record<Locale, Record<LinkTemplate, LinkCopy>> = {
   'pt-BR': {
+    account_invite: {
+      subject: 'Sua conta GamePro ID está pronta',
+      preheader: 'A equipe GamePro criou sua conta. Defina sua senha para entrar.',
+      title: 'Sua conta GamePro ID está pronta',
+      intro:
+        'A equipe GamePro criou uma conta GamePro ID para este e-mail. Defina sua senha para entrar no CS2 PRO, na GamePro Academy e na Community.',
+      cta: 'Definir minha senha',
+      fallbackIntro: FALLBACK['pt-BR'],
+      security:
+        'O link vale por 72 horas e só pode ser usado uma vez. Ninguém da GamePro vai pedir sua senha.',
+      footer:
+        'Se você não esperava este e-mail, ignore-o: sem definir a senha, ninguém entra na conta.',
+    },
     verify_email: {
       subject: 'Confirme seu e-mail — GamePro ID',
       preheader: 'Falta um clique para confirmar sua conta GamePro.',
@@ -134,6 +147,19 @@ const LINK: Record<Locale, Record<LinkTemplate, LinkCopy>> = {
     },
   },
   'pt-PT': {
+    account_invite: {
+      subject: 'A sua conta GamePro ID está pronta',
+      preheader: 'A equipa GamePro criou a sua conta. Defina a sua palavra-passe para entrar.',
+      title: 'A sua conta GamePro ID está pronta',
+      intro:
+        'A equipa GamePro criou uma conta GamePro ID para este e-mail. Defina a sua palavra-passe para entrar no CS2 PRO, na GamePro Academy e na Community.',
+      cta: 'Definir a minha palavra-passe',
+      fallbackIntro: FALLBACK['pt-PT'],
+      security:
+        'A ligação é válida durante 72 horas e só pode ser usada uma vez. Ninguém da GamePro lhe vai pedir a palavra-passe.',
+      footer:
+        'Se não esperava este e-mail, ignore-o: sem definir a palavra-passe, ninguém entra na conta.',
+    },
     verify_email: {
       subject: 'Confirme o seu e-mail — GamePro ID',
       preheader: 'Falta um clique para confirmar a sua conta GamePro.',
@@ -173,6 +199,19 @@ const LINK: Record<Locale, Record<LinkTemplate, LinkCopy>> = {
     },
   },
   en: {
+    account_invite: {
+      subject: 'Your GamePro ID account is ready',
+      preheader: 'The GamePro team created your account. Set your password to sign in.',
+      title: 'Your GamePro ID account is ready',
+      intro:
+        'The GamePro team created a GamePro ID account for this email. Set your password to sign in to CS2 PRO, GamePro Academy and the Community.',
+      cta: 'Set my password',
+      fallbackIntro: FALLBACK.en,
+      security:
+        'The link is valid for 72 hours and can be used only once. Nobody from GamePro will ever ask for your password.',
+      footer:
+        "If you weren't expecting this email, ignore it: without setting a password, nobody can sign in.",
+    },
     verify_email: {
       subject: 'Confirm your email — GamePro ID',
       preheader: 'One click left to confirm your GamePro account.',
@@ -211,6 +250,19 @@ const LINK: Record<Locale, Record<LinkTemplate, LinkCopy>> = {
     },
   },
   es: {
+    account_invite: {
+      subject: 'Tu cuenta GamePro ID está lista',
+      preheader: 'El equipo GamePro creó tu cuenta. Define tu contraseña para entrar.',
+      title: 'Tu cuenta GamePro ID está lista',
+      intro:
+        'El equipo GamePro creó una cuenta GamePro ID para este correo. Define tu contraseña para entrar en CS2 PRO, GamePro Academy y la Community.',
+      cta: 'Definir mi contraseña',
+      fallbackIntro: FALLBACK.es,
+      security:
+        'El enlace es válido durante 72 horas y solo puede usarse una vez. Nadie de GamePro te pedirá tu contraseña.',
+      footer:
+        'Si no esperabas este correo, ignóralo: sin definir la contraseña, nadie entra en la cuenta.',
+    },
     verify_email: {
       subject: 'Confirma tu correo — GamePro ID',
       preheader: 'Falta un clic para confirmar tu cuenta GamePro.',
@@ -249,6 +301,20 @@ const LINK: Record<Locale, Record<LinkTemplate, LinkCopy>> = {
     },
   },
   fr: {
+    account_invite: {
+      subject: 'Votre compte GamePro ID est prêt',
+      preheader:
+        'L’équipe GamePro a créé votre compte. Définissez votre mot de passe pour vous connecter.',
+      title: 'Votre compte GamePro ID est prêt',
+      intro:
+        'L’équipe GamePro a créé un compte GamePro ID pour cette adresse. Définissez votre mot de passe pour accéder à CS2 PRO, GamePro Academy et la Community.',
+      cta: 'Définir mon mot de passe',
+      fallbackIntro: FALLBACK.fr,
+      security:
+        'Le lien est valable 72 heures et ne peut être utilisé qu’une fois. Personne chez GamePro ne vous demandera votre mot de passe.',
+      footer:
+        'Si vous n’attendiez pas cet e-mail, ignorez-le : sans mot de passe défini, personne ne peut se connecter.',
+    },
     verify_email: {
       subject: 'Confirmez votre e-mail — GamePro ID',
       preheader: 'Plus qu’un clic pour confirmer votre compte GamePro.',

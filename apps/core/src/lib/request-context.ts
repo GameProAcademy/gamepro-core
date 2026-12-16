@@ -9,6 +9,27 @@ interface RequestInfo {
   method: string;
   /** Caminho + query da requisição atual (para o seletor de idioma voltar à mesma página). */
   url: string;
+  /** Quem está logado nas páginas da conta (cartão do jogador e atalhos de admin na barra lateral). */
+  viewer?: Viewer;
+}
+
+export interface Viewer {
+  displayName: string;
+  publicId: string;
+  country: string | null;
+  emailVerified: boolean;
+  mfa: boolean;
+  /** Atalhos administrativos que o papel permite. */
+  admin: { members: boolean; billing: boolean };
+}
+
+export function setViewer(viewer: Viewer): void {
+  const info = storage.getStore();
+  if (info) info.viewer = viewer;
+}
+
+export function currentViewer(): Viewer | undefined {
+  return storage.getStore()?.viewer;
 }
 
 const storage = new AsyncLocalStorage<RequestInfo>();

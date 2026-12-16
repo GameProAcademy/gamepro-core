@@ -5,9 +5,9 @@ import { ID_JS } from '../ui/script.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { LANGUAGE_NAMES, t } from '../i18n/messages.js';
 import { LOCALES } from '../identity/users.js';
-import { heroRadar, icon, stateIcon } from '../ui/art.js';
+import { heroRadar, hexAvatar, icon, stateIcon, type Icon } from '../ui/art.js';
 import { bt } from '../i18n/billing-messages.js';
-import { currentReturnPath } from '../lib/request-context.js';
+import { currentReturnPath, currentViewer } from '../lib/request-context.js';
 import { countryName, countryOptions } from '../i18n/countries.js';
 
 export { ID_CSS } from '../ui/styles.js';
@@ -35,7 +35,7 @@ function tr(locale: Locale, key: MessageKey, vars?: Record<string, string>): str
   return escapeHtml(t(locale, key, vars));
 }
 
-function document(title: string, lang: string, content: string): string {
+function document(title: string, lang: string, content: string, variant?: 'app'): string {
   return `<!doctype html>
 <html lang="${escapeHtml(lang)}">
 <head>
@@ -52,9 +52,9 @@ function document(title: string, lang: string, content: string): string {
 <link rel="apple-touch-icon" href="/assets/icon/apple-touch-icon.png">
 <script src="/assets/id.js?v=${JS_VERSION}" defer></script>
 </head>
-<body>
+<body${variant === 'app' ? ' class="app"' : ''}>
 <a class="skip" href="#main">${lang.startsWith('pt') ? 'Ir para o conteúdo' : lang === 'es' ? 'Ir al contenido' : lang === 'fr' ? 'Aller au contenu' : 'Skip to content'}</a>
-<div class="backdrop" aria-hidden="true"></div>
+<div class="backdrop" aria-hidden="true">${variant === 'app' ? '<span class="bg-grid"></span><span class="bg-radar"></span><span class="bg-scan"></span><span class="bg-noise"></span>' : ''}</div>
 ${content}
 </body>
 </html>`;
@@ -198,36 +198,63 @@ ${footer(opts.locale)}`,
 }
 
 /** Painel da conta: navegação lateral + conteúdo amplo (empilha no mobile). */
+export type AccountSection = 'overview' | 'security' | 'subscription' | 'admin' | 'members';
+
+/** Cartão do jogador no topo da barra lateral (dados do usuário logado nesta requisição). */
+function playerCard(locale: Locale): string {
+  const v = currentViewer();
+  if (!v) return '';
+  const steps = [v.emailVerified, v.mfa, Boolean(v.country)].filter(Boolean).length;
+  const pct = Math.round((steps / 3) * 100);
+  const flag = v.country
+    ? `<img class="flag" src="/assets/flags/${escapeHtml(v.country.toLowerCase())}.svg" alt="" aria-hidden="true" width="640" height="480">`
+    : '';
+  return `<section class="player-card panel" aria-label="${tr(locale, 'playerCard')}">
+  <div class="pc-top">${hexAvatar(v.displayName)}<div class="pc-id"><strong class="pc-name">${escapeHtml(v.displayName)}</strong>
+  <span class="pc-meta">${flag}<span class="presence"><i aria-hidden="true"></i>${tr(locale, 'presenceOnline')}</span></span></div></div>
+  <button class="gp-chip" type="button" data-copy="${escapeHtml(v.publicId)}" data-copied="${tr(locale, 'copied')}" aria-label="${tr(locale, 'copyId')}: ${escapeHtml(v.publicId)}"><span class="gp-chip-k">ID</span><code>${escapeHtml(v.publicId)}</code>${icon('copy')}</button>
+  <div class="xp" title="${tr(locale, 'profileHint')}"><div class="xp-head"><span>${tr(locale, 'profileLevel')}</span><b>${pct}%</b></div><div class="xp-track"><div class="xp-fill xp-${pct}"></div></div></div>
+</section>`;
+}
+
 export function accountPage(opts: {
   locale: Locale;
-  active: 'overview' | 'security' | 'subscription';
+  active: AccountSection;
   title: string;
   content: string;
   signOutHref: string;
 }): string {
   const l = encodeURIComponent(opts.locale);
-  const item = (
-    key: 'overview' | 'security',
-    href: string,
-    label: MessageKey,
-    ic: 'rank' | 'shield',
-  ) =>
-    `<a class="nav-item${opts.active === key ? ' active' : ''}" href="${href}?lang=${l}"${opts.active === key ? ' aria-current="page"' : ''}>${icon(ic)}${tr(opts.locale, label)}</a>`;
+  const v = currentViewer();
+  const item = (key: AccountSection, href: string, label: string, ic: Icon) =>
+    `<a class="nav-item${opts.active === key ? ' active' : ''}" href="${href}${href.includes('?') ? '&' : '?'}lang=${l}"${opts.active === key ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
+  const adminItems =
+    v && (v.admin.members || v.admin.billing)
+      ? `<span class="eyebrow nav-group">${tr(opts.locale, 'navAdmin')}</span>
+    ${v.admin.members ? item('admin', '/account/admin', tr(opts.locale, 'navAdminHome'), 'grid') : ''}
+    ${v.admin.members ? item('members', '/account/admin/members', tr(opts.locale, 'navMembers'), 'users') : ''}
+    ${v.admin.billing ? `<a class="nav-item" href="/admin/subscriptions">${icon('card')}<span>${tr(opts.locale, 'navBilling')}</span></a>` : ''}`
+      : '';
   return document(
     opts.title,
     opts.locale,
     `${topbar(opts.locale)}
 <main id="main" class="account">
-  <nav class="side-nav panel" aria-label="${tr(opts.locale, 'accountTitle')}">
-    <span class="eyebrow">${tr(opts.locale, 'accountTitle')}</span>
-    ${item('overview', '/account', 'navOverview', 'rank')}
-    ${item('security', '/account/security', 'navSecurity', 'shield')}
-    <a class="nav-item${opts.active === 'subscription' ? ' active' : ''}" href="/account/subscription?lang=${l}"${opts.active === 'subscription' ? ' aria-current="page"' : ''}>${icon('link')}${escapeHtml(bt(opts.locale, 'nav'))}</a>
-    <a class="nav-item" href="${escapeHtml(opts.signOutHref)}">${icon('arrow')}${tr(opts.locale, 'signOut')}</a>
+  <aside class="side">
+    ${playerCard(opts.locale)}
+    <nav class="side-nav panel" aria-label="${tr(opts.locale, 'accountTitle')}">
+    <span class="eyebrow nav-group">${tr(opts.locale, 'accountTitle')}</span>
+    ${item('overview', '/account', tr(opts.locale, 'navOverview'), 'target')}
+    ${item('security', '/account/security', tr(opts.locale, 'navSecurity'), 'shield')}
+    ${item('subscription', '/account/subscription', escapeHtml(bt(opts.locale, 'nav')), 'card')}
+    ${adminItems}
+    <a class="nav-item nav-exit" href="${escapeHtml(opts.signOutHref)}">${icon('power')}<span>${tr(opts.locale, 'signOut')}</span></a>
   </nav>
-  <section class="panel hud-corners rise account-content">${opts.content}</section>
+  </aside>
+  <section class="panel hud-corners account-content stagger">${opts.content}</section>
 </main>
 ${footer(opts.locale)}`,
+    'app',
   );
 }
 
@@ -274,9 +301,10 @@ export function adminPage(opts: {
     <span class="hint mono">${escapeHtml(opts.user)}</span>
     <a class="nav-item" href="/oauth/logout?client_id=gamepro-account">${icon('arrow')}Sair</a>
   </nav>
-  <section class="panel admin-content">${opts.content}</section>
+  <section class="panel admin-content stagger">${opts.content}</section>
 </main>
 ${footer('pt-BR')}`,
+    'app',
   );
 }
 
@@ -318,4 +346,39 @@ export function countryField(locale: Locale, selected?: string | null, id = 'cou
 /** Bandeira (SVG) + nome do país no idioma da página. */
 export function countryLabel(locale: Locale, code: string): string {
   return `<span class="country-name"><img class="flag" src="/assets/flags/${escapeHtml(code.toLowerCase())}.svg" alt="" aria-hidden="true" width="640" height="480">${escapeHtml(countryName(code, locale))}</span>`;
+}
+
+/** Cabeçalho de página interna: rótulo tático, título neon e linha de varredura. */
+export function hudHead(eyebrow: string, title: string, sub?: string, tag?: string): string {
+  return `<header class="hud-head">
+  <span class="eyebrow">${escapeHtml(eyebrow)}</span>
+  <h1 class="neon-title">${escapeHtml(title)}</h1>
+  ${sub ? `<p class="hud-sub">${sub}</p>` : ''}
+  ${tag ? `<span class="callout" aria-hidden="true">${escapeHtml(tag)}</span>` : ''}
+  <span class="scanline" aria-hidden="true"></span>
+</header>`;
+}
+
+/** Faixa de indicadores (estilo placar/HUD). `value` já vem em HTML seguro. */
+export function statTiles(
+  items: { icon: Icon; label: string; value: string; tone?: 'ok' | 'warn' | 'ct' | 't' }[],
+): string {
+  return `<div class="stat-tiles">${items
+    .map(
+      (i) =>
+        `<div class="stat-tile${i.tone ? ` tone-${i.tone}` : ''}"><span class="st-icon">${icon(i.icon)}</span><span class="st-k">${escapeHtml(i.label)}</span><span class="st-v">${i.value}</span></div>`,
+    )
+    .join('')}</div>`;
+}
+
+/** Bloco de conteúdo com ícone e rótulo de canto (callout de mapa). */
+export function hudCard(
+  title: string,
+  body: string,
+  opts: { icon?: Icon; tag?: string } = {},
+): string {
+  return `<section class="card-block hud-card">
+  <div class="hc-head">${opts.icon ? `<span class="hc-icon">${icon(opts.icon)}</span>` : ''}<h2>${escapeHtml(title)}</h2>${opts.tag ? `<span class="hc-tag">${escapeHtml(opts.tag)}</span>` : ''}</div>
+  ${body}
+</section>`;
 }

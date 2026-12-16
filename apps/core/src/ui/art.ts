@@ -95,7 +95,33 @@ export function brandMark(): string {
 </svg>`;
 }
 
-type Icon = 'shield' | 'link' | 'bolt' | 'alert' | 'check' | 'info' | 'arrow' | 'lock' | 'rank';
+export type Icon =
+  | 'shield'
+  | 'link'
+  | 'bolt'
+  | 'alert'
+  | 'check'
+  | 'info'
+  | 'arrow'
+  | 'lock'
+  | 'rank'
+  | 'users'
+  | 'userPlus'
+  | 'ban'
+  | 'power'
+  | 'mail'
+  | 'key'
+  | 'globe'
+  | 'clock'
+  | 'search'
+  | 'note'
+  | 'crown'
+  | 'grid'
+  | 'download'
+  | 'id'
+  | 'card'
+  | 'copy'
+  | 'target';
 
 const ICON_PATHS: Record<Icon, string> = {
   shield:
@@ -108,6 +134,27 @@ const ICON_PATHS: Record<Icon, string> = {
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
   rank: '<path d="M5 9l7-5 7 5M5 14l7-5 7 5M5 19l7-5 7 5"/>',
+  users:
+    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5.5 6.5-5.5s5.7 2.1 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.8c1.9.8 3.1 2.6 3.5 5.2"/>',
+  userPlus:
+    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.4 3.4-5.5 6.5-5.5s5.7 2.1 6.5 5.5"/><path d="M19 8v6M16 11h6"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  power: '<path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1011.4 0"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6 8.5-6"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/>',
+  globe:
+    '<circle cx="12" cy="12" r="9"/><path d="M12 3a14 14 0 000 18 14 14 0 000-18"/><path d="M3 12h18"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  note: '<path d="M5 3h10l4 4v14H5z"/><path d="M15 3v4h4M8 12h8M8 16h6"/>',
+  crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8z"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M4 20h16"/>',
+  id: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 16.5c.6-1.6 1.9-2.5 3.5-2.5s2.9.9 3.5 2.5M15 10h3M15 13h3"/>',
+  card: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
+  target:
+    '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/>',
 };
 
 export function icon(name: Icon, cls = ''): string {
@@ -123,4 +170,20 @@ export function stateIcon(kind: 'success' | 'error' | 'info'): string {
         ? '<path d="M32 20v15M32 42h.01"/>'
         : '<path d="M32 29v14M32 21h.01"/>';
   return `<svg class="state-icon state-${kind}" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="32" cy="32" r="28" stroke-opacity=".35"/><circle cx="32" cy="32" r="20"/>${inner}</svg>`;
+}
+
+/** Avatar hexagonal (estilo insígnia) com as iniciais; o anel neon gira lentamente. */
+export function hexAvatar(name: string, size: 'lg' | 'sm' = 'lg'): string {
+  const initials =
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w[0] ?? '')
+      .join('')
+      .toUpperCase()
+      .replace(/[^\p{L}\p{N}]/gu, '') || 'GP';
+  return `<span class="hex-avatar hex-${size}" aria-hidden="true"><svg viewBox="0 0 100 100" focusable="false"><polygon class="hex-ring" points="50,3 91,26.5 91,73.5 50,97 9,73.5 9,26.5"/><polygon class="hex-core" points="50,12 83,31 83,69 50,88 17,69 17,31"/></svg><b>${initials
+    .slice(0, 2)
+    .replace(/[&<>"']/g, '')}</b></span>`;
 }
