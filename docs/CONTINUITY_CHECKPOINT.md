@@ -94,6 +94,15 @@
     - O portal Live usa a configuração padrão (a mesma do WordPress): cancelar, cartão e faturas ligados; troca
       de plano desligada. Uma configuração própria do Core depende de decisão do dono.
 
+- **16/12, 07:08 UTC — produção em `edb64e6`** (deploy `ceeceb75`, aprovação do dono às 03:45 BRT):
+  - **Domínio novo: `https://id.gamepro.gg`** (`ISSUER`). `hub.gamepro.gg` responde 308 para o domínio novo
+    (`LEGACY_HOSTS`), exceto o webhook e as imagens de e-mail. DNS na Cloudflare: CNAME `id` e TXT
+    `_railway-verify.id`. O webhook Live da Stripe aponta para `id.gamepro.gg`. Ver
+    `docs/runbooks/domain-id-gamepro.md`.
+  - Seletor de idioma igual ao do CS2 PRO no topo e ícone do site.
+  - Migration 0009: `users.public_id` (6 caracteres [A-Za-z0-9], claim `gamepro_id`); o `sub` segue o UUID.
+  - País no cadastro, no perfil e vindo da Stripe.
+
 ## Regras do dono para este projeto
 
 - Nunca operar o Lovable; não tocar no banco Lovable do CS2 PRO; não misturar com a infra da Academy.
