@@ -77,3 +77,12 @@ Chamada: `POST https://api.mail.hostinger.com/api/v1/mailboxes/{id}/send` com `A
 JSON leva `to[]`, `subject`, `html`, `text` e `displayName`. A resposta `204` significa aceito para entrega; `429`
 é limite de envio, e a fila tenta de novo. Código: `apps/core/src/mail/outbox.ts` (`createHostingerApiSender`).
 Testes: `apps/core/test/mail-hostinger.test.ts`.
+
+### Validação (16/12/2026)
+
+| Ambiente                                | Envio                                                                                    | Log de saída da Hostinger                                                         |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| staging (deploy `860fd0a8`)             | e-mail de teste para `ia@gamepro.academy`, `sent` às 01:50:49 UTC; cópia em `INBOX.Sent` | Delivered às 01:51:00, `250 2.0.0 Ok: queued as 4jpxhh402tz4yg9`, `is_spam=false` |
+| produção (`4a8f4c7`, deploy `2824c8bd`) | `verify_email` de `ia@gamepro.academy`, recolocado na fila, `sent` às 01:56:45 UTC       | Delivered às 01:56:55, `250 2.0.0 Ok: queued as 4jpxqW3rWVz4wpW`, `is_spam=false` |
+
+Os 16 e-mails antigos da produção ficam `held` e não são enviados: o worker só envia `pending`.

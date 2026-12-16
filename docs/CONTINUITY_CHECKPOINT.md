@@ -68,7 +68,9 @@
     Migrations 0005–0007 aplicadas e `STRIPE_MODE=live`. O billing segue inerte: não há chave Live nem webhook
     Live. Ativá-lo segue `docs/subscriptions/production-activation.md` a partir do passo 2, com aprovação.
   - MFA do admin é opcional (decisão do dono, #33).
-  - Papel `super_admin` para `ia@gamepro.academy`: a conta ainda não existe no staging nem na produção.
+  - **E-mail:** o Railway Hobby bloqueia SMTP de saída. Produção e staging enviam pela Hostinger Mail API
+    (`MAIL_TRANSPORT=hostinger_api`, #35). Produção em `4a8f4c7` (deploy `2824c8bd`); entrega confirmada no log
+    da Hostinger. `ia@gamepro.academy` é `super_admin` na produção (auditoria id 60).
   - Nunca tocar no webhook do WordPress (`we_1TN9KAH3Z2Dy2a3YU8N8m01M`) sem aprovação.
 
 ## Regras do dono para este projeto
