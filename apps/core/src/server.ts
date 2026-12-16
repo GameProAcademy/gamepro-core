@@ -2,6 +2,7 @@ import { loadEnv, mailConfigFromEnv } from './env.js';
 import { createPgDb, sslFromEnv } from './db/pg.js';
 import { buildApp } from './app.js';
 import { createSender, drainOutbox } from './mail/outbox.js';
+import { countryOfIp } from './lib/geoip.js';
 import {
   expireGracePeriods,
   processPendingEvents,
@@ -29,6 +30,9 @@ const billingCtx: BillingContext = {
   mail: mailConfigFromEnv(env),
   legacyCustomerEmails: env.BILLING_LEGACY_EMAILS === 'true',
 };
+// Carrega a base IP → país em segundo plano (só pré-seleciona o país no cadastro).
+setTimeout(() => countryOfIp('1.1.1.1'), 1_000).unref();
+
 const billingTimer = setInterval(() => {
   processPendingEvents(db, { graceDays: env.BILLING_GRACE_DAYS, ctx: billingCtx })
     .then(() => sendGraceReminders(db, new Date(), billingCtx))

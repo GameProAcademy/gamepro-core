@@ -15,6 +15,7 @@ import type { BillingRuntime } from './billing/checkout.js';
 import type { BillingContext } from './billing/notify.js';
 import { createStripeApi, type StripeApi } from './billing/stripe-api.js';
 import { ID_CSS } from './interaction/html.js';
+import { ID_JS } from './ui/script.js';
 import { loadFont } from './ui/fonts.js';
 import { loadImage } from './ui/images.js';
 import { registerAccountRoutes } from './account/routes.js';
@@ -102,6 +103,8 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       directives: {
         defaultSrc: ["'none'"],
         styleSrc: ["'self'"],
+        // Só /assets/id.js (do próprio domínio, sem inline): seletores e medidor de senha.
+        scriptSrc: ["'self'"],
         fontSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
         formAction: ["'self'", ...(production ? [] : ['http:'])],
@@ -154,6 +157,13 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       return reply.send(img.body);
     });
   }
+  app.get('/assets/id.js', async (_req, reply) =>
+    reply
+      .type('text/javascript; charset=utf-8')
+      .header('cache-control', 'public, max-age=3600')
+      .header('x-content-type-options', 'nosniff')
+      .send(ID_JS),
+  );
   app.get('/favicon.ico', async (_req, reply) => {
     const img = await loadImage('icon/favicon.ico');
     if (!img) return reply.code(404).send();

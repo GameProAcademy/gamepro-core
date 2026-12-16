@@ -5,6 +5,7 @@ import { LOCALES } from '../identity/users.js';
 import { heroRadar, icon, stateIcon } from '../ui/art.js';
 import { bt } from '../i18n/billing-messages.js';
 import { currentReturnPath } from '../lib/request-context.js';
+import { countryName, countryOptions } from '../i18n/countries.js';
 
 export { ID_CSS } from '../ui/styles.js';
 
@@ -39,6 +40,7 @@ function document(title: string, lang: string, content: string): string {
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="/assets/icon/favicon-32.png">
 <link rel="apple-touch-icon" href="/assets/icon/apple-touch-icon.png">
+<script src="/assets/id.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">${lang.startsWith('pt') ? 'Ir para o conteúdo' : lang === 'es' ? 'Ir al contenido' : lang === 'fr' ? 'Aller au contenu' : 'Skip to content'}</a>
@@ -51,7 +53,8 @@ ${content}
 /**
  * Seletor de idioma idêntico ao do CS2 PRO (gamepro.network, `LanguageSelector`): mesma ordem de idiomas,
  * mesmas bandeiras (flag-icons), gatilho com globo + bandeira + nome + seta, menu alinhado à direita com o
- * item atual marcado. Sem JavaScript (o site não roda script: CSP `default-src 'none'`), com `<details>`.
+ * item atual marcado. Gatilho compacto (globo + bandeira + seta, nome só para leitores de tela), como no
+ * cabeçalho do CS2 PRO. Funciona sem JS (`<details>`); /assets/id.js fecha ao clicar fora e com Esc.
  * A escolha vai para o cookie `gamepro_locale` (e para o perfil, se houver sessão).
  */
 const SELECTOR_LOCALES: { value: Locale; flag: string }[] = [
@@ -265,4 +268,44 @@ export function adminPage(opts: {
 </main>
 ${footer('pt-BR')}`,
   );
+}
+
+/**
+ * Senha + repetir senha lado a lado, com barra de força e requisitos (preenchidos ao vivo por /assets/id.js;
+ * sem JS, a barra fica oculta e o servidor valida). Requisito mínimo: 8 caracteres.
+ */
+export function passwordFields(locale: Locale, labelKey: MessageKey = 'password'): string {
+  const levels = JSON.stringify([
+    '',
+    t(locale, 'pwLevel1'),
+    t(locale, 'pwLevel2'),
+    t(locale, 'pwLevel3'),
+    t(locale, 'pwLevel4'),
+  ]);
+  const rule = (key: string, label: MessageKey) =>
+    `<li data-rule="${key}"><span class="rule-dot" aria-hidden="true"></span>${tr(locale, label)}</li>`;
+  return `<div class="pw-grid">
+  <div class="field"><label for="password">${tr(locale, labelKey)}</label>
+  <input id="password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" aria-describedby="pw-hint"></div>
+  <div class="field"><label for="passwordConfirm">${tr(locale, 'passwordConfirm')}</label>
+  <input id="passwordConfirm" name="passwordConfirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
+</div>
+<p class="hint pw-mismatch" data-mismatch hidden role="alert">${tr(locale, 'passwordMismatch')}</p>
+<div class="pw-meter" data-password-meter data-level="0" data-labels="${escapeHtml(levels)}" hidden>
+  <div class="meter-track"><div class="meter-fill"></div></div>
+  <span class="meter-label" aria-live="polite"></span>
+  <ul class="pw-rules">${rule('length', 'pwRuleLength')}${rule('case', 'pwRuleCase')}${rule('digit', 'pwRuleDigit')}${rule('symbol', 'pwRuleSymbol')}${rule('long', 'pwRuleLong')}</ul>
+</div>
+<span class="hint" id="pw-hint">${tr(locale, 'passwordHint')}</span>`;
+}
+
+/** Campo de país: `<select>` nativo (funciona sem JS) que /assets/id.js troca por busca com bandeiras. */
+export function countryField(locale: Locale, selected?: string | null, id = 'country'): string {
+  return `<div class="field"><label for="${id}">${tr(locale, 'countryLabel')}</label>
+  <select id="${id}" name="country" autocomplete="country" data-flag-select data-search="${tr(locale, 'countrySearch')}"><option value="">—</option>${countryOptions(locale, selected)}</select></div>`;
+}
+
+/** Bandeira (SVG) + nome do país no idioma da página. */
+export function countryLabel(locale: Locale, code: string): string {
+  return `<span class="country-name"><img class="flag" src="/assets/flags/${escapeHtml(code.toLowerCase())}.svg" alt="" aria-hidden="true" width="640" height="480">${escapeHtml(countryName(code, locale))}</span>`;
 }

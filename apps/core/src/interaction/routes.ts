@@ -8,7 +8,6 @@ import {
   authenticate,
   findUserByEmail,
   findUserById,
-  LOCALES,
   maskEmail,
   registerUser,
   registrationSchema,
@@ -24,10 +23,19 @@ import { consumeToken, issueToken, peekToken } from '../identity/tokens.js';
 import { enqueueEmail } from '../mail/outbox.js';
 import { sendVerificationEmail } from '../account/routes.js';
 import type { MailConfig } from '../mail/outbox.js';
-import { countryOptions, isCountry } from '../i18n/countries.js';
-import { LANGUAGE_NAMES, resolveLocale, t } from '../i18n/messages.js';
+import { isCountry } from '../i18n/countries.js';
+import { countryOfIp } from '../lib/geoip.js';
+import { resolveLocale, t } from '../i18n/messages.js';
 import type { MessageKey } from '../i18n/messages.js';
-import { alertBox, authPage, escapeHtml, primaryButton, statePage } from './html.js';
+import {
+  alertBox,
+  authPage,
+  countryField,
+  escapeHtml,
+  passwordFields,
+  primaryButton,
+  statePage,
+} from './html.js';
 
 type Interaction = Awaited<ReturnType<Provider['interactionDetails']>>;
 type Mode = 'login' | 'register';
@@ -50,10 +58,6 @@ function renderForm(
   const emailField = `<div class="field"><label for="email">${tr('email')}</label>
     <input id="email" name="email" type="email" autocomplete="email" required maxlength="254" value="${escapeHtml(email)}"></div>`;
   if (mode === 'register') {
-    const options = LOCALES.map(
-      (l) =>
-        `<option value="${l}"${l === locale ? ' selected' : ''}>${escapeHtml(LANGUAGE_NAMES[l])}</option>`,
-    ).join('');
     return authPage({
       locale,
       title: t(locale, 'registerTitle'),
@@ -63,13 +67,9 @@ function renderForm(
          <div class="field"><label for="displayName">${tr('displayName')}</label>
          <input id="displayName" name="displayName" autocomplete="nickname" required maxlength="80"></div>
          ${emailField}
-         <div class="field"><label for="password">${tr('password')}</label>
-         <input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="128" aria-describedby="pw-hint">
-         <span class="hint" id="pw-hint">${tr('passwordHint')}</span></div>
-         <div class="field"><label for="locale">${tr('language')}</label>
-         <select id="locale" name="locale">${options}</select></div>
-         <div class="field"><label for="country">${tr('countryLabel')}</label>
-         <select id="country" name="country" autocomplete="country"><option value="">—</option>${countryOptions(locale, country)}</select></div>
+         ${passwordFields(locale)}
+         <input type="hidden" name="locale" value="${escapeHtml(locale)}">
+         ${countryField(locale, country)}
          ${primaryButton(t(locale, 'createAccount'))}
        </form>
        <p class="alt">${tr('haveAccount')} <a href="${base}">${tr('signIn')}</a></p>`,
@@ -93,10 +93,13 @@ function renderForm(
   });
 }
 
-/** País sugerido no cadastro: cabeçalho de geolocalização da Cloudflare, se houver. O usuário pode trocar. */
+/**
+ * País sugerido no cadastro pela geolocalização do visitante: cabeçalho da Cloudflare, se houver; senão a
+ * base local de IP → país (`lib/geoip.ts`). Só pré-seleciona: o usuário pode trocar.
+ */
 function suggestedCountry(req: FastifyRequest): string | undefined {
   const raw = req.headers['cf-ipcountry'];
-  const code = typeof raw === 'string' ? raw.toUpperCase() : undefined;
+  const code = typeof raw === 'string' ? raw.toUpperCase() : countryOfIp(req.ip);
   return isCountry(code) ? code : undefined;
 }
 
@@ -567,7 +570,10 @@ export function registerInteractionRoutes(
       }
       const locale = localeOf(req, interaction);
       const parsed = registrationSchema.safeParse(req.body);
-      if (!parsed.success) {
+      const confirm = (req.body as { passwordConfirm?: unknown } | undefined)?.passwordConfirm;
+      const mismatch =
+        parsed.success && typeof confirm === 'string' && confirm !== parsed.data.password;
+      if (!parsed.success || mismatch) {
         const email = (req.body as { email?: unknown } | undefined)?.email;
         return reply
           .code(422)
@@ -578,8 +584,9 @@ export function registerInteractionRoutes(
               locale,
               await appName(interaction),
               'register',
-              'invalidForm',
+              mismatch ? 'passwordMismatch' : 'invalidForm',
               typeof email === 'string' ? email.slice(0, 254) : '',
+              suggestedCountry(req),
             ),
           );
       }

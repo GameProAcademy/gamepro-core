@@ -54,7 +54,11 @@ describe('design system GamePro/CS2', () => {
   it('nenhum estilo inline, script ou recurso externo (CSP e sem hotlink)', async () => {
     const html = await (await loginPage('pt-BR')).text();
     expect(html).not.toMatch(/\sstyle=/i);
-    expect(html).not.toMatch(/<script/i);
+    // Só o script externo do próprio domínio; nada inline.
+    expect([...html.matchAll(/<script[^>]*>/gi)].map((m) => m[0])).toEqual([
+      '<script src="/assets/id.js" defer>',
+    ]);
+    expect(html).not.toMatch(/<script>|<script[^>]*>[^<]+<\/script>/i);
     expect(html).not.toMatch(/\s(src|href)="https?:\/\//i);
   });
 

@@ -57,23 +57,24 @@ describe('seletor de idioma (idêntico ao do CS2 PRO)', () => {
     expect(order).toEqual(['pt-BR', 'en', 'es', 'fr', 'pt-PT']);
     expect(html).toMatch(/aria-selected="true" data-state="checked" lang="fr"/);
     expect(html).toContain('/assets/flags/fr.svg');
+    // Gatilho compacto como no cabeçalho do CS2 PRO: o nome fica só para leitores de tela.
     expect(html).toContain('<span class="lang-label">Français</span>');
     expect(html).toContain('aria-label="Langue"');
     expect(html).toContain('href="/locale/es?next=%2F"');
-    expect(html).not.toMatch(/<script/i);
     // Também nas telas de login (OIDC) e da conta.
     const login = await fetch(`${h.base}/account/login?lang=en`, { redirect: 'manual' });
     expect(login.status).toBe(303);
   });
 
   it('bandeiras e ícone são servidos com tipo certo e sem execução', async () => {
-    for (const c of ['br', 'us', 'es', 'fr', 'pt']) {
+    for (const c of ['br', 'us', 'es', 'fr', 'pt', 'de', 'jp', 'co']) {
       const r = await fetch(`${h.base}/assets/flags/${c}.svg`);
       expect(r.status).toBe(200);
       expect(r.headers.get('content-type')).toContain('image/svg+xml');
       expect(r.headers.get('content-security-policy')).toContain("default-src 'none'");
     }
-    expect((await fetch(`${h.base}/assets/flags/de.svg`)).status).toBe(404);
+    expect((await fetch(`${h.base}/assets/flags/zz.svg`)).status).toBe(404);
+    expect((await fetch(`${h.base}/assets/flags/..%2Fbrand%2Fgamepro-logo.png`)).status).toBe(404);
     const ico = await fetch(`${h.base}/favicon.ico`);
     expect(ico.status).toBe(200);
     expect(ico.headers.get('content-type')).toContain('image/x-icon');
@@ -225,5 +226,87 @@ describe('domínio antigo → id', () => {
     const img = await rawGet('/assets/email/gamepro-hub-id-logo-v1.png', 'hub.example.test');
     expect(img.status).toBe(200);
     expect((await rawGet('/', new URL(h.base).host)).status).toBe(200);
+  });
+});
+
+describe('cadastro: idioma do topo, país pela geolocalização, senha dupla com medidor', () => {
+  async function registerPage(headers: Record<string, string>, lang = 'es') {
+    const b = new Browser(h.base);
+    const res = await b.request(
+      authorizeUrl({
+        client_id: 'cs2pro-web',
+        code_challenge: pkcePair().challenge,
+        ui_locales: lang,
+      }),
+    );
+    const loc = location(res);
+    const uid = new URL(loc, h.base).pathname.split('/')[2] ?? '';
+    const page = await b.request(`${loc}${loc.includes('?') ? '&' : '?'}mode=register`, {
+      headers,
+    });
+    return { b, uid, html: await page.text() };
+  }
+
+  it('sem seletor de idioma no formulário (vale o do topo); país pré-selecionado pelo IP; campos de senha lado a lado', async () => {
+    const { html } = await registerPage({ 'x-forwarded-for': '177.70.0.1' });
+    expect(html).not.toContain('<select id="locale"');
+    expect(html).toContain('<input type="hidden" name="locale" value="es">');
+    expect(html).toContain('<option value="BR" selected>');
+    expect(html).toContain('data-flag-select');
+    expect(html).toContain('class="pw-grid"');
+    expect(html).toContain('name="passwordConfirm"');
+    expect(html).toContain('data-password-meter');
+    expect(html).toContain('Mínimo 8 caracteres');
+    const pt = await registerPage({ 'x-forwarded-for': '2.80.0.1' });
+    expect(pt.html).toContain('<option value="PT" selected>');
+  });
+
+  it('senhas diferentes: 422 com aviso; senha de 8 caracteres iguais: conta criada no idioma do topo', async () => {
+    const { b, uid } = await registerPage({});
+    const bad = await b.post(`/interaction/${uid}/register`, {
+      displayName: 'Lu',
+      email: 'senha8@example.com',
+      password: 'abcdefgh',
+      passwordConfirm: 'abcdefgX',
+      locale: 'es',
+      country: 'ES',
+    });
+    expect(bad.status).toBe(422);
+    expect(await bad.text()).toContain('Las contraseñas no coinciden.');
+    const ok = await b.post(`/interaction/${uid}/register`, {
+      displayName: 'Lu',
+      email: 'senha8@example.com',
+      password: 'abcdefgh',
+      passwordConfirm: 'abcdefgh',
+      locale: 'es',
+      country: 'ES',
+    });
+    expect(ok.status).toBe(303);
+    const [p] = await h.db.query<{ preferred_locale: string; country: string }>(
+      `select p.preferred_locale, p.country from user_profiles p join user_emails e on e.user_id = p.user_id
+        where e.email_normalized = 'senha8@example.com'`,
+    );
+    expect(p).toMatchObject({ preferred_locale: 'es', country: 'ES' });
+  });
+
+  it('script do site: externo, do próprio domínio, liberado só por script-src self', async () => {
+    const js = await fetch(`${h.base}/assets/id.js`);
+    expect(js.status).toBe(200);
+    expect(js.headers.get('content-type')).toContain('text/javascript');
+    const body = await js.text();
+    expect(body).toContain('data-flag-select');
+    expect(body).toContain('data-password-meter');
+    const page = await fetch(`${h.base}/`);
+    const csp = page.headers.get('content-security-policy') ?? '';
+    expect(csp).toContain("script-src 'self'");
+    expect(csp).not.toContain('unsafe-inline');
+  });
+
+  it('painel mostra a bandeira ao lado do país', async () => {
+    const b = await login('pais@example.com');
+    const html = await (await b.request('/account?lang=pt-BR')).text();
+    expect(html).toMatch(
+      /<span class="country-name"><img class="flag" src="\/assets\/flags\/br\.svg"/,
+    );
   });
 });
