@@ -95,8 +95,22 @@ export function registerSubscriptionAccountRoutes(
     // Economia do anual frente a 12 mensalidades do mesmo mercado (mesma moeda e mesmo rótulo na Stripe).
     const market = (p: (typeof prices)[number]) =>
       `${p.stripe_product_id}|${p.currency}|${p.nickname ?? ''}`;
+    // Só compara quando o mercado tem exatamente um mensal e um anual (sem rótulo, dois preços na mesma
+    // moeda — ex.: USD EUA e USD LATAM — seriam ambíguos e dariam uma economia falsa).
+    const count = new Map<string, number>();
+    for (const p of prices) {
+      const k = `${market(p)}|${p.recurring_interval}`;
+      count.set(k, (count.get(k) ?? 0) + 1);
+    }
     const monthly = new Map(
-      prices.filter((p) => p.recurring_interval === 'month').map((p) => [market(p), p.unit_amount]),
+      prices
+        .filter(
+          (p) =>
+            p.recurring_interval === 'month' &&
+            count.get(`${market(p)}|month`) === 1 &&
+            count.get(`${market(p)}|year`) === 1,
+        )
+        .map((p) => [market(p), p.unit_amount]),
     );
     const saving = (p: (typeof prices)[number]): string => {
       if (p.recurring_interval !== 'year') return '';

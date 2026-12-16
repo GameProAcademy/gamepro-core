@@ -488,3 +488,32 @@ describe('receita "Assinatura Cancelada" + painel do assinante (Customer Portal)
     expect(html).toContain('Em aberto');
   });
 });
+
+describe('planos à venda', () => {
+  it('economia do anual só quando o mercado é inequívoco (USD EUA x USD LATAM sem rótulo não mostra %)', async () => {
+    const rows: [string, string, number, string, string | null][] = [
+      ['price_usdUsM', 'usd', 1790, 'month', null],
+      ['price_usdLaM', 'usd', 399, 'month', null],
+      ['price_usdUsY', 'usd', 17990, 'year', null],
+      ['price_usdLaY', 'usd', 3990, 'year', null],
+      ['price_eurM', 'eur', 1490, 'month', 'Euro / Europa'],
+      ['price_eurY', 'eur', 14990, 'year', 'Euro / Europa'],
+    ];
+    await h.db.query(
+      `insert into billing_products (stripe_product_id, livemode, name, active) values ($1, false, 'Passe CS2 PRO', true)
+       on conflict (stripe_product_id) do nothing`,
+      [TEST_MODE_PASS_PRODUCT],
+    );
+    for (const [id, cur, amount, interval, nick] of rows) {
+      await h.db.query(
+        `insert into billing_prices (stripe_price_id, stripe_product_id, livemode, currency, unit_amount,
+            recurring_interval, recurring_interval_count, active, checkout_enabled, nickname)
+         values ($1, $2, false, $3, $4, $5, 1, true, true, $6)`,
+        [id, TEST_MODE_PASS_PRODUCT, cur, amount, interval, nick],
+      );
+    }
+    const html = await (await new Browser(h.base).request('/subscribe?lang=pt-BR')).text();
+    expect(html).toContain('Euro / Europa');
+    expect(html.match(/economize (\d+)%/g)).toEqual(['economize 16%']);
+  });
+});
