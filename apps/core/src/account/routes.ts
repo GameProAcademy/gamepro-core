@@ -8,7 +8,14 @@ import { hashPassword, PASSWORD_MAX, PASSWORD_MIN } from '../identity/passwords.
 import { consumeToken, issueToken, tokenIsUsable } from '../identity/tokens.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { resolveLocale, t } from '../i18n/messages.js';
-import { alertBox, authPage, escapeHtml, primaryButton, statePage } from '../interaction/html.js';
+import {
+  alertBox,
+  authPage,
+  escapeHtml,
+  passwordFields,
+  primaryButton,
+  statePage,
+} from '../interaction/html.js';
 import { audit } from '../lib/audit.js';
 import type { MailConfig } from '../mail/outbox.js';
 import { enqueueEmail } from '../mail/outbox.js';
@@ -203,9 +210,7 @@ ${primaryButton(t(locale, 'forgotSubmit'))}
       panel: `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h2>${tr(locale, 'resetTitle')}</h2><p>${tr(locale, 'resetLead')}</p></div>${error ? alertBox('error', t(locale, error)) : ''}
 <form method="post" action="/account/password/reset?lang=${encodeURIComponent(locale)}" novalidate>
 <input type="hidden" name="token" value="${escapeHtml(token)}">
-<div class="field"><label for="password">${tr(locale, 'newPassword')}</label>
-<input id="password" name="password" type="password" autocomplete="new-password" required minlength="${PASSWORD_MIN}" maxlength="${PASSWORD_MAX}" aria-describedby="pw-hint">
-<span class="hint" id="pw-hint">${tr(locale, 'passwordHint')}</span></div>
+${passwordFields(locale, 'newPassword')}
 ${primaryButton(t(locale, 'resetSubmit'))}
 </form>`,
     });
@@ -239,15 +244,27 @@ ${primaryButton(t(locale, 'resetSubmit'))}
     { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
       const locale = localeOf(req);
-      const body = (req.body ?? {}) as { token?: unknown; password?: unknown };
+      const body = (req.body ?? {}) as {
+        token?: unknown;
+        password?: unknown;
+        passwordConfirm?: unknown;
+      };
       const token = tokenSchema.safeParse(body.token);
       if (!token.success) return invalidLink(reply, locale);
       const password = z.string().min(PASSWORD_MIN).max(PASSWORD_MAX).safeParse(body.password);
-      if (!password.success) {
+      const mismatch =
+        password.success &&
+        typeof body.passwordConfirm === 'string' &&
+        body.passwordConfirm !== password.data;
+      if (!password.success || mismatch) {
         // Senha fraca não consome o token: o usuário corrige e tenta de novo.
         if (!(await tokenIsUsable(db, token.data, 'password_reset')))
           return invalidLink(reply, locale);
-        return html(reply, 422, resetForm(locale, token.data, 'invalidForm'));
+        return html(
+          reply,
+          422,
+          resetForm(locale, token.data, mismatch ? 'passwordMismatch' : 'invalidForm'),
+        );
       }
       const passwordHash = await hashPassword(password.data);
       const userId = await consumeToken(db, token.data, 'password_reset');

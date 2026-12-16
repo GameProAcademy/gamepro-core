@@ -1,6 +1,6 @@
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { LOCALE_COOKIE, safeNext } from '../lib/request-context.js';
-import { countryName, countryOptions, isCountry } from '../i18n/countries.js';
+import { isCountry } from '../i18n/countries.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
@@ -10,7 +10,14 @@ import type { Locale, UserRecord } from '../identity/users.js';
 import { findUserById, LOCALES, maskEmail } from '../identity/users.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { resolveLocale, t } from '../i18n/messages.js';
-import { accountPage, alertBox, escapeHtml, primaryButton } from '../interaction/html.js';
+import {
+  accountPage,
+  alertBox,
+  countryField,
+  countryLabel,
+  escapeHtml,
+  primaryButton,
+} from '../interaction/html.js';
 import { audit } from '../lib/audit.js';
 import { sameOriginRequest } from '../lib/same-origin.js';
 import type { MailConfig } from '../mail/outbox.js';
@@ -167,7 +174,7 @@ export function registerAccountPanel(
       ? `<span class="badge badge-ok">${tr('mfaStatusOn')}</span>`
       : `<span class="badge badge-warn">${tr('mfaStatusOff')}</span>`;
     const country = user.country
-      ? escapeHtml(countryName(user.country, locale))
+      ? countryLabel(locale, user.country)
       : `<span class="hint">${tr('countryUnset')}</span>`;
     return `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h1>${escapeHtml(user.display_name)}</h1></div>
 ${notice ?? ''}
@@ -180,8 +187,8 @@ ${notice ?? ''}
 </dl>
 <section class="card-block">
   <h2>${tr('countryLabel')}</h2>
-  <form class="inline-form" method="post" action="/account/profile/country?lang=${encodeURIComponent(locale)}">
-    <label for="country">${tr('countryLabel')}<select id="country" name="country" autocomplete="country"><option value="">—</option>${countryOptions(locale, user.country)}</select></label>
+  <form class="country-form" method="post" action="/account/profile/country?lang=${encodeURIComponent(locale)}">
+    ${countryField(locale, user.country)}
     <button class="btn btn-ghost" type="submit">${tr('countrySave')}</button>
   </form>
 </section>`;

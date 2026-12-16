@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { COUNTRY_CODES } from '../i18n/countries.js';
 
 /**
  * Imagens públicas da marca. Lista fechada (nada de caminho vindo da URL). Os arquivos ficam em
@@ -24,9 +25,10 @@ const IMAGES: Record<string, Entry> = {
   'icon/favicon-48.png': png('icon/favicon-48.png'),
   'icon/apple-touch-icon.png': png('icon/apple-touch-icon.png'),
   'icon/icon-192.png': png('icon/icon-192.png'),
-  // Bandeiras do seletor de idioma: as mesmas do CS2 PRO (flag-icons 7, MIT; ver LICENSE-flag-icons.txt).
+  // Bandeiras (seletor de idioma e de país): as mesmas do CS2 PRO (flag-icons 7, MIT; ver
+  // LICENSE-flag-icons.txt). Imagem SVG, e não emoji: o Windows não desenha bandeiras em emoji.
   ...Object.fromEntries(
-    ['br', 'us', 'es', 'fr', 'pt'].map((c) => [
+    COUNTRY_CODES.map((code) => code.toLowerCase()).map((c) => [
       `flags/${c}.svg`,
       { file: `flags/${c}.svg`, crossOrigin: false, type: 'image/svg+xml' },
     ]),

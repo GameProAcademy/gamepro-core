@@ -44,7 +44,11 @@ describe('telas de interação', () => {
     expect(html).toContain('lang="fr"');
     expect(html).toContain('Se connecter à GamePro ID');
     expect(html).toContain('CS2 PRO');
-    expect(html).not.toMatch(/<script/i);
+    // Só o script externo do próprio domínio; nada inline.
+    expect([...html.matchAll(/<script[^>]*>/gi)].map((m) => m[0])).toEqual([
+      '<script src="/assets/id.js" defer>',
+    ]);
+    expect(html).not.toMatch(/<script>|<script[^>]*>[^<]+<\/script>/i);
     const csp = res.headers.get('content-security-policy') ?? '';
     expect(csp).toContain("default-src 'none'");
     expect(csp).not.toContain('unsafe-inline');

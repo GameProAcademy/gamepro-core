@@ -18,6 +18,7 @@
     "@fastify/rate-limit": "^11.3.0",
     "@fontsource/chakra-petch": "5.3.1",
     "@fontsource/ibm-plex-sans": "5.3.1",
+    "@ip-location-db/geo-whois-asn-country": "2.3.2026061719",
     "@node-rs/argon2": "^2.0.2",
     "fastify": "^5.12.9",
     "jose": "^6.3.1",
