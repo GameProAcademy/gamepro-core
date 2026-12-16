@@ -1,4 +1,7 @@
-# Plano de ativação em produção (não executado — exige aprovação explícita)
+# Plano de ativação em produção (exige aprovação explícita a cada passo)
+
+Progresso em 16/12/2026: passos **1 a 4 e 6 feitos**. Passo 5 (sincronizar o catálogo no Admin) fica com o dono.
+Passos 7 a 10 pendentes.
 
 Pré-requisitos já verdes: CI, `pnpm verify`, testes de billing (dublê) e fluxo validado no staging com Test Mode.
 
