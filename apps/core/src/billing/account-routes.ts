@@ -1,12 +1,13 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
+import { registerViewer } from '../admin/viewer.js';
 import type { Db } from '../db/db.js';
 import { bt, type BillingKey } from '../i18n/billing-messages.js';
 import { resolveLocale } from '../i18n/messages.js';
 import { consumeToken, peekToken } from '../identity/tokens.js';
 import { findUserById, type Locale, type UserRecord } from '../identity/users.js';
-import { accountPage, alertBox, escapeHtml } from '../interaction/html.js';
+import { accountPage, alertBox, escapeHtml, hudHead } from '../interaction/html.js';
 import { audit } from '../lib/audit.js';
 import { sameOriginRequest } from '../lib/same-origin.js';
 import { formatMoney } from '../mail/billing-templates.js';
@@ -39,6 +40,7 @@ export async function sessionUser(
   if (!session.accountId) return null;
   const user = await findUserById(db, session.accountId);
   if (!user || user.status !== 'active') return null;
+  await registerViewer(db, user);
   const amr = Array.isArray(session.amr) ? session.amr.filter((v) => typeof v === 'string') : [];
   return { user, amr, loginTs: typeof session.loginTs === 'number' ? session.loginTs : 0 };
 }
@@ -334,7 +336,7 @@ ${cancel}</section>`;
     const anyLive = subs.some((s) => s.access_status !== 'ended');
     const faq = `<section class="card-block"><h2>${tr(locale, 'helpTitle')}</h2><ul class="faq">
 <li>${tr(locale, 'helpCancel')}</li><li>${tr(locale, 'helpFail')}</li><li>${tr(locale, 'helpSwitch')}</li><li>${tr(locale, 'helpSecurity')}</li></ul></section>`;
-    return `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h1>${tr(locale, 'title')}</h1></div>
+    return `${hudHead(`GamePro ID // ${bt(locale, 'nav')}`, bt(locale, 'title'), undefined, 'BUY ZONE')}
 ${notice ?? ''}
 ${subsHtml}
 ${manage}

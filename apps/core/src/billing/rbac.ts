@@ -7,6 +7,17 @@ export const ADMIN_ROLES = [
   'finance_readonly',
   'subscription_manager',
   'auditor',
+  'user_admin',
+  'user_support',
+] as const;
+/** Papéis do Admin de cobrança (os de membros não veem cobrança). */
+const BILLING_ROLES = [
+  'super_admin',
+  'billing_admin',
+  'billing_support',
+  'finance_readonly',
+  'subscription_manager',
+  'auditor',
 ] as const;
 export type AdminRole = (typeof ADMIN_ROLES)[number];
 
@@ -25,11 +36,14 @@ export type Permission =
   | 'migration'
   | 'settings'
   | 'roles'
-  | 'audit';
+  | 'audit'
+  | 'users_view'
+  | 'users_manage'
+  | 'users_ips';
 
 /** Matriz de permissões (docs/subscriptions/rbac.md). Menor privilégio: reembolso só billing_admin/super_admin. */
 export const MATRIX: Record<Permission, readonly AdminRole[]> = {
-  view: ADMIN_ROLES,
+  view: BILLING_ROLES,
   finance: ['super_admin', 'billing_admin', 'finance_readonly', 'auditor'],
   customer_link: ['super_admin', 'billing_admin', 'billing_support'],
   subscription_manage: ['super_admin', 'billing_admin', 'subscription_manager'],
@@ -44,6 +58,11 @@ export const MATRIX: Record<Permission, readonly AdminRole[]> = {
   settings: ['super_admin', 'billing_admin'],
   roles: ['super_admin'],
   audit: ['super_admin', 'auditor'],
+  // Membros (/account/admin): suporte só vê; bloquear, criar e encerrar sessões exige user_admin.
+  users_view: ['super_admin', 'user_admin', 'user_support', 'auditor'],
+  users_manage: ['super_admin', 'user_admin'],
+  // IP é dado pessoal: só quem administra membros ou audita.
+  users_ips: ['super_admin', 'user_admin', 'auditor'],
 };
 
 export function can(roles: readonly AdminRole[], perm: Permission): boolean {

@@ -11,6 +11,7 @@ import { readLocaleCookie, runWithRequest } from './lib/request-context.js';
 import { registerBillingRoutes } from './billing/routes.js';
 import { registerSubscriptionAccountRoutes } from './billing/account-routes.js';
 import { registerAdminRoutes } from './billing/admin-routes.js';
+import { registerMembersAdmin } from './admin/members.js';
 import type { BillingRuntime } from './billing/checkout.js';
 import type { BillingContext } from './billing/notify.js';
 import { createStripeApi, type StripeApi } from './billing/stripe-api.js';
@@ -211,6 +212,11 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     box,
   });
   registerSubscriptionAccountRoutes(app, provider, db, rt);
+  registerMembersAdmin(app, provider, db, {
+    issuer: env.ISSUER,
+    mail,
+    csrfKey: env.COOKIE_KEYS.split(',')[0] ?? env.COOKIE_KEYS,
+  });
   registerAdminRoutes(app, provider, db, {
     rt,
     ctx: billingCtx,

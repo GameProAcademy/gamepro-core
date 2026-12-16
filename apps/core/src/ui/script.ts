@@ -30,6 +30,27 @@ export const ID_JS = String.raw`(() => {
     for (const d of openLang()) { d.removeAttribute('open'); const s = d.querySelector('summary'); if (s) s.focus(); }
   });
 
+  // Copiar o Identificador GamePro
+  for (const btn of $$('[data-copy]')) {
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(btn.getAttribute('data-copy') || '');
+        btn.dataset.state = 'copied';
+        const code = btn.querySelector('code');
+        const old = code ? code.textContent : '';
+        if (code) code.textContent = btn.getAttribute('data-copied') || old;
+        setTimeout(() => { delete btn.dataset.state; if (code) code.textContent = old; }, 1600);
+      } catch (e) { /* sem permissão de área de transferência: nada a fazer */ }
+    });
+  }
+
+  // Confirmação de ações administrativas destrutivas
+  for (const form of $$('form[data-confirm]')) {
+    form.addEventListener('submit', (e) => {
+      if (!window.confirm(form.getAttribute('data-confirm') || '')) e.preventDefault();
+    });
+  }
+
   // País com bandeiras e busca
   for (const select of $$('select[data-flag-select]')) {
     const wrap = document.createElement('div');
