@@ -103,6 +103,14 @@
   - Migration 0009: `users.public_id` (6 caracteres [A-Za-z0-9], claim `gamepro_id`); o `sub` segue o UUID.
   - País no cadastro, no perfil e vindo da Stripe.
 
+- **16/12, 08:03 UTC — produção em `a3665ad`** (deploy `ab24703f`, aprovação do dono às 05:02 BRT):
+  - seletor de idioma compacto;
+  - país com busca e bandeiras SVG, pré-selecionado pelo IP (base CC0 local);
+  - senha + confirmação com medidor; mínimo de 8 caracteres;
+  - largura máxima de 1300px;
+  - `script-src 'self'` (só `/assets/id.js`);
+  - CSS e JS com versão por hash na URL.
+
 ## Regras do dono para este projeto
 
 - Nunca operar o Lovable; não tocar no banco Lovable do CS2 PRO; não misturar com a infra da Academy.
