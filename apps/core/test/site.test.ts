@@ -31,9 +31,9 @@ describe('página inicial do GamePro ID', () => {
       expect(body).toContain(`href="/locale/${encodeURIComponent(other)}?next=%2F"`);
     expect(body).not.toMatch(/style="/);
     // Só o script externo do próprio domínio; nada inline.
-    expect([...body.matchAll(/<script[^>]*>/gi)].map((m) => m[0])).toEqual([
-      '<script src="/assets/id.js" defer>',
-    ]);
+    const scripts = [...body.matchAll(/<script[^>]*>/gi)].map((m) => m[0]);
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0]).toMatch(/^<script src="\/assets\/id\.js\?v=[0-9a-f]{12}" defer>$/);
     expect(body).not.toMatch(/<script>|<script[^>]*>[^<]+<\/script>/i);
     expect(body).not.toContain('Route GET');
   });

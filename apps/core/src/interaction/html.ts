@@ -1,4 +1,7 @@
+import { createHash } from 'node:crypto';
 import type { Locale } from '../identity/users.js';
+import { ID_CSS } from '../ui/styles.js';
+import { ID_JS } from '../ui/script.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { LANGUAGE_NAMES, t } from '../i18n/messages.js';
 import { LOCALES } from '../identity/users.js';
@@ -8,6 +11,13 @@ import { currentReturnPath } from '../lib/request-context.js';
 import { countryName, countryOptions } from '../i18n/countries.js';
 
 export { ID_CSS } from '../ui/styles.js';
+
+/**
+ * Versão (hash do conteúdo) no endereço do CSS e do JS: cada deploy que muda o arquivo muda a URL, então o
+ * navegador nunca combina HTML novo com CSS/JS antigo guardado em cache.
+ */
+const CSS_VERSION = createHash('sha256').update(ID_CSS).digest('hex').slice(0, 12);
+const JS_VERSION = createHash('sha256').update(ID_JS).digest('hex').slice(0, 12);
 
 const ENTITIES: Record<string, string> = {
   '&': '&amp;',
@@ -36,11 +46,11 @@ function document(title: string, lang: string, content: string): string {
 <meta name="theme-color" content="#0b0f14">
 <title>${escapeHtml(title === 'GamePro ID' ? title : `${title} · GamePro ID`)}</title>
 <link rel="preload" href="/assets/fonts/chakra-petch-700-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/id.css">
+<link rel="stylesheet" href="/assets/id.css?v=${CSS_VERSION}">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="/assets/icon/favicon-32.png">
 <link rel="apple-touch-icon" href="/assets/icon/apple-touch-icon.png">
-<script src="/assets/id.js" defer></script>
+<script src="/assets/id.js?v=${JS_VERSION}" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">${lang.startsWith('pt') ? 'Ir para o conteúdo' : lang === 'es' ? 'Ir al contenido' : lang === 'fr' ? 'Aller au contenu' : 'Skip to content'}</a>

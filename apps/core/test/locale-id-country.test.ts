@@ -310,3 +310,16 @@ describe('cadastro: idioma do topo, país pela geolocalização, senha dupla com
     );
   });
 });
+
+describe('cache dos arquivos do site', () => {
+  it('CSS e JS com versão (hash) na URL: cache longo só na URL versionada', async () => {
+    const html = await (await fetch(`${h.base}/`)).text();
+    const css = /href="(\/assets\/id\.css\?v=[0-9a-f]{12})"/.exec(html)?.[1];
+    const js = /src="(\/assets\/id\.js\?v=[0-9a-f]{12})"/.exec(html)?.[1];
+    expect(css).toBeDefined();
+    expect(js).toBeDefined();
+    expect((await fetch(`${h.base}${css}`)).headers.get('cache-control')).toContain('immutable');
+    expect((await fetch(`${h.base}${js}`)).headers.get('cache-control')).toContain('immutable');
+    expect((await fetch(`${h.base}/assets/id.css`)).headers.get('cache-control')).toBe('no-cache');
+  });
+});
