@@ -2,7 +2,11 @@ import { loadEnv, mailConfigFromEnv } from './env.js';
 import { createPgDb, sslFromEnv } from './db/pg.js';
 import { buildApp } from './app.js';
 import { createSender, drainOutbox } from './mail/outbox.js';
-import { expireGracePeriods, processPendingEvents } from './billing/processor.js';
+import {
+  expireGracePeriods,
+  processPendingEvents,
+  sendGraceReminders,
+} from './billing/processor.js';
 import { reconcileSubscriptions } from './billing/reconcile.js';
 import { createStripeApi } from './billing/stripe-api.js';
 import type { BillingContext } from './billing/notify.js';
@@ -27,6 +31,7 @@ const billingCtx: BillingContext = {
 };
 const billingTimer = setInterval(() => {
   processPendingEvents(db, { graceDays: env.BILLING_GRACE_DAYS, ctx: billingCtx })
+    .then(() => sendGraceReminders(db, new Date(), billingCtx))
     .then(() => expireGracePeriods(db, new Date(), billingCtx))
     .catch((err: unknown) => app.log.error({ err }, 'billing processor'));
 }, 10_000);

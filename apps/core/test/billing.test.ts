@@ -541,8 +541,17 @@ describe('HTTP: webhook e APIs /v1/me', () => {
     const subs = await fetch(`${h.base}/v1/me/subscriptions`, {
       headers: { authorization: `Bearer ${await mint(user)}` },
     });
-    const sb = (await subs.json()) as { subscriptions: { id: string; products: string[] }[] };
-    expect(sb.subscriptions).toMatchObject([{ id: 'sub_A1', products: [PASSE] }]);
+    const sb = (await subs.json()) as {
+      subscriptions: {
+        id: string;
+        products: string[];
+        plan_type: string | null;
+        legacy_status: string;
+      }[];
+    };
+    expect(sb.subscriptions).toMatchObject([
+      { id: 'sub_A1', products: [PASSE], plan_type: null, legacy_status: 'active' },
+    ]);
     const otherRes = await fetch(`${h.base}/v1/me/entitlements`, {
       headers: { authorization: `Bearer ${await mint(other)}` },
     });

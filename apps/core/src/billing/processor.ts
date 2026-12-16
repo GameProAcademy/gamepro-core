@@ -5,6 +5,7 @@ import { createPasswordlessUser, LOCALES, normalizeEmail, type Locale } from '..
 import { audit } from '../lib/audit.js';
 import { formatMoney } from '../mail/billing-templates.js';
 import { formatDate } from '../mail/templates.js';
+import { localeForCountry, normalizeCountry } from './country-locale.js';
 import { syncSubscriptionGrants } from './entitlements.js';
 import type { StripeEvent } from './events.js';
 import { notifyAdmins, notifyUser, type BillingContext } from './notify.js';
@@ -50,6 +51,7 @@ export const subscriptionSchema = z.object({
   canceled_at: z.number().int().nullable().optional(),
   current_period_end: z.number().int().nullable().optional(),
   trial_end: z.number().int().nullable().optional(),
+  start_date: z.number().int().nullable().optional(),
   metadata: z.record(z.string(), z.string()).optional().default({}),
   items: z.object({
     data: z.array(
@@ -78,7 +80,11 @@ const checkoutSchema = z.object({
   locale: z.string().nullable().optional(),
   metadata: z.record(z.string(), z.string()).nullable().optional(),
   customer_details: z
-    .object({ email: z.string().nullable().optional(), name: z.string().nullable().optional() })
+    .object({
+      email: z.string().nullable().optional(),
+      name: z.string().nullable().optional(),
+      address: z.object({ country: z.string().nullable().optional() }).nullable().optional(),
+    })
     .nullable()
     .optional(),
 });
@@ -95,6 +101,7 @@ const invoiceSchema = z.object({
   charge: ref('ch').nullable().optional(),
   payment_intent: ref('pi').nullable().optional(),
   hosted_invoice_url: z.string().nullable().optional(),
+  invoice_pdf: z.string().nullable().optional(),
   period_end: z.number().int().nullable().optional(),
 });
 
@@ -141,6 +148,12 @@ const DISPUTE_OPEN = new Set([
   'needs_response',
   'under_review',
 ]);
+
+const INTERVALS = new Set(['day', 'week', 'month', 'year']);
+/** Ciclo do preço ("plan_type" mensal/anual das receitas do WordPress). */
+function intervalOf(recurring: { interval: string } | null | undefined): string | null {
+  return recurring && INTERVALS.has(recurring.interval) ? recurring.interval : null;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -214,10 +227,10 @@ async function notifySubscription(
   key: string | null,
   template: Parameters<typeof notifyUser>[3],
   extra: (locale: Locale) => Record<string, string | undefined> = () => ({}),
-): Promise<void> {
+): Promise<boolean> {
   const owner = await linkedUser(tx, subscriptionId);
-  if (!owner?.user_id || !customerEmailsAllowed(owner.origin, opts.ctx)) return;
-  if (key && !(await markOnce(tx, subscriptionId, key))) return;
+  if (!owner?.user_id || !customerEmailsAllowed(owner.origin, opts.ctx)) return false;
+  if (key && !(await markOnce(tx, subscriptionId, key))) return false;
   const plan = await planLabel(tx, subscriptionId);
   const issuer = opts.ctx?.issuer ?? '';
   await notifyUser(tx, opts.ctx, owner.user_id, template, (c) => ({
@@ -225,6 +238,7 @@ async function notifySubscription(
     url: `${issuer}/account/subscription?lang=${encodeURIComponent(c.locale)}`,
     ...extra(c.locale),
   }));
+  return true;
 }
 
 export async function applySubscription(
@@ -274,15 +288,16 @@ export async function applySubscription(
   await tx.query(
     `insert into billing_subscriptions (stripe_subscription_id, customer_id, livemode, stripe_status,
         financial_status, access_status, currency, current_period_end, cancel_at_period_end, canceled_at,
-        past_due_since, grace_until, last_event_created, origin, trial_end)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+        past_due_since, grace_until, last_event_created, origin, trial_end, started_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
      on conflict (stripe_subscription_id) do update set
         customer_id = excluded.customer_id, stripe_status = excluded.stripe_status,
         financial_status = excluded.financial_status, access_status = excluded.access_status,
         currency = excluded.currency, current_period_end = excluded.current_period_end,
         cancel_at_period_end = excluded.cancel_at_period_end, canceled_at = excluded.canceled_at,
         past_due_since = excluded.past_due_since, grace_until = excluded.grace_until,
-        last_event_created = excluded.last_event_created, trial_end = excluded.trial_end, updated_at = now()`,
+        last_event_created = excluded.last_event_created, trial_end = excluded.trial_end,
+        started_at = coalesce(excluded.started_at, billing_subscriptions.started_at), updated_at = now()`,
     [
       sub.id,
       customer.id,
@@ -299,6 +314,7 @@ export async function applySubscription(
       event.created,
       effectiveOrigin,
       sub.trial_end ? new Date(sub.trial_end * 1000) : null,
+      sub.start_date ? new Date(sub.start_date * 1000) : null,
     ],
   );
   await tx.query('delete from billing_subscription_items where stripe_subscription_id = $1', [
@@ -306,10 +322,21 @@ export async function applySubscription(
   ]);
   for (const item of sub.items.data) {
     await tx.query(
-      `insert into billing_subscription_items (stripe_subscription_id, stripe_price_id, stripe_product_id, quantity)
-       values ($1, $2, $3, $4)
-       on conflict (stripe_subscription_id, stripe_price_id) do update set quantity = excluded.quantity`,
-      [sub.id, item.price.id, item.price.product, item.quantity],
+      `insert into billing_subscription_items (stripe_subscription_id, stripe_price_id, stripe_product_id, quantity,
+          recurring_interval, unit_amount, currency)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       on conflict (stripe_subscription_id, stripe_price_id) do update set quantity = excluded.quantity,
+          recurring_interval = excluded.recurring_interval, unit_amount = excluded.unit_amount,
+          currency = excluded.currency`,
+      [
+        sub.id,
+        item.price.id,
+        item.price.product,
+        item.quantity,
+        intervalOf(item.price.recurring),
+        item.price.unit_amount ?? null,
+        item.price.currency && /^[a-z]{3}$/.test(item.price.currency) ? item.price.currency : null,
+      ],
     );
   }
   if (!prev || prev.stripe_status !== sub.status || prev.access_status !== derived.access) {
@@ -386,10 +413,12 @@ async function applyCheckout(
   if (!cs.customer) return;
   const customer = await ensureCustomer(tx, cs.customer, event.livemode);
   const email = cs.customer_details?.email?.trim() ?? null;
-  if (email) {
+  const country = normalizeCountry(cs.customer_details?.address?.country);
+  if (email || country) {
     await tx.query(
-      `update billing_customers set email_normalized = $2, updated_at = now() where id = $1`,
-      [customer.id, normalizeEmail(email)],
+      `update billing_customers set email_normalized = coalesce($2, email_normalized),
+          country = coalesce($3, country), updated_at = now() where id = $1`,
+      [customer.id, email ? normalizeEmail(email) : null, country ?? null],
     );
   }
   const ref = cs.client_reference_id ?? null;
@@ -419,7 +448,10 @@ async function applyCheckout(
     linkUser = user.id;
     reason = `checkout ${cs.id}`;
   } else if (email) {
-    const locale = pickLocale(cs.metadata?.gamepro_locale ?? cs.locale);
+    // Conta nova: idioma pelo país da cobrança (mesma regra das receitas do WordPress); sem país, o idioma
+    // escolhido no checkout. Conta existente nunca tem o idioma trocado (é escolha do usuário).
+    const locale =
+      localeForCountry(country) ?? pickLocale(cs.metadata?.gamepro_locale ?? cs.locale);
     const created = await createPasswordlessUser(tx, {
       email,
       displayName: cs.customer_details?.name ?? email.split('@')[0] ?? 'GamePro',
@@ -529,16 +561,18 @@ async function applyInvoice(
     inv.hosted_invoice_url && inv.hosted_invoice_url.startsWith('https://')
       ? inv.hosted_invoice_url
       : null;
+  const pdf = inv.invoice_pdf && inv.invoice_pdf.startsWith('https://') ? inv.invoice_pdf : null;
   await tx.query(
     `insert into billing_invoices (stripe_invoice_id, customer_id, stripe_subscription_id, livemode, status,
         currency, amount_due, amount_paid, billing_reason, last_event_created, stripe_charge_id,
-        stripe_payment_intent_id, hosted_invoice_url, period_end)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        stripe_payment_intent_id, hosted_invoice_url, period_end, invoice_pdf)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
      on conflict (stripe_invoice_id) do update set
         status = excluded.status, amount_due = excluded.amount_due, amount_paid = excluded.amount_paid,
         stripe_charge_id = coalesce(excluded.stripe_charge_id, billing_invoices.stripe_charge_id),
         stripe_payment_intent_id = coalesce(excluded.stripe_payment_intent_id, billing_invoices.stripe_payment_intent_id),
         hosted_invoice_url = coalesce(excluded.hosted_invoice_url, billing_invoices.hosted_invoice_url),
+        invoice_pdf = coalesce(excluded.invoice_pdf, billing_invoices.invoice_pdf),
         last_event_created = excluded.last_event_created, updated_at = now()
       where billing_invoices.last_event_created <= excluded.last_event_created`,
     [
@@ -556,6 +590,7 @@ async function applyInvoice(
       inv.payment_intent ?? null,
       hosted,
       inv.period_end ? new Date(inv.period_end * 1000) : null,
+      pdf,
     ],
   );
   if (!inv.subscription || !event.id.startsWith('evt_')) return;
@@ -881,5 +916,73 @@ export async function expireGracePeriods(
       );
     }
     return due.length;
+  });
+}
+
+/** Dia da carência em que sai o lembrete (receita "Pagamento Falhou": e-mail do 3º dia). */
+export const GRACE_REMINDER_DAY = 3;
+const DAY_MS = 86_400_000;
+
+/**
+ * Régua de cobrança durante a carência (paridade com a receita "Pagamento Falhou (Grace Period)" do
+ * WordPress, que reenviava e-mails enquanto `subscription_status` seguia `overdue`):
+ * - dia 0: `billing_payment_failed` (no evento da Stripe);
+ * - dia 3: `billing_payment_reminder`;
+ * - véspera do fim da carência: `billing_access_final_notice`;
+ * - fim da carência: `expireGracePeriods` suspende e manda `billing_access_suspended`.
+ * Só roda para quem continua em carência (pagou → saiu de `grace` → nada é enviado). Cada aviso sai uma vez
+ * por episódio de inadimplência (chave com o início do episódio).
+ */
+export async function sendGraceReminders(
+  db: Db,
+  now: Date = new Date(),
+  ctx?: BillingContext,
+): Promise<number> {
+  return db.transaction(async (tx) => {
+    const rows = await tx.query<{ id: string; past_due_since: string; grace_until: string }>(
+      `select stripe_subscription_id as id, past_due_since, grace_until from billing_subscriptions
+        where access_status = 'grace' and past_due_since is not null and grace_until is not null
+          and grace_until > $1`,
+      [now],
+    );
+    const opts: ApplyOptions = { graceDays: 0, now: () => now, ctx };
+    let sent = 0;
+    for (const r of rows) {
+      const since = new Date(r.past_due_since);
+      const until = new Date(r.grace_until);
+      const episode = String(Math.floor(since.getTime() / 1000));
+      const reminderKey = `grace_reminder:${episode}`;
+      const finalAt = until.getTime() - DAY_MS;
+      const reminderAt = since.getTime() + GRACE_REMINDER_DAY * DAY_MS;
+      const graceUntil = (l: Locale) => ({ graceUntil: formatDate(until, l) });
+      if (now.getTime() >= finalAt && finalAt > since.getTime()) {
+        // Último aviso substitui o lembrete se os dois venceram juntos (job atrasado): nunca dois e-mails.
+        await markOnce(tx, r.id, reminderKey);
+        if (
+          await notifySubscription(
+            tx,
+            opts,
+            r.id,
+            `grace_final:${episode}`,
+            'billing_access_final_notice',
+            graceUntil,
+          )
+        )
+          sent++;
+      } else if (now.getTime() >= reminderAt) {
+        if (
+          await notifySubscription(
+            tx,
+            opts,
+            r.id,
+            reminderKey,
+            'billing_payment_reminder',
+            graceUntil,
+          )
+        )
+          sent++;
+      }
+    }
+    return sent;
   });
 }

@@ -10,6 +10,12 @@ import { listAll, type StripeApi } from './stripe-api.js';
 export const TEST_MODE_PASS_PRODUCT = 'prod_VodPVzv2LLu9ze';
 export const LIVE_PASS_PRODUCT = 'prod_MtQPESsspzMqbw';
 const ALL_APPS = ['cs2pro', 'academy', 'community'] as const;
+/**
+ * Conteúdo bônus da Academy (cursos "Bonus Content" EN/ES/FR/BR/PT no WordPress: 19276, 19280, 19279, 19282,
+ * 19281). Na receita "Assinatura Aprovada" do Automator, quem paga mensal é desmatriculado deles: só o anual
+ * recebe. No Core vira um direito próprio, concedido apenas por item com ciclo anual.
+ */
+export const BONUS_ENTITLEMENT = 'bonus_content';
 
 /**
  * Cria as políticas de acesso do produto de teste (livemode=false). Recusa em ambiente Live: entitlements
@@ -18,12 +24,17 @@ const ALL_APPS = ['cs2pro', 'academy', 'community'] as const;
 export async function seedTestModePolicies(db: Db, stripeMode: 'test' | 'live'): Promise<number> {
   if (stripeMode !== 'test') throw new Error('políticas de teste são proibidas em ambiente Live');
   let n = 0;
-  for (const app of ALL_APPS) {
+  const policies: [string, string, string | null][] = [
+    ...ALL_APPS.map((app): [string, string, string | null] => [app, 'all_access', null]),
+    // Igual ao Live: conteúdo bônus da Academy só para o plano anual.
+    ['academy', BONUS_ENTITLEMENT, 'year'],
+  ];
+  for (const [app, entitlement, interval] of policies) {
     const rows = await db.query(
-      `insert into billing_access_policies (stripe_product_id, app_key, entitlement_key, livemode)
-       values ($1, $2, 'all_access', false)
-       on conflict on constraint billing_access_policies_unique do nothing returning id`,
-      [TEST_MODE_PASS_PRODUCT, app],
+      `insert into billing_access_policies (stripe_product_id, app_key, entitlement_key, livemode, recurring_interval)
+       values ($1, $2, $3, false, $4)
+       on conflict do nothing returning id`,
+      [TEST_MODE_PASS_PRODUCT, app, entitlement, interval],
     );
     n += rows.length;
   }
@@ -44,6 +55,7 @@ const priceSchema = z.object({
   unit_amount: z.number().int().nullable(),
   active: z.boolean(),
   livemode: z.boolean(),
+  nickname: z.string().nullable().optional(),
   recurring: z
     .object({ interval: z.enum(['day', 'week', 'month', 'year']), interval_count: z.number() })
     .nullable(),
@@ -71,10 +83,10 @@ export async function syncCatalog(
       if (!products.some((prod) => prod.id === p.product)) continue;
       await tx.query(
         `insert into billing_prices (stripe_price_id, stripe_product_id, livemode, currency, unit_amount,
-            recurring_interval, recurring_interval_count, active)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)
+            recurring_interval, recurring_interval_count, active, nickname)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          on conflict (stripe_price_id) do update set active = excluded.active, unit_amount = excluded.unit_amount,
-            synced_at = now()`,
+            nickname = excluded.nickname, synced_at = now()`,
         [
           p.id,
           p.product,
@@ -84,6 +96,7 @@ export async function syncCatalog(
           p.recurring?.interval ?? null,
           p.recurring?.interval_count ?? null,
           p.active,
+          p.nickname ? p.nickname.slice(0, 120) : null,
         ],
       );
       // Preço desativado na Stripe nunca fica vendável aqui.
@@ -105,13 +118,15 @@ export interface SellablePrice {
   currency: string;
   unit_amount: number;
   recurring_interval: string;
+  /** Rótulo do mercado na Stripe (ex.: "Dólar / LATAM"); diferencia preços da mesma moeda. */
+  nickname: string | null;
 }
 
 /** Preços à venda no modo deste ambiente (lista fechada: o frontend nunca define preço). */
 export async function sellablePrices(db: Db, livemode: boolean): Promise<SellablePrice[]> {
   const rows = await db.query<SellablePrice & { unit_amount: string }>(
     `select pr.stripe_price_id, pr.stripe_product_id, p.name as product_name, pr.currency,
-            pr.unit_amount, pr.recurring_interval
+            pr.unit_amount, pr.recurring_interval, pr.nickname
        from billing_prices pr join billing_products p using (stripe_product_id)
       where pr.checkout_enabled and pr.active and p.active and pr.livemode = $1
         and pr.unit_amount is not null and pr.recurring_interval is not null

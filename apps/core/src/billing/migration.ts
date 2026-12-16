@@ -7,6 +7,7 @@ import { notifyUser } from './notify.js';
 import { applySubscription, ensureCustomer, subscriptionSchema } from './processor.js';
 import { listAll, type StripeApi, type StripeObject } from './stripe-api.js';
 import { syncSubscriptionGrants } from './entitlements.js';
+import { localeForCountry, normalizeCountry } from './country-locale.js';
 
 /**
  * Migração dos assinantes legados (WordPress/UAP) para o GamePro Core.
@@ -25,6 +26,10 @@ export interface MigrationRow {
   subscription: string;
   customer: string;
   email: string | null;
+  /** Nome do cliente na Stripe (o WordPress usava como nome de exibição). */
+  name: string | null;
+  /** País do endereço do cliente na Stripe (define o idioma, como no WordPress). */
+  country: string | null;
   status: string;
   currency: string | null;
   amount: number | null;
@@ -50,14 +55,21 @@ const LIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
 interface CustomerInfo {
   email: string | null;
   name: string | null;
+  country: string | null;
   deleted: boolean;
 }
 
 function customerInfo(c: StripeObject | undefined): CustomerInfo {
-  if (!c) return { email: null, name: null, deleted: true };
+  if (!c) return { email: null, name: null, country: null, deleted: true };
+  const address = c.address;
+  const country =
+    address !== null && typeof address === 'object' && 'country' in address
+      ? normalizeCountry(typeof address.country === 'string' ? address.country : null)
+      : undefined;
   return {
     email: typeof c.email === 'string' && c.email.includes('@') ? c.email.trim() : null,
-    name: typeof c.name === 'string' ? c.name : null,
+    name: typeof c.name === 'string' && c.name.trim() ? c.name.trim().slice(0, 120) : null,
+    country: country ?? null,
     deleted: c.deleted === true,
   };
 }
@@ -126,6 +138,8 @@ export async function planMigration(
       subscription: sub.id,
       customer: sub.customer,
       email: info.email,
+      name: info.name,
+      country: info.country,
       status: sub.status,
       currency: sub.currency ?? price?.currency ?? null,
       amount,
@@ -217,8 +231,9 @@ export async function runMigration(
           const customer = await ensureCustomer(tx, row.customer, input.livemode);
           if (row.email) {
             await tx.query(
-              'update billing_customers set email_normalized = coalesce(email_normalized, $2) where id = $1',
-              [customer.id, normalizeEmail(row.email)],
+              `update billing_customers set email_normalized = coalesce(email_normalized, $2),
+                  country = coalesce(country, $3) where id = $1`,
+              [customer.id, normalizeEmail(row.email), row.country],
             );
           }
           if (customer.link_status === 'linked') return;
@@ -233,8 +248,8 @@ export async function runMigration(
           } else if (row.action === 'create_account' && row.email) {
             userId = await createPasswordlessUser(tx, {
               email: row.email,
-              displayName: row.email.split('@')[0] ?? 'GamePro',
-              locale: 'pt-BR',
+              displayName: row.name ?? row.email.split('@')[0] ?? 'GamePro',
+              locale: localeForCountry(row.country) ?? 'pt-BR',
             });
             method = 'auto_created';
             if (userId && input.sendInvites && input.ctx) {

@@ -76,6 +76,16 @@
     (`MAIL_TRANSPORT=hostinger_api`, #35). Produção em `4a8f4c7` (deploy `2824c8bd`); entrega confirmada no log
     da Hostinger. `ia@gamepro.academy` é `super_admin` na produção (auditoria id 60).
   - Nunca tocar no webhook do WordPress (`we_1TN9KAH3Z2Dy2a3YU8N8m01M`) sem aprovação.
+  - **Paridade com o Automator do WordPress + painel do assinante (16/12):** as 4 receitas foram analisadas;
+    o mapeamento e as divergências intencionais estão em `docs/subscriptions/automator-parity.md`.
+    - Migration 0008:
+      - ciclo, valor e moeda no item;
+      - políticas por ciclo, com `academy:bonus_content` só no anual;
+      - país do cliente, `nickname` do preço, PDF da fatura e `started_at`.
+    - Idioma pelo país, régua da carência (D3 e véspera) e dois e-mails novos (22 × 5 idiomas).
+    - Painel com pagar fatura, atualizar cartão, trocar plano e cancelar por deep links do portal, mais reativar
+      e PDF.
+    - `plan_type` e `legacy_status` em `/v1/me/subscriptions`.
 
 ## Regras do dono para este projeto
 

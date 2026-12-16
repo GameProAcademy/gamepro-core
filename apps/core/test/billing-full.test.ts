@@ -257,8 +257,8 @@ afterAll(async () => {
 });
 
 describe('e-mails de cobrança', () => {
-  it('20 templates × 5 idiomas: layout do CS2 PRO com o logo HUB ID, texto escapado e sem lacunas', () => {
-    expect(BILLING_TEMPLATES).toHaveLength(20);
+  it('22 templates × 5 idiomas: layout do CS2 PRO com o logo HUB ID, texto escapado e sem lacunas', () => {
+    expect(BILLING_TEMPLATES).toHaveLength(22);
     for (const name of BILLING_TEMPLATES) {
       for (const locale of LOCALES) {
         const r = renderBillingEmail(name, locale, {
