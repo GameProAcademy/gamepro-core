@@ -4,7 +4,6 @@ import { ID_CSS } from '../ui/styles.js';
 import { ID_JS } from '../ui/script.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { LANGUAGE_NAMES, t } from '../i18n/messages.js';
-import { LOCALES } from '../identity/users.js';
 import { heroRadar, hexAvatar, icon, stateIcon, type Icon } from '../ui/art.js';
 import { bt } from '../i18n/billing-messages.js';
 import { currentReturnPath, currentViewer } from '../lib/request-context.js';
@@ -157,10 +156,6 @@ ${footer(opts.locale)}`,
 /** Página inicial do GamePro ID (`/`): o que é, entrar/criar conta, onde funciona, idioma. */
 export function homePage(locale: Locale): string {
   const l = encodeURIComponent(locale);
-  const langs = LOCALES.map(
-    (code) =>
-      `<a href="/locale/${encodeURIComponent(code)}?next=%2F" hreflang="${escapeHtml(code)}" lang="${escapeHtml(code)}"${code === locale ? ' aria-current="true" class="active"' : ''}>${escapeHtml(LANGUAGE_NAMES[code])}</a>`,
-  ).join('');
   const app = (name: string, key: MessageKey) =>
     `<li><span class="app-name">${escapeHtml(name)}</span><span class="app-desc">${tr(locale, key)}</span></li>`;
   return document(
@@ -173,17 +168,21 @@ export function homePage(locale: Locale): string {
     <div class="panel-head"><span class="eyebrow">${tr(locale, 'homeEyebrow')}</span>
       <h2 id="home-title">${tr(locale, 'homeTitle')}</h2><p>${tr(locale, 'homeLead')}</p></div>
     <div class="home-actions">
-      <a class="btn" href="/login?lang=${l}">${tr(locale, 'signIn')}${icon('arrow', 'arrow')}</a>
+      <a class="btn" href="/login?lang=${l}" data-swap-login>${tr(locale, 'signIn')}${icon('arrow', 'arrow')}</a>
       <a class="btn btn-ghost" href="/register?lang=${l}">${tr(locale, 'createAccount')}</a>
       <a class="home-link" href="/account?lang=${l}">${tr(locale, 'homeAccount')}</a>
     </div>
     <div class="home-block"><span class="eyebrow">${tr(locale, 'homeAppsTitle')}</span>
-      <ul class="app-list">${app('CS2 PRO', 'homeAppCs2')}${app('GamePro Academy', 'homeAppAcademy')}${app('Community', 'homeAppCommunity')}</ul></div>
-    <nav class="home-block lang-switch" aria-label="${tr(locale, 'homeLangTitle')}"><span class="eyebrow">${tr(locale, 'homeLangTitle')}</span><div class="langs">${langs}</div></nav>
+      <ul class="app-list">${app('Insights', 'homeAppInsights')}${app(t(locale, 'topTeams'), 'homeAppTeams')}${app('Academy', 'homeAppAcademy')}${app('Lobby', 'homeAppLobby')}</ul></div>
   </section>
 </main>
 ${footer(locale)}`,
   );
+}
+
+/** Botão "Entrar novamente": volta à página inicial, onde o login abre no mesmo lugar. */
+export function signInAgainButton(locale: Locale): string {
+  return `<div class="state-actions"><a class="btn" href="/?lang=${encodeURIComponent(locale)}">${tr(locale, 'signInAgain')}${icon('arrow', 'arrow')}</a></div>`;
 }
 
 /** Tela de estado (erro, sucesso, informação), na mesma linguagem visual. */
@@ -197,12 +196,14 @@ export function statePage(opts: {
 }): string {
   const detail = opts.detail ? `<p class="hint"><code>${escapeHtml(opts.detail)}</code></p>` : '';
   const lead = opts.lead ? `<p class="hero-lead">${escapeHtml(opts.lead)}</p>` : '';
+  // Sem ação definida (erro, sessão expirada, saída concluída): botão para entrar de novo pela página inicial.
+  const actions = opts.actions ?? signInAgainButton(opts.locale);
   return document(
     opts.heading,
     opts.locale,
     `${topbar(opts.locale)}
 <main id="main" class="split split-state">
-  <section class="panel hud-corners rise"><div class="state">${stateIcon(opts.kind)}<h1>${escapeHtml(opts.heading)}</h1>${lead}${detail}${opts.actions ?? ''}</div></section>
+  <section class="panel hud-corners rise"><div class="state">${stateIcon(opts.kind)}<h1>${escapeHtml(opts.heading)}</h1>${lead}${detail}${actions}</div></section>
   ${hero(opts.locale)}
 </main>
 ${footer(opts.locale)}`,

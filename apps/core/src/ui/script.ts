@@ -4,7 +4,8 @@
  * - seletor de idioma: fecha ao clicar fora e com Esc (como o Radix Select do CS2 PRO);
  * - país: `<select data-flag-select>` vira uma caixa com busca e bandeiras SVG (o Windows não desenha
  *   bandeira em emoji);
- * - senha: barra de força e confirmação ao vivo (`data-password-meter`).
+ * - senha: barra de força e confirmação ao vivo (`data-password-meter`);
+ * - entrar pela página inicial troca o painel pelo formulário de login sem recarregar (`data-swap-login`).
  */
 export const ID_JS = String.raw`(() => {
   'use strict';
@@ -30,165 +31,209 @@ export const ID_JS = String.raw`(() => {
     for (const d of openLang()) { d.removeAttribute('open'); const s = d.querySelector('summary'); if (s) s.focus(); }
   });
 
-  // Copiar o Identificador GamePro
-  for (const btn of $$('[data-copy]')) {
-    btn.addEventListener('click', async () => {
+  // Melhorias por elemento; roda na página e de novo no conteúdo trocado sem recarregar.
+  const enhance = (root) => {
+    // Copiar o Identificador GamePro
+    for (const btn of $$('[data-copy]', root)) {
+      btn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(btn.getAttribute('data-copy') || '');
+          btn.dataset.state = 'copied';
+          const code = btn.querySelector('code');
+          const old = code ? code.textContent : '';
+          if (code) code.textContent = btn.getAttribute('data-copied') || old;
+          setTimeout(() => { delete btn.dataset.state; if (code) code.textContent = old; }, 1600);
+        } catch (e) { /* sem permissão de área de transferência: nada a fazer */ }
+      });
+    }
+
+    // Confirmação de ações administrativas destrutivas
+    for (const form of $$('form[data-confirm]', root)) {
+      form.addEventListener('submit', (e) => {
+        if (!window.confirm(form.getAttribute('data-confirm') || '')) e.preventDefault();
+      });
+    }
+
+    // País com bandeiras e busca
+    for (const select of $$('select[data-flag-select]', root)) {
+      const wrap = document.createElement('div');
+      wrap.className = 'combo';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'combo-trigger';
+      button.setAttribute('aria-haspopup', 'listbox');
+      button.setAttribute('aria-expanded', 'false');
+      const label = document.querySelector('label[for="' + select.id + '"]');
+      if (label) { label.id = label.id || select.id + '-label'; button.setAttribute('aria-labelledby', label.id + ' ' + select.id + '-value'); }
+      const value = document.createElement('span');
+      value.className = 'combo-value';
+      value.id = select.id + '-value';
+      const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      chevron.setAttribute('viewBox', '0 0 24 24'); chevron.setAttribute('class', 'combo-chevron'); chevron.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'm6 9 6 6 6-6'); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '2'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+      chevron.appendChild(path);
+      button.append(value, chevron);
+      const pop = document.createElement('div');
+      pop.className = 'combo-pop';
+      pop.hidden = true;
+      const search = document.createElement('input');
+      search.type = 'search';
+      search.className = 'combo-search';
+      search.placeholder = select.getAttribute('data-search') || '';
+      search.setAttribute('aria-label', search.placeholder);
+      search.autocomplete = 'off';
+      const list = document.createElement('div');
+      list.className = 'combo-list';
+      list.setAttribute('role', 'listbox');
+      list.id = select.id + '-list';
+      button.setAttribute('aria-controls', list.id);
+      pop.append(search, list);
+      const items = Array.from(select.options).map((opt, i) => {
+        const it = document.createElement('div');
+        it.className = 'combo-item';
+        it.setAttribute('role', 'option');
+        it.id = select.id + '-opt-' + i;
+        it.dataset.value = opt.value;
+        it.dataset.search = fold(opt.text + ' ' + opt.value);
+        if (opt.value) it.append(flag(opt.value));
+        const t = document.createElement('span'); t.textContent = opt.text; it.append(t);
+        list.append(it);
+        return it;
+      });
+      let active = -1;
+      const visible = () => items.filter((it) => !it.hidden);
+      const render = () => {
+        const opt = select.options[select.selectedIndex];
+        value.textContent = '';
+        if (opt && opt.value) value.append(flag(opt.value));
+        const t = document.createElement('span'); t.textContent = opt ? opt.text : ''; value.append(t);
+        for (const it of items) it.setAttribute('aria-selected', String(it.dataset.value === select.value));
+      };
+      const highlight = (it) => {
+        for (const x of items) x.classList.remove('active');
+        if (!it) { active = -1; return; }
+        it.classList.add('active');
+        active = items.indexOf(it);
+        search.setAttribute('aria-activedescendant', it.id);
+        it.scrollIntoView({ block: 'nearest' });
+      };
+      const open = () => {
+        pop.hidden = false; button.setAttribute('aria-expanded', 'true');
+        search.value = ''; for (const it of items) it.hidden = false;
+        highlight(items.find((it) => it.dataset.value === select.value) || items[0]);
+        search.focus();
+      };
+      const close = (focus) => { pop.hidden = true; button.setAttribute('aria-expanded', 'false'); if (focus) button.focus(); };
+      const choose = (it) => { if (!it) return; select.value = it.dataset.value; select.dispatchEvent(new Event('change', { bubbles: true })); render(); close(true); };
+      button.addEventListener('click', () => (pop.hidden ? open() : close(false)));
+      search.addEventListener('input', () => {
+        const q = fold(search.value.trim());
+        for (const it of items) it.hidden = q !== '' && !it.dataset.search.includes(q);
+        highlight(visible()[0]);
+      });
+      search.addEventListener('keydown', (e) => {
+        const vis = visible();
+        const pos = vis.indexOf(items[active]);
+        if (e.key === 'ArrowDown') { e.preventDefault(); highlight(vis[Math.min(pos + 1, vis.length - 1)]); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); highlight(vis[Math.max(pos - 1, 0)]); }
+        else if (e.key === 'Enter') { e.preventDefault(); choose(items[active]); }
+        else if (e.key === 'Escape') { e.preventDefault(); close(true); }
+        else if (e.key === 'Tab') close(false);
+      });
+      list.addEventListener('click', (e) => { const it = e.target.closest('.combo-item'); if (it) choose(it); });
+      list.addEventListener('mousemove', (e) => { const it = e.target.closest('.combo-item'); if (it && items.indexOf(it) !== active) highlight(it); });
+      document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) close(false); });
+      select.classList.add('combo-native');
+      select.tabIndex = -1;
+      select.setAttribute('aria-hidden', 'true');
+      select.parentNode.insertBefore(wrap, select);
+      wrap.append(button, pop, select);
+      render();
+    }
+
+    // Senha: força + confirmação
+    for (const box of $$('[data-password-meter]', root)) {
+      const form = box.closest('form');
+      const pw = form && form.querySelector('input[name="password"]');
+      const confirm = form && form.querySelector('input[name="passwordConfirm"]');
+      if (!pw) continue;
+      box.hidden = false;
+      const bar = box.querySelector('.meter-fill');
+      const status = box.querySelector('.meter-label');
+      const rules = $$('[data-rule]', box);
+      const mismatch = form.querySelector('[data-mismatch]');
+      const labels = JSON.parse(box.getAttribute('data-labels') || '[]');
+      const tests = {
+        length: (v) => v.length >= 8,
+        case: (v) => /[a-z]/.test(v) && /[A-Z]/.test(v),
+        digit: (v) => /[0-9]/.test(v),
+        symbol: (v) => /[^A-Za-z0-9]/.test(v),
+        long: (v) => v.length >= 12,
+      };
+      const update = () => {
+        const v = pw.value;
+        let score = 0;
+        for (const r of rules) {
+          const ok = tests[r.dataset.rule](v);
+          r.classList.toggle('ok', ok);
+          if (ok) score++;
+        }
+        const minOk = tests.length(v);
+        const level = !v ? 0 : !minOk ? 1 : score <= 2 ? 2 : score <= 3 ? 3 : 4;
+        box.dataset.level = String(level);
+        bar.style.width = (v ? Math.max(score, 1) / rules.length * 100 : 0) + '%';
+        status.textContent = labels[level] || '';
+        if (confirm && mismatch) {
+          const bad = confirm.value !== '' && confirm.value !== v;
+          mismatch.hidden = !bad;
+          confirm.setAttribute('aria-invalid', String(bad));
+        }
+      };
+      pw.addEventListener('input', update);
+      if (confirm) confirm.addEventListener('input', update);
+      update();
+    }
+  };
+  enhance(document);
+
+  // Entrar sem recarregar a página: na inicial, o painel sai devagar e o formulário de login entra no mesmo
+  // lugar (o hero fica). Sem JS, com movimento reduzido ou se algo falhar, o link segue o caminho normal.
+  const swapLink = document.querySelector('a[data-swap-login]');
+  if (swapLink && window.fetch && window.DOMParser && window.history && history.pushState) {
+    swapLink.addEventListener('click', async (e) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const panel = swapLink.closest('section.panel');
+      if (!panel) return;
+      e.preventDefault();
+      const go = (url) => { window.location.href = url || swapLink.href; };
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const wait = (ms) => new Promise((r) => setTimeout(r, reduce ? 0 : ms));
+      panel.classList.add('swap-out');
+      panel.setAttribute('aria-busy', 'true');
       try {
-        await navigator.clipboard.writeText(btn.getAttribute('data-copy') || '');
-        btn.dataset.state = 'copied';
-        const code = btn.querySelector('code');
-        const old = code ? code.textContent : '';
-        if (code) code.textContent = btn.getAttribute('data-copied') || old;
-        setTimeout(() => { delete btn.dataset.state; if (code) code.textContent = old; }, 1600);
-      } catch (e) { /* sem permissão de área de transferência: nada a fazer */ }
+        const [res] = await Promise.all([
+          fetch(swapLink.href, { credentials: 'same-origin', headers: { accept: 'text/html' } }),
+          wait(750),
+        ]);
+        const url = new URL(res.url);
+        if (!res.ok || url.origin !== location.origin || !url.pathname.startsWith('/interaction/')) return go(res.url);
+        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+        const next = doc.querySelector('main section.panel');
+        if (!next) return go(res.url);
+        panel.className = next.className.replace(/\brise\b/g, '') + ' swap-in';
+        panel.removeAttribute('aria-labelledby');
+        panel.removeAttribute('aria-busy');
+        panel.innerHTML = next.innerHTML;
+        document.title = doc.title;
+        history.pushState({ gpSwap: true }, '', url.pathname + url.search);
+        enhance(panel);
+        void panel.offsetWidth;
+        panel.classList.add('swap-in-go');
+        const first = panel.querySelector('input:not([type=hidden])');
+        if (first) setTimeout(() => first.focus({ preventScroll: true }), reduce ? 0 : 950);
+      } catch (err) { go(); }
     });
-  }
-
-  // Confirmação de ações administrativas destrutivas
-  for (const form of $$('form[data-confirm]')) {
-    form.addEventListener('submit', (e) => {
-      if (!window.confirm(form.getAttribute('data-confirm') || '')) e.preventDefault();
-    });
-  }
-
-  // País com bandeiras e busca
-  for (const select of $$('select[data-flag-select]')) {
-    const wrap = document.createElement('div');
-    wrap.className = 'combo';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'combo-trigger';
-    button.setAttribute('aria-haspopup', 'listbox');
-    button.setAttribute('aria-expanded', 'false');
-    const label = document.querySelector('label[for="' + select.id + '"]');
-    if (label) { label.id = label.id || select.id + '-label'; button.setAttribute('aria-labelledby', label.id + ' ' + select.id + '-value'); }
-    const value = document.createElement('span');
-    value.className = 'combo-value';
-    value.id = select.id + '-value';
-    const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    chevron.setAttribute('viewBox', '0 0 24 24'); chevron.setAttribute('class', 'combo-chevron'); chevron.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('d', 'm6 9 6 6 6-6'); path.setAttribute('fill', 'none'); path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '2'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
-    chevron.appendChild(path);
-    button.append(value, chevron);
-    const pop = document.createElement('div');
-    pop.className = 'combo-pop';
-    pop.hidden = true;
-    const search = document.createElement('input');
-    search.type = 'search';
-    search.className = 'combo-search';
-    search.placeholder = select.getAttribute('data-search') || '';
-    search.setAttribute('aria-label', search.placeholder);
-    search.autocomplete = 'off';
-    const list = document.createElement('div');
-    list.className = 'combo-list';
-    list.setAttribute('role', 'listbox');
-    list.id = select.id + '-list';
-    button.setAttribute('aria-controls', list.id);
-    pop.append(search, list);
-    const items = Array.from(select.options).map((opt, i) => {
-      const it = document.createElement('div');
-      it.className = 'combo-item';
-      it.setAttribute('role', 'option');
-      it.id = select.id + '-opt-' + i;
-      it.dataset.value = opt.value;
-      it.dataset.search = fold(opt.text + ' ' + opt.value);
-      if (opt.value) it.append(flag(opt.value));
-      const t = document.createElement('span'); t.textContent = opt.text; it.append(t);
-      list.append(it);
-      return it;
-    });
-    let active = -1;
-    const visible = () => items.filter((it) => !it.hidden);
-    const render = () => {
-      const opt = select.options[select.selectedIndex];
-      value.textContent = '';
-      if (opt && opt.value) value.append(flag(opt.value));
-      const t = document.createElement('span'); t.textContent = opt ? opt.text : ''; value.append(t);
-      for (const it of items) it.setAttribute('aria-selected', String(it.dataset.value === select.value));
-    };
-    const highlight = (it) => {
-      for (const x of items) x.classList.remove('active');
-      if (!it) { active = -1; return; }
-      it.classList.add('active');
-      active = items.indexOf(it);
-      search.setAttribute('aria-activedescendant', it.id);
-      it.scrollIntoView({ block: 'nearest' });
-    };
-    const open = () => {
-      pop.hidden = false; button.setAttribute('aria-expanded', 'true');
-      search.value = ''; for (const it of items) it.hidden = false;
-      highlight(items.find((it) => it.dataset.value === select.value) || items[0]);
-      search.focus();
-    };
-    const close = (focus) => { pop.hidden = true; button.setAttribute('aria-expanded', 'false'); if (focus) button.focus(); };
-    const choose = (it) => { if (!it) return; select.value = it.dataset.value; select.dispatchEvent(new Event('change', { bubbles: true })); render(); close(true); };
-    button.addEventListener('click', () => (pop.hidden ? open() : close(false)));
-    search.addEventListener('input', () => {
-      const q = fold(search.value.trim());
-      for (const it of items) it.hidden = q !== '' && !it.dataset.search.includes(q);
-      highlight(visible()[0]);
-    });
-    search.addEventListener('keydown', (e) => {
-      const vis = visible();
-      const pos = vis.indexOf(items[active]);
-      if (e.key === 'ArrowDown') { e.preventDefault(); highlight(vis[Math.min(pos + 1, vis.length - 1)]); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); highlight(vis[Math.max(pos - 1, 0)]); }
-      else if (e.key === 'Enter') { e.preventDefault(); choose(items[active]); }
-      else if (e.key === 'Escape') { e.preventDefault(); close(true); }
-      else if (e.key === 'Tab') close(false);
-    });
-    list.addEventListener('click', (e) => { const it = e.target.closest('.combo-item'); if (it) choose(it); });
-    list.addEventListener('mousemove', (e) => { const it = e.target.closest('.combo-item'); if (it && items.indexOf(it) !== active) highlight(it); });
-    document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) close(false); });
-    select.classList.add('combo-native');
-    select.tabIndex = -1;
-    select.setAttribute('aria-hidden', 'true');
-    select.parentNode.insertBefore(wrap, select);
-    wrap.append(button, pop, select);
-    render();
-  }
-
-  // Senha: força + confirmação
-  for (const box of $$('[data-password-meter]')) {
-    const form = box.closest('form');
-    const pw = form && form.querySelector('input[name="password"]');
-    const confirm = form && form.querySelector('input[name="passwordConfirm"]');
-    if (!pw) continue;
-    box.hidden = false;
-    const bar = box.querySelector('.meter-fill');
-    const status = box.querySelector('.meter-label');
-    const rules = $$('[data-rule]', box);
-    const mismatch = form.querySelector('[data-mismatch]');
-    const labels = JSON.parse(box.getAttribute('data-labels') || '[]');
-    const tests = {
-      length: (v) => v.length >= 8,
-      case: (v) => /[a-z]/.test(v) && /[A-Z]/.test(v),
-      digit: (v) => /[0-9]/.test(v),
-      symbol: (v) => /[^A-Za-z0-9]/.test(v),
-      long: (v) => v.length >= 12,
-    };
-    const update = () => {
-      const v = pw.value;
-      let score = 0;
-      for (const r of rules) {
-        const ok = tests[r.dataset.rule](v);
-        r.classList.toggle('ok', ok);
-        if (ok) score++;
-      }
-      const minOk = tests.length(v);
-      const level = !v ? 0 : !minOk ? 1 : score <= 2 ? 2 : score <= 3 ? 3 : 4;
-      box.dataset.level = String(level);
-      bar.style.width = (v ? Math.max(score, 1) / rules.length * 100 : 0) + '%';
-      status.textContent = labels[level] || '';
-      if (confirm && mismatch) {
-        const bad = confirm.value !== '' && confirm.value !== v;
-        mismatch.hidden = !bad;
-        confirm.setAttribute('aria-invalid', String(bad));
-      }
-    };
-    pw.addEventListener('input', update);
-    if (confirm) confirm.addEventListener('input', update);
-    update();
+    window.addEventListener('popstate', () => window.location.reload());
   }
 })();`;

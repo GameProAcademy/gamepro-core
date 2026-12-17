@@ -211,6 +211,7 @@ describe('MFA por código enviado por e-mail', () => {
     await seedUser(h, 'mfa-lock@example.com');
     await enableMfaFor('mfa-lock@example.com');
     const b = new Browser(h.base);
+    b.jar.set('gamepro_locale', 'pt-BR');
     const uid = await startInteraction(b);
     await b.post(`/interaction/${uid}/login`, {
       email: 'mfa-lock@example.com',
