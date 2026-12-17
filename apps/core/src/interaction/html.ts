@@ -92,11 +92,11 @@ export function languageSelector(locale: Locale): string {
   return `<details class="lang-select"><summary class="lang-trigger" aria-label="${label}" aria-haspopup="listbox">${GLOBE}<span class="lang-value">${flagImg(current?.flag ?? 'br')}<span class="lang-label">${escapeHtml(LANGUAGE_NAMES[current?.value ?? 'pt-BR'])}</span></span>${CHEVRON}</summary><div class="lang-menu" role="listbox" aria-label="${label}">${items}</div></details>`;
 }
 
-/** Atalhos do ecossistema no topo (abrem em nova guia). Insights e Lobby não são traduzidos (marca). */
+/** Atalhos do ecossistema no topo (abrem em nova guia). Insights, Academy e Lobby não são traduzidos (marca). */
 const ECOSYSTEM_LINKS: { href: string; label: string; key?: MessageKey }[] = [
   { href: 'https://gamepro.network/', label: 'Insights' },
   { href: 'https://gamepro.network/', label: 'Times', key: 'topTeams' },
-  { href: 'https://gamepro.academy/', label: 'Academy', key: 'topAcademy' },
+  { href: 'https://gamepro.academy/', label: 'Academy' },
   { href: 'https://gamepro.gg', label: 'Lobby' },
 ];
 
