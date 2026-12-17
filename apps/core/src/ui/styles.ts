@@ -75,6 +75,8 @@ const SHELL = `
 .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--border);border-radius:999px;font:600 11px/1.4 var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground);background:oklch(0.2 0.013 252 / 70%)}
 .chip-dot{width:7px;height:7px;border-radius:50%;background:var(--success);box-shadow:0 0 0 3px oklch(0.72 0.15 155 / 20%)}
 .apps{display:flex;gap:8px;flex-wrap:wrap}
+.chip-link{text-decoration:none;transition:color .2s,border-color .2s,box-shadow .2s,transform .2s}
+.chip-link:hover,.chip-link:focus-visible{color:var(--primary);border-color:oklch(0.9 0.19 131 / 55%);box-shadow:0 0 18px -6px oklch(0.9 0.19 131 / 70%);transform:translateY(-1px)}
 .split{max-width:var(--content-max);margin:0 auto;padding:8px clamp(16px,3vw,40px) 40px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,520px);gap:clamp(20px,3vw,40px);align-items:stretch}
 .split-state{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
 .compact{max-width:var(--content-max);margin:0 auto;padding:8px clamp(16px,3vw,40px) 40px;display:grid;grid-template-columns:minmax(0,1fr);gap:24px}

@@ -43,7 +43,18 @@ describe('telas de interação', () => {
     const html = await res.text();
     expect(html).toContain('lang="fr"');
     expect(html).toContain('Se connecter à GamePro ID');
-    expect(html).toContain('CS2 PRO');
+    // Atalhos do ecossistema no topo: abrem em nova guia, rótulos no idioma (Insights e Lobby são marca).
+    for (const [label, href] of [
+      ['Insights', 'https://gamepro.network/'],
+      ['Équipes', 'https://gamepro.network/'],
+      ['Académie', 'https://gamepro.academy/'],
+      ['Lobby', 'https://gamepro.gg'],
+    ]) {
+      expect(html).toContain(
+        `<a class="chip chip-link" href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`,
+      );
+    }
+    expect(html).not.toContain('>Community<');
     // Só o script externo do próprio domínio; nada inline.
     const scripts = [...html.matchAll(/<script[^>]*>/gi)].map((m) => m[0]);
     expect(scripts).toHaveLength(1);
