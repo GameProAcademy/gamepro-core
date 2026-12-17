@@ -31,4 +31,9 @@ Toda negação e toda ação ficam em `audit_logs`.
 | papéis                                 |      ✓      |               |                 |                  |                      |         |
 
 Primeiro `super_admin`: `pnpm --filter @gamepro/core cli admin:grant <email> super_admin` (com `DATABASE_URL`).
+
+`super_admin` é permanente (decisão do dono, 16/12/2026): ninguém remove, nem a própria pessoa. A tela não
+mostra o botão, a rota recusa e audita (`admin.role.revoke`, `denied`, motivo `permanent_role`), `revokeRole`
+não tenta, e o gatilho da migration 0011 recusa no banco revogar, apagar ou trocar a atribuição. Desfazer exige
+uma migration nova.
 A CLI avisa quando a conta não tem MFA. Depois, papéis pelo próprio Admin (`/admin/subscriptions/roles`). Revogar preenche `revoked_at` (nunca apaga).

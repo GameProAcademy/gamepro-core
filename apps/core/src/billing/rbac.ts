@@ -92,12 +92,17 @@ export async function grantRole(
   return rows.length > 0;
 }
 
+/** Funções que nunca podem ser removidas (decisão do dono): super_admin é permanente, até para si mesmo. */
+export const PERMANENT_ROLES: readonly AdminRole[] = ['super_admin'];
+
 export async function revokeRole(
   db: Db,
   userId: string,
   role: AdminRole,
   revokedBy: string,
 ): Promise<boolean> {
+  // O banco também recusa (migration 0011); aqui nem chega a tentar.
+  if (PERMANENT_ROLES.includes(role)) return false;
   const rows = await db.query(
     `update admin_role_assignments set revoked_at = now(), revoked_by = $3
       where user_id = $1 and role = $2 and revoked_at is null returning id`,
