@@ -59,7 +59,18 @@ describe('design system GamePro/CS2', () => {
     expect(scripts).toHaveLength(1);
     expect(scripts[0]).toMatch(/^<script src="\/assets\/id\.js\?v=[0-9a-f]{12}" defer>$/);
     expect(html).not.toMatch(/<script>|<script[^>]*>[^<]+<\/script>/i);
-    expect(html).not.toMatch(/\s(src|href)="https?:\/\//i);
+    // Nenhum recurso externo (imagem, script, CSS, fonte). Links externos só os atalhos do ecossistema no topo.
+    expect(html).not.toMatch(/\ssrc="https?:\/\//i);
+    expect(html).not.toMatch(/<link[^>]*href="https?:\/\//i);
+    const external = [...html.matchAll(/<a [^>]*href="(https?:\/\/[^"]+)"[^>]*>/gi)];
+    for (const m of external) {
+      expect([
+        'https://gamepro.network/',
+        'https://gamepro.academy/',
+        'https://gamepro.gg',
+      ]).toContain(m[1]);
+      expect(m[0]).toContain('rel="noopener noreferrer"');
+    }
   });
 
   it('CSS publicado traz os tokens VGL e as fontes auto-hospedadas', async () => {

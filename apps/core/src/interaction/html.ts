@@ -92,11 +92,22 @@ export function languageSelector(locale: Locale): string {
   return `<details class="lang-select"><summary class="lang-trigger" aria-label="${label}" aria-haspopup="listbox">${GLOBE}<span class="lang-value">${flagImg(current?.flag ?? 'br')}<span class="lang-label">${escapeHtml(LANGUAGE_NAMES[current?.value ?? 'pt-BR'])}</span></span>${CHEVRON}</summary><div class="lang-menu" role="listbox" aria-label="${label}">${items}</div></details>`;
 }
 
+/** Atalhos do ecossistema no topo (abrem em nova guia). Insights e Lobby não são traduzidos (marca). */
+const ECOSYSTEM_LINKS: { href: string; label: string; key?: MessageKey }[] = [
+  { href: 'https://gamepro.network/', label: 'Insights' },
+  { href: 'https://gamepro.network/', label: 'Times', key: 'topTeams' },
+  { href: 'https://gamepro.academy/', label: 'Academy', key: 'topAcademy' },
+  { href: 'https://gamepro.gg', label: 'Lobby' },
+];
+
 function topbar(locale: Locale): string {
   return `<header class="topbar">
   <a class="brand" href="/?lang=${encodeURIComponent(locale)}" aria-label="GamePro HUB ID"><img class="brand-logo" src="/assets/brand/gamepro-logo.png" alt="" width="130" height="28"><span class="brand-hub">HUB ID</span></a>
   <div class="topbar-right"><nav class="apps" aria-label="${tr(locale, 'ecosystem')}">
-    <span class="chip">CS2 PRO</span><span class="chip">Academy</span><span class="chip">Community</span>
+    ${ECOSYSTEM_LINKS.map(
+      (x) =>
+        `<a class="chip chip-link" href="${x.href}" target="_blank" rel="noopener noreferrer">${x.key ? tr(locale, x.key) : x.label}</a>`,
+    ).join('')}
     <span class="chip"><span class="chip-dot" aria-hidden="true"></span>${tr(locale, 'statusOnline')}</span>
   </nav>
   ${languageSelector(locale)}</div>
