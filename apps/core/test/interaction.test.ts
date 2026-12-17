@@ -47,7 +47,7 @@ describe('telas de interação', () => {
     for (const [label, href] of [
       ['Insights', 'https://gamepro.network/'],
       ['Équipes', 'https://gamepro.network/'],
-      ['Académie', 'https://gamepro.academy/'],
+      ['Academy', 'https://gamepro.academy/'],
       ['Lobby', 'https://gamepro.gg'],
     ]) {
       expect(html).toContain(
