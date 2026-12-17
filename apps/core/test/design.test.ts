@@ -99,7 +99,10 @@ describe('design system GamePro/CS2', () => {
     expect(res.status).toBe(400);
     const html = await res.text();
     expect(html).toContain('state-icon');
-    expect(html).toContain(MESSAGES['pt-BR'].errorTitle);
+    // Sem idioma do navegador nem país conhecido: inglês. Botão para entrar de novo, sem código técnico.
+    expect(html).toContain(MESSAGES.en.errorTitle);
+    expect(html).toContain(`href="/?lang=en">${MESSAGES.en.signInAgain}`);
+    expect(html).not.toContain('invalid_request');
   });
 
   it('tela de confirmação de logout (com sessão) segue a identidade e o idioma', async () => {

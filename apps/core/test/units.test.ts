@@ -35,8 +35,25 @@ describe('i18n', () => {
     expect(resolveLocale('pt-PT')).toBe('pt-PT');
     expect(resolveLocale('pt')).toBe('pt-BR');
     expect(resolveLocale(undefined, 'de-DE,en;q=0.8')).toBe('en');
-    expect(resolveLocale('xx')).toBe('pt-BR');
+    // Sem idioma que atendemos: inglês (decisão do dono).
+    expect(resolveLocale('xx')).toBe('en');
+    expect(resolveLocale(undefined)).toBe('en');
     expect(t('en', 'signInLead', { app: 'Academy' })).toContain('Academy');
+  });
+});
+
+describe('idioma pela geolocalização', () => {
+  it('país → idioma; países com mais de um idioma nosso ficam para o navegador', async () => {
+    const { localeForCountry } = await import('../src/i18n/geo-locale.js');
+    expect(localeForCountry('BR')).toBe('pt-BR');
+    expect(localeForCountry('pt')).toBe('pt-PT');
+    expect(localeForCountry('AO')).toBe('pt-PT');
+    expect(localeForCountry('MX')).toBe('es');
+    expect(localeForCountry('AR')).toBe('es');
+    expect(localeForCountry('SN')).toBe('fr');
+    expect(localeForCountry('US')).toBe('en');
+    for (const c of ['DE', 'BE', 'CH', 'CA', 'LU', undefined])
+      expect(localeForCountry(c)).toBeUndefined();
   });
 });
 

@@ -475,6 +475,24 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px okl
 @media (prefers-reduced-motion:reduce){.bg-grid,.bg-radar,.bg-scan,.hex-ring,.presence i,body.app .panel::before,.scanline::after{animation:none!important}.bg-scan{display:none}.stagger>*,body.app .side>*,body.app .account-content,body.app .admin-content,body.app table.data tbody tr,.neon-title,.xp-fill,.scanline{animation:none!important;opacity:1!important;filter:none!important;transform:none!important}}`;
 
 const ADMIN_UI = `
+/* Página inicial → login no mesmo lugar: o painel some devagar e o formulário entra em cascata. */
+.panel.swap-out>*{animation:swap-out .7s cubic-bezier(.7,0,.84,0) both}
+.panel.swap-out>*:nth-child(2){animation-delay:.07s}
+.panel.swap-out>*:nth-child(3){animation-delay:.14s}
+.panel.swap-out>*:nth-child(n+4){animation-delay:.21s}
+@keyframes swap-out{to{opacity:0;transform:translateY(-16px) scale(.985);filter:blur(8px)}}
+.panel.swap-in>*{opacity:0}
+.panel.swap-in.swap-in-go>*{animation:swap-in .95s cubic-bezier(.16,1,.3,1) both}
+.panel.swap-in.swap-in-go>*:nth-child(2){animation-delay:.12s}
+.panel.swap-in.swap-in-go>*:nth-child(3){animation-delay:.24s}
+.panel.swap-in.swap-in-go>*:nth-child(4){animation-delay:.36s}
+.panel.swap-in.swap-in-go>*:nth-child(n+5){animation-delay:.48s}
+@keyframes swap-in{from{opacity:0;transform:translateY(20px);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
+.panel.swap-out{box-shadow:0 0 0 1px oklch(0.9 0.19 131 / 30%),0 0 60px -20px oklch(0.9 0.19 131 / 60%);transition:box-shadow .7s}
+.state-actions{margin-top:22px;display:flex;gap:10px;flex-wrap:wrap}
+.state-actions .btn{width:auto;min-width:220px}
+@media (prefers-reduced-motion:reduce){.panel.swap-out>*,.panel.swap-in.swap-in-go>*{animation:none!important}.panel.swap-in>*{opacity:1}}
+
 /* ── Menu da equipe (submenus) e páginas do Admin ───────────────────────────────── */
 .nav-sub{display:flex;flex-direction:column}
 .nav-sub>summary{list-style:none;cursor:pointer;user-select:none}

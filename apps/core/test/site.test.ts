@@ -27,8 +27,22 @@ describe('página inicial do GamePro ID', () => {
     expect(body).toContain(escapeHtml(t(locale, 'heroTitle')));
     expect(body).toContain(`href="/login?lang=${encodeURIComponent(locale)}"`);
     expect(body).toContain(`href="/register?lang=${encodeURIComponent(locale)}"`);
-    for (const other of LOCALES)
-      expect(body).toContain(`href="/locale/${encodeURIComponent(other)}?next=%2F"`);
+    // Idioma só pelo seletor do topo (a lista antiga no painel saiu); login troca o painel sem recarregar.
+    expect(body).not.toContain('lang-switch');
+    expect(body).toContain(`href="/login?lang=${encodeURIComponent(locale)}" data-swap-login>`);
+    expect(body).toContain(escapeHtml(t(locale, 'homeLead')));
+    expect(body).toContain(escapeHtml(t(locale, 'heroLead')));
+    for (const name of ['Insights', 'Academy', 'Lobby', t(locale, 'topTeams')])
+      expect(body).toContain(`<span class="app-name">${escapeHtml(name)}</span>`);
+    for (const key of [
+      'homeAppInsights',
+      'homeAppTeams',
+      'homeAppAcademy',
+      'homeAppLobby',
+    ] as const)
+      expect(body).toContain(escapeHtml(t(locale, key)));
+    expect(body).not.toContain('CS2 PRO');
+    expect(body).not.toContain('Community');
     expect(body).not.toMatch(/style="/);
     // Só o script externo do próprio domínio; nada inline.
     const scripts = [...body.matchAll(/<script[^>]*>/gi)].map((m) => m[0]);
@@ -36,6 +50,33 @@ describe('página inicial do GamePro ID', () => {
     expect(scripts[0]).toMatch(/^<script src="\/assets\/id\.js\?v=[0-9a-f]{12}" defer>$/);
     expect(body).not.toMatch(/<script>|<script[^>]*>[^<]+<\/script>/i);
     expect(body).not.toContain('Route GET');
+  });
+
+  it('textos da página inicial em pt-BR, como pedido pelo dono', async () => {
+    const body = await (await fetch(`${h.base}/?lang=pt-BR`, { headers: html })).text();
+    expect(body).toContain(
+      'Tudo com verificação de e-mail, código de segurança e controle das suas sessões.',
+    );
+    expect(body).toContain(
+      'O GamePro ID conecta Insights, Times, Academy e Lobby com um único login seguro.',
+    );
+    expect(body).toContain('Gerenciamento de Equipes.');
+    expect(body).toContain('Ponto de Encontro da Comunidade.');
+  });
+
+  it('idioma: país do visitante antes do navegador; sem os dois, inglês; escolha do seletor vence', async () => {
+    const lang = async (headers: Record<string, string>) =>
+      /<html lang="([^"]+)">/.exec(
+        await (await fetch(`${h.base}/`, { headers: { ...html, ...headers } })).text(),
+      )?.[1];
+    expect(await lang({ 'x-forwarded-for': '177.70.0.1', 'accept-language': 'fr-FR' })).toBe(
+      'pt-BR',
+    );
+    expect(await lang({ 'x-forwarded-for': '2.80.0.1' })).toBe('pt-PT');
+    expect(await lang({ 'accept-language': 'es-AR,es;q=0.9' })).toBe('es');
+    expect(await lang({ 'accept-language': 'de-DE,de;q=0.9' })).toBe('en');
+    expect(await lang({})).toBe('en');
+    expect(await lang({ 'x-forwarded-for': '177.70.0.1', cookie: 'gamepro_locale=fr' })).toBe('fr');
   });
 
   it('sem ?lang usa o Accept-Language', async () => {
@@ -89,6 +130,26 @@ describe('páginas de erro', () => {
     const api = await fetch(`${h.base}/nao-existe`, { headers: { accept: 'application/json' } });
     expect(api.status).toBe(404);
     expect(await api.json()).toEqual({ error: 'not_found' });
+  });
+
+  it('saída concluída e "Algo saiu do mapa" mostram o botão Entrar novamente, sem código técnico', async () => {
+    const out = await (
+      await fetch(`${h.base}/oauth/logout/success?lang=pt-BR`, {
+        headers: { ...html, 'accept-language': 'pt-BR' },
+      })
+    ).text();
+    expect(out).toContain(escapeHtml(t('pt-BR', 'logoutDone')));
+    expect(out).toContain(`href="/?lang=pt-BR">Entrar novamente`);
+    const bad = await (
+      await fetch(`${h.base}/oauth/logout/confirm`, {
+        method: 'POST',
+        headers: { ...html, 'accept-language': 'pt-BR' },
+      })
+    ).text();
+    expect(bad).toContain('Algo saiu do mapa');
+    expect(bad).toContain(`href="/?lang=pt-BR">Entrar novamente`);
+    expect(bad).not.toContain('invalid_request');
+    expect(bad).not.toContain('<code>');
   });
 
   it('parâmetro inválido vira 400 (antes caía em 500), sem detalhes de validação', async () => {

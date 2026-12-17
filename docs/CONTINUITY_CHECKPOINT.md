@@ -129,6 +129,13 @@
 - **16/12 (noite) — super_admin permanente:** ninguém remove a função, nem o próprio titular (tela, rota,
   `revokeRole` e gatilho no banco, migration 0011). Ver `docs/subscriptions/rbac.md`.
 
+- **17/12 — Página inicial e idioma:**
+  - Textos da inicial com os produtos oficiais (Insights, Times, Academy, Lobby).
+  - Lista de idiomas do painel removida (vale o seletor do topo).
+  - Entrar troca o painel pelo login sem recarregar (fetch same-origin; CSP `connect-src 'self'`).
+  - Idioma: `?lang` > seletor > perfil > país do visitante > navegador > inglês (`i18n/geo-locale.ts`).
+  - Telas de saída concluída e de erro com botão "Entrar novamente" e sem código técnico.
+
 ## Regras do dono para este projeto
 
 - Nunca operar o Lovable; não tocar no banco Lovable do CS2 PRO; não misturar com a infra da Academy.

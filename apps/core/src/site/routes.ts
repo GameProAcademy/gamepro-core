@@ -2,7 +2,7 @@ import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from
 import { ZodError } from 'zod';
 import { resolveLocale, t } from '../i18n/messages.js';
 import type { Locale } from '../identity/users.js';
-import { escapeHtml, homePage, statePage } from '../interaction/html.js';
+import { escapeHtml, homePage, signInAgainButton, statePage } from '../interaction/html.js';
 
 function localeOf(req: FastifyRequest): Locale {
   const q = (req.query as { lang?: unknown } | undefined)?.lang;
@@ -47,8 +47,7 @@ function sendError(req: FastifyRequest, reply: FastifyReply, status: number) {
       kind: status === 429 ? 'info' : 'error',
       heading: t(locale, keys.heading),
       ...(keys.lead ? { lead: t(locale, keys.lead) } : {}),
-      detail: String(status),
-      actions: backHome(locale),
+      actions: status === 404 ? backHome(locale) : signInAgainButton(locale),
     }),
   );
 }

@@ -7,6 +7,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type Provider from 'oidc-provider';
 import type { Db } from './db/db.js';
 import { legacyHosts, mailConfigFromEnv, stripeWebhookSecrets, type Env } from './env.js';
+import { localeForCountry, visitorCountry } from './i18n/geo-locale.js';
 import { readLocaleCookie, runWithRequest } from './lib/request-context.js';
 import { registerBillingRoutes } from './billing/routes.js';
 import { registerSubscriptionAccountRoutes } from './billing/account-routes.js';
@@ -85,9 +86,21 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
           res.end();
           return;
         }
-        // Idioma escolhido no seletor vale como preferência do navegador (o `?lang=` ainda tem prioridade).
+        // Idioma: `?lang=` > escolha do seletor (cookie) > país do visitante > navegador > inglês.
+        // A escolha e o país entram como preferência do navegador, que todas as rotas já leem.
         const chosen = readLocaleCookie(req.headers.cookie);
         if (chosen) req.headers['accept-language'] = chosen;
+        else if (
+          !path.startsWith('/assets/') &&
+          !path.startsWith('/v1/') &&
+          !path.startsWith('/health')
+        ) {
+          const geo = localeForCountry(visitorCountry(req));
+          if (geo) {
+            const browser = req.headers['accept-language'];
+            req.headers['accept-language'] = browser ? `${geo}, ${browser}` : geo;
+          }
+        }
         runWithRequest(req, () => {
           if (isOidcPath(path)) {
             for (const [k, v] of Object.entries(BASE_SECURITY_HEADERS)) res.setHeader(k, v);
@@ -109,6 +122,8 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
         styleSrc: ["'self'"],
         // Só /assets/id.js (do próprio domínio, sem inline): seletores e medidor de senha.
         scriptSrc: ["'self'"],
+        // Só o próprio domínio: o botão Entrar da página inicial busca o formulário de login sem recarregar.
+        connectSrc: ["'self'"],
         fontSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
         formAction: ["'self'", ...(production ? [] : ['http:'])],

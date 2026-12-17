@@ -141,7 +141,8 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
         }),
       };
     },
-    renderError(ctx, out) {
+    // O código técnico (ex.: invalid_request) não aparece na tela.
+    renderError(ctx) {
       const locale = resolveLocale(ctx.get('accept-language'));
       ctx.type = 'html';
       ctx.body = statePage({
@@ -149,7 +150,6 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
         kind: 'error',
         heading: t(locale, 'errorTitle'),
         lead: t(locale, 'sessionExpired'),
-        detail: String(out.error),
       });
     },
   };
