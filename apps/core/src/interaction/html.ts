@@ -9,6 +9,7 @@ import { heroRadar, hexAvatar, icon, stateIcon, type Icon } from '../ui/art.js';
 import { bt } from '../i18n/billing-messages.js';
 import { currentReturnPath, currentViewer } from '../lib/request-context.js';
 import { countryName, countryOptions } from '../i18n/countries.js';
+import { ADMIN_NAV } from '../admin/nav.js';
 
 export { ID_CSS } from '../ui/styles.js';
 
@@ -197,8 +198,11 @@ ${footer(opts.locale)}`,
   );
 }
 
-/** Painel da conta: navegação lateral + conteúdo amplo (empilha no mobile). */
-export type AccountSection = 'overview' | 'security' | 'subscription' | 'admin' | 'members';
+/**
+ * Seção ativa do painel: 'overview' | 'security' | 'subscription' ou a chave de um item do menu da equipe
+ * (admin/nav.ts), como 'members' ou 'billing.customers'.
+ */
+export type AccountSection = string;
 
 /** Cartão do jogador no topo da barra lateral (dados do usuário logado nesta requisição). */
 function playerCard(locale: Locale): string {
@@ -226,15 +230,26 @@ export function accountPage(opts: {
 }): string {
   const l = encodeURIComponent(opts.locale);
   const v = currentViewer();
-  const item = (key: AccountSection, href: string, label: string, ic: Icon) =>
-    `<a class="nav-item${opts.active === key ? ' active' : ''}" href="${href}${href.includes('?') ? '&' : '?'}lang=${l}"${opts.active === key ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
-  const adminItems =
-    v && (v.admin.members || v.admin.billing)
-      ? `<span class="eyebrow nav-group">${tr(opts.locale, 'navAdmin')}</span>
-    ${v.admin.members ? item('admin', '/account/admin', tr(opts.locale, 'navAdminHome'), 'grid') : ''}
-    ${v.admin.members ? item('members', '/account/admin/members', tr(opts.locale, 'navMembers'), 'users') : ''}
-    ${v.admin.billing ? `<a class="nav-item" href="/admin/subscriptions">${icon('card')}<span>${tr(opts.locale, 'navBilling')}</span></a>` : ''}`
-      : '';
+  const withLang = (href: string) => `${href}${href.includes('?') ? '&' : '?'}lang=${l}`;
+  const item = (key: AccountSection, href: string, label: string, ic: Icon, sub = false) =>
+    `<a class="nav-item${sub ? ' nav-child' : ''}${opts.active === key ? ' active' : ''}" href="${withLang(href)}"${opts.active === key ? ' aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></a>`;
+  const allowed = new Set(v?.nav ?? []);
+  const groups = ADMIN_NAV.map((g) => ({
+    ...g,
+    items: g.items.filter((i) => allowed.has(i.key)),
+  })).filter((g) => g.items.length);
+  // Administração: itens diretos; Cobrança e Sistema: submenus que abrem sozinhos na seção ativa.
+  const staff = groups.length
+    ? `<span class="eyebrow nav-group">${tr(opts.locale, 'navAdmin')}</span>
+    ${groups
+      .map((g) => {
+        const links = g.items.map((i) => item(i.key, i.href, i.label(), i.icon, g.key !== 'admin'));
+        if (g.key === 'admin') return links.join('\n    ');
+        const open = g.items.some((i) => i.key === opts.active);
+        return `<details class="nav-sub"${open ? ' open' : ''}><summary class="nav-item nav-parent${open ? ' has-active' : ''}">${icon(g.icon)}<span>${g.label()}</span>${icon('chevron', 'nav-caret')}</summary><div class="nav-children">${links.join('')}</div></details>`;
+      })
+      .join('\n    ')}`
+    : '';
   return document(
     opts.title,
     opts.locale,
@@ -247,7 +262,7 @@ export function accountPage(opts: {
     ${item('overview', '/account', tr(opts.locale, 'navOverview'), 'target')}
     ${item('security', '/account/security', tr(opts.locale, 'navSecurity'), 'shield')}
     ${item('subscription', '/account/subscription', escapeHtml(bt(opts.locale, 'nav')), 'card')}
-    ${adminItems}
+    ${staff}
     <a class="nav-item nav-exit" href="${escapeHtml(opts.signOutHref)}">${icon('power')}<span>${tr(opts.locale, 'signOut')}</span></a>
   </nav>
   </aside>
@@ -274,38 +289,6 @@ export function alertBox(kind: 'error' | 'success' | 'info', text: string): stri
 
 export function primaryButton(label: string): string {
   return `<button class="btn" type="submit">${escapeHtml(label)}${icon('arrow', 'arrow')}</button>`;
-}
-
-/** Shell do Admin (pt-BR, interno): mesma identidade visual, navegação lateral própria. */
-export function adminPage(opts: {
-  title: string;
-  active: string;
-  nav: { key: string; href: string; label: string }[];
-  content: string;
-  user: string;
-}): string {
-  const items = opts.nav
-    .map(
-      (n) =>
-        `<a class="nav-item${opts.active === n.key ? ' active' : ''}" href="${escapeHtml(n.href)}"${opts.active === n.key ? ' aria-current="page"' : ''}>${escapeHtml(n.label)}</a>`,
-    )
-    .join('\n    ');
-  return document(
-    opts.title,
-    'pt-BR',
-    `${topbar('pt-BR')}
-<main id="main" class="admin">
-  <nav class="side-nav panel" aria-label="Admin">
-    <span class="eyebrow">Admin · Billing</span>
-    ${items}
-    <span class="hint mono">${escapeHtml(opts.user)}</span>
-    <a class="nav-item" href="/oauth/logout?client_id=gamepro-account">${icon('arrow')}Sair</a>
-  </nav>
-  <section class="panel admin-content stagger">${opts.content}</section>
-</main>
-${footer('pt-BR')}`,
-    'app',
-  );
 }
 
 /**

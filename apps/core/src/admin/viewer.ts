@@ -2,8 +2,9 @@ import type { Db } from '../db/db.js';
 import { can, rolesOf } from '../billing/rbac.js';
 import type { UserRecord } from '../identity/users.js';
 import { setViewer } from '../lib/request-context.js';
+import { ADMIN_NAV } from './nav.js';
 
-/** Registra o usuário logado na requisição (cartão do jogador + atalhos de admin na barra lateral). */
+/** Registra o usuário logado na requisição (cartão do jogador + menu da equipe na barra lateral). */
 export async function registerViewer(db: Db, user: UserRecord): Promise<void> {
   const roles = await rolesOf(db, user.id);
   setViewer({
@@ -12,6 +13,8 @@ export async function registerViewer(db: Db, user: UserRecord): Promise<void> {
     country: user.country,
     emailVerified: user.email_verified,
     mfa: user.mfa_email_enabled,
-    admin: { members: can(roles, 'users_view'), billing: can(roles, 'view') },
+    nav: ADMIN_NAV.flatMap((g) => g.items)
+      .filter((i) => can(roles, i.perm))
+      .map((i) => i.key),
   });
 }

@@ -312,9 +312,10 @@ describe('Admin: RBAC e MFA opcional', () => {
     const nomfa = await nomfaBrowser.request('/admin/subscriptions');
     expect(nomfa.status).toBe(200);
     expect(await nomfa.text()).toContain('Verificação em duas etapas desligada');
-    const sec = await (await nomfaBrowser.request('/admin/subscriptions/security')).text();
-    expect(sec).toContain('Ativar verificação em duas etapas');
-    expect(sec).toContain('href="/account/security?lang=pt-BR"');
+    // A segurança da conta fica num lugar só: o endereço antigo do Admin leva para /account/security.
+    const sec = await nomfaBrowser.request('/admin/subscriptions/security');
+    expect(sec.status).toBe(303);
+    expect(location(sec)).toBe('/account/security');
     // Ativou a MFA depois de abrir a sessão: o Admin exige entrar de novo com o código.
     await h.db.query(
       `update users set mfa_email_enabled = true where id = (select user_id from user_emails where email_normalized = 'nomfa@example.com')`,

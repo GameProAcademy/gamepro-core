@@ -472,6 +472,83 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px okl
 
 @media (prefers-reduced-motion:reduce){.bg-grid,.bg-radar,.bg-scan,.hex-ring,.presence i,body.app .panel::before,.scanline::after{animation:none!important}.bg-scan{display:none}.stagger>*,body.app .side>*,body.app .account-content,body.app .admin-content,body.app table.data tbody tr,.neon-title,.xp-fill,.scanline{animation:none!important;opacity:1!important;filter:none!important;transform:none!important}}`;
 
+const ADMIN_UI = `
+/* ── Menu da equipe (submenus) e páginas do Admin ───────────────────────────────── */
+.nav-sub{display:flex;flex-direction:column}
+.nav-sub>summary{list-style:none;cursor:pointer;user-select:none}
+.nav-sub>summary::-webkit-details-marker{display:none}
+.nav-parent .nav-caret{margin-left:auto;width:14px;height:14px;opacity:.7;transition:transform .35s cubic-bezier(.16,1,.3,1)}
+.nav-sub[open]>.nav-parent .nav-caret{transform:rotate(180deg)}
+.nav-parent.has-active{color:var(--foreground)}
+.nav-parent.has-active>svg:first-child{color:var(--primary);filter:drop-shadow(0 0 6px oklch(0.9 0.19 131 / 70%))}
+.nav-children{display:flex;flex-direction:column;gap:2px;margin:2px 0 6px 18px;padding-left:10px;border-left:1px solid oklch(0.9 0.19 131 / 22%)}
+.nav-sub[open] .nav-children{animation:sub-in .45s cubic-bezier(.16,1,.3,1) both}
+@keyframes sub-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+body.app .nav-item.nav-child{padding:8px 10px;font-size:13px}
+body.app .nav-item.nav-child svg{width:14px;height:14px}
+
+.btn-sm{min-height:0!important;padding:7px 12px!important;font-size:12px!important;letter-spacing:.1em!important;gap:6px}
+.btn-sm svg{width:14px;height:14px}
+.btn.tone-danger{color:oklch(0.88 0.09 25);border-color:oklch(0.65 0.19 25 / 50%)}
+.page-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.page-actions form,.quick-form{display:inline-flex;flex-direction:row;margin:0;gap:0}
+.page-actions .btn{width:auto}
+
+/* Formulários do Admin: grade responsiva com rótulos acima dos campos. */
+.form-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:16px 18px;align-items:start}
+.form-grid .field{margin:0}
+.form-grid .field.wide,.form-grid .wide,.form-grid .form-actions{grid-column:1/-1}
+.form-actions{display:flex;justify-content:flex-start;gap:10px}
+.form-actions .btn{width:auto}
+.field label{font:600 12px/1.3 var(--font-sans);color:var(--muted-foreground);letter-spacing:.02em}
+.toolbar{padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:oklch(0.17 0.013 252 / 60%)}
+.toolbar .btn{min-height:46px}
+.toolbar .field select,.toolbar .field input{height:46px;min-height:46px}
+.inline-form{flex-direction:row}
+.sub-title{margin:8px 0 0;font:700 13px/1.4 var(--font-display);letter-spacing:.14em;text-transform:uppercase;color:var(--muted-foreground)}
+
+/* Ações dentro de tabelas: botão pequeno que abre um mini formulário flutuante. */
+.row-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.row-act{display:flex;flex-direction:column;align-items:flex-end}
+.row-act>summary{list-style:none;white-space:nowrap}
+.row-act>summary::-webkit-details-marker{display:none}
+.row-act[open]>summary{border-color:var(--primary);color:var(--primary)}
+.row-form{width:min(300px,70vw);margin:8px 0 0 auto;text-align:left;display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid oklch(0.9 0.19 131 / 35%);border-radius:var(--radius-sm);background:oklch(0.16 0.013 252 / 98%);box-shadow:0 24px 60px -20px #000,0 0 30px -12px oklch(0.9 0.19 131 / 40%);animation:sub-in .35s cubic-bezier(.16,1,.3,1) both}
+.row-form .field{margin:0}
+.row-form .btn{width:100%}
+table.data td:last-child{text-align:right}
+table.data td{font-size:13.5px}
+
+.badge-muted{color:var(--muted-foreground);border-color:var(--border-strong);background:oklch(0.22 0.012 252 / 60%)}
+.mono-id{font:500 12px/1.4 var(--font-mono);color:var(--context);overflow-wrap:anywhere}
+table.data .mono-id{white-space:nowrap;overflow-wrap:normal}
+a.mono-id{text-decoration:none;border-bottom:1px dashed oklch(0.78 0.11 195 / 50%)}
+a.mono-id:hover{color:var(--primary);border-color:var(--primary)}
+.clip{display:inline-block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.err-text{color:oklch(0.85 0.1 25);font-size:12px}
+.empty-state{margin:0;padding:22px;text-align:center;color:var(--muted-foreground);border:1px dashed var(--border-strong);border-radius:var(--radius-sm)}
+.st-sub{display:block;font-size:12px;color:var(--muted-foreground);margin-top:4px}
+
+.report-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.report-card{display:flex;flex-direction:column;gap:8px;padding:18px;border:1px solid var(--border);border-radius:var(--radius-sm);background:linear-gradient(160deg,oklch(0.2 0.015 252 / 90%),oklch(0.15 0.012 252 / 90%));color:var(--foreground);text-decoration:none;transition:transform .35s cubic-bezier(.16,1,.3,1),border-color .35s,box-shadow .35s}
+.report-card svg{width:22px;height:22px;color:var(--primary)}
+.report-card span{color:var(--muted-foreground);font-size:13px}
+.report-card code{font:500 12px var(--font-mono);color:var(--context)}
+.report-card:hover{transform:translateY(-3px);border-color:oklch(0.9 0.19 131 / 45%);box-shadow:0 14px 40px -18px oklch(0.9 0.19 131 / 45%)}
+.role-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin:0}
+.role-list>div{padding:14px;border:1px solid var(--border);border-radius:var(--radius-sm);background:oklch(0.16 0.012 252 / 70%)}
+.role-list dt{font-weight:700;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.role-list dd{margin:6px 0 0;color:var(--muted-foreground);font-size:13px}
+.block-form{display:flex;flex-direction:column;gap:10px}
+.badge-stack{display:flex;flex-wrap:wrap;gap:4px}
+.country-code{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--font-mono)}
+.country-code .flag{width:18px;height:auto;border-radius:2px}
+.member-cell small{display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.member-cell small .gp-id{font-size:11px}
+.member-cell .country-code{margin-left:6px;vertical-align:middle;font-size:11px;color:var(--muted-foreground)}
+@media (prefers-reduced-motion:reduce){.nav-sub[open] .nav-children,.row-form{animation:none!important}}
+`;
+
 export const ID_CSS = [
   FONT_FACES,
   TOKENS,
@@ -485,4 +562,5 @@ export const ID_CSS = [
   ART,
   BILLING,
   APP,
+  ADMIN_UI,
 ].join('\n');

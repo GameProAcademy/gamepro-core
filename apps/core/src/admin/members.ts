@@ -11,7 +11,7 @@
  *
  * Regras: só papéis com `users_view`; ações exigem `users_manage`; IPs exigem `users_ips`. Ninguém age sobre
  * a própria conta, e só super_admin age sobre quem tem papel administrativo. POST exige mesma origem e token
- * anti-CSRF. Textos do Admin em pt-BR (equipe interna), como o Admin de cobrança.
+ * anti-CSRF. Textos no idioma escolhido no seletor (função a, traduções em i18n/admin-translations.ts).
  */
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
@@ -45,6 +45,9 @@ import {
   statTiles,
 } from '../interaction/html.js';
 import { LANGUAGE_NAMES } from '../i18n/messages.js';
+import { a, adminDate } from '../i18n/admin-text.js';
+import { pageLocale } from '../i18n/page-locale.js';
+import { currentLocale } from '../lib/request-context.js';
 import { audit } from '../lib/audit.js';
 import { sameOriginRequest } from '../lib/same-origin.js';
 import { enqueueEmail, type MailConfig } from '../mail/outbox.js';
@@ -66,27 +69,25 @@ interface Session {
 
 const BASE = '/account/admin';
 const PAGE_SIZE = 50;
-const LOCALE: Locale = 'pt-BR';
 const SIGN_OUT = '/oauth/logout?client_id=gamepro-account';
 /** Tipos de dado do oidc-provider ligados a uma conta (sessões, consentimentos e tokens). */
 const SESSION_MODELS = ['Session', 'Grant', 'AccessToken', 'RefreshToken', 'AuthorizationCode'];
 
-const dt = (v: string | null | undefined) =>
-  v
-    ? new Intl.DateTimeFormat('pt-BR', {
-        dateStyle: 'short',
-        timeStyle: 'short',
-        timeZone: 'America/Sao_Paulo',
-      }).format(new Date(v))
-    : '—';
+const dt = (v: string | null | undefined) => adminDate(v);
 
 const flagName = (code: string | null) =>
-  code ? countryLabel(LOCALE, code) : '<span class="hint">—</span>';
+  code ? countryLabel(currentLocale(), code) : '<span class="hint">—</span>';
+
+/** País compacto para tabelas: bandeira + sigla (nome completo no título). */
+const flagCode = (code: string | null) =>
+  code
+    ? `<span class="country-code" title="${e(countryName(code, currentLocale()))}"><img class="flag" src="/assets/flags/${e(code.toLowerCase())}.svg" alt="" aria-hidden="true" width="640" height="480">${e(code)}</span>`
+    : '<span class="hint">—</span>';
 
 function statusBadge(status: string): string {
-  if (status === 'active') return '<span class="badge badge-ok">Ativo</span>';
-  if (status === 'suspended') return '<span class="badge badge-danger">Bloqueado</span>';
-  if (status === 'locked') return '<span class="badge badge-warn">Travado</span>';
+  if (status === 'active') return `<span class="badge badge-ok">${a('Ativo')}</span>`;
+  if (status === 'suspended') return `<span class="badge badge-danger">${a('Bloqueado')}</span>`;
+  if (status === 'locked') return `<span class="badge badge-warn">${a('Travado')}</span>`;
   return `<span class="badge badge-warn">${e(status)}</span>`;
 }
 
@@ -196,7 +197,15 @@ export function registerMembersAdmin(
       .code(code)
       .type('text/html')
       .header('cache-control', 'no-store')
-      .send(accountPage({ locale: LOCALE, active, title, content: body, signOutHref: SIGN_OUT }));
+      .send(
+        accountPage({
+          locale: currentLocale(),
+          active,
+          title,
+          content: body,
+          signOutHref: SIGN_OUT,
+        }),
+      );
   }
 
   /** Mesmas exigências do Admin de cobrança: papel, MFA usada no login (se ativa) e login com até 12 h. */
@@ -210,6 +219,7 @@ export function registerMembersAdmin(
       await reply.redirect('/account/login', 303);
       return null;
     }
+    const locale = pageLocale(req, s.user.preferred_locale);
     const roles = await rolesOf(db, s.user.id);
     const deny = async (code: number, msg: string, reason: string) => {
       await audit(db, {
@@ -226,25 +236,27 @@ export function registerMembersAdmin(
         reply,
         code,
         'admin',
-        'Acesso negado',
-        `${hudHead('Administração', 'Acesso negado')}${alertBox('error', msg)}`,
+        a('Acesso negado'),
+        `${hudHead(a('Administração'), a('Acesso negado'))}${alertBox('error', msg)}`,
       );
       return null;
     };
     if (!can(roles, 'users_view'))
-      return deny(403, 'Sua conta não tem acesso à administração de membros.', 'no_role');
+      return deny(403, a('Sua conta não tem acesso à administração de membros.'), 'no_role');
     if (s.user.mfa_email_enabled && !s.amr.includes('otp')) {
       return deny(
         403,
-        'Sua conta tem verificação em duas etapas: saia e entre de novo usando o código do e-mail.',
+        a(
+          'Sua conta tem verificação em duas etapas: saia e entre de novo usando o código do e-mail.',
+        ),
         'mfa_session_required',
       );
     }
     if (Date.now() / 1000 - s.loginTs > maxAge) {
-      return deny(401, 'Sessão administrativa expirada. Saia e entre de novo.', 'stale_login');
+      return deny(401, a('Sessão administrativa expirada. Saia e entre de novo.'), 'stale_login');
     }
-    if (!can(roles, perm)) return deny(403, 'Seu papel não permite esta ação.', 'permission');
-    return { user: s.user, roles, csrf: csrfFor(s.user.id, s.loginTs), locale: LOCALE };
+    if (!can(roles, perm)) return deny(403, a('Sua função não permite esta ação.'), 'permission');
+    return { user: s.user, roles, csrf: csrfFor(s.user.id, s.loginTs), locale };
   }
 
   async function guardPost(
@@ -278,7 +290,7 @@ export function registerMembersAdmin(
   };
   const back = (reply: FastifyReply, path: string, msg: { ok?: string; err?: string }) =>
     reply.redirect(
-      `${path}?${new URLSearchParams(msg.ok ? { ok: msg.ok } : { err: msg.err ?? 'Erro' })}`,
+      `${path}?${new URLSearchParams(msg.ok ? { ok: msg.ok } : { err: msg.err ?? a('Erro') })}`,
       303,
     );
 
@@ -352,26 +364,26 @@ export function registerMembersAdmin(
          from audit_logs a where a.action like 'admin.member.%' order by a.occurred_at desc limit 8`,
     );
     const big = (n: number | string) => `<span class="big">${e(String(n))}</span>`;
-    const body = `${hudHead('Administração // GamePro ID', 'Centro de comando', 'Membros, acessos e segurança do ecossistema.', 'HQ')}
+    const body = `${hudHead(`${a('Administração')} // GamePro ID`, a('Centro de comando'), a('Membros, acessos e segurança do ecossistema.'), 'HQ')}
 ${statTiles([
-  { icon: 'users', label: 'Membros', value: big(total), tone: 'ct' },
-  { icon: 'bolt', label: 'Ativos nas últimas 24 h', value: big(m?.seen24 ?? 0), tone: 'ok' },
+  { icon: 'users', label: a('Membros'), value: big(total), tone: 'ct' },
+  { icon: 'bolt', label: a('Ativos nas últimas 24 h'), value: big(m?.seen24 ?? 0), tone: 'ok' },
   {
     icon: 'userPlus',
-    label: 'Novos (24 h / 7 dias)',
+    label: a('Novos (24 h / 7 dias)'),
     value: big(`${m?.new24 ?? 0} / ${m?.new7 ?? 0}`),
   },
-  { icon: 'ban', label: 'Bloqueados', value: big(m?.blocked ?? 0), tone: 't' },
-  { icon: 'mail', label: 'E-mail verificado', value: big(pct(m?.verified ?? 0)) },
-  { icon: 'shield', label: 'Com MFA', value: big(pct(m?.mfa ?? 0)) },
-  { icon: 'crown', label: 'Equipe (papéis ativos)', value: big(m?.staff ?? 0) },
+  { icon: 'ban', label: a('Bloqueados'), value: big(m?.blocked ?? 0), tone: 't' },
+  { icon: 'mail', label: a('E-mail verificado'), value: big(pct(m?.verified ?? 0)) },
+  { icon: 'shield', label: a('Com MFA'), value: big(pct(m?.mfa ?? 0)) },
+  { icon: 'crown', label: a('Equipe (com função)'), value: big(m?.staff ?? 0) },
 ])}
 <div class="action-grid">
-  <a class="btn" href="${BASE}/members">Ver todos os membros</a>
-  ${can(s.roles, 'users_manage') ? `<a class="btn btn-ghost" href="${BASE}/members/new">Criar membro</a>` : ''}
+  <a class="btn" href="${BASE}/members">${a('Ver todos os membros')}</a>
+  ${can(s.roles, 'users_manage') ? `<a class="btn btn-ghost" href="${BASE}/members/new">${a('Criar membro')}</a>` : ''}
 </div>
 ${hudCard(
-  'Cadastros recentes',
+  a('Cadastros recentes'),
   recent.length
     ? `<div class="table-wrap"><table class="data"><tbody>${recent
         .map(
@@ -379,26 +391,26 @@ ${hudCard(
             `<tr><td>${memberCell(r)}</td><td>${flagName(r.country)}</td><td>${statusBadge(r.status)}</td><td class="num">${dt(r.created_at)}</td></tr>`,
         )
         .join('')}</tbody></table></div>`
-    : '<p class="hint">Nenhum membro ainda.</p>',
+    : `<p class="hint">${a('Nenhum membro ainda.')}</p>`,
   { icon: 'userPlus', tag: 'SPAWN' },
 )}
 ${hudCard(
-  'Países',
+  a('Países'),
   countries.length
-    ? `<ul class="chips">${countries.map((c) => `<li class="chip">${countryLabel(LOCALE, c.country)} · ${c.n}</li>`).join('')}</ul>`
-    : '<p class="hint">Sem países informados.</p>',
+    ? `<ul class="chips">${countries.map((c) => `<li class="chip">${countryLabel(currentLocale(), c.country)} · ${c.n}</li>`).join('')}</ul>`
+    : `<p class="hint">${a('Sem países informados.')}</p>`,
   { icon: 'globe', tag: 'MAP' },
 )}
 ${hudCard(
-  'Últimas ações da equipe',
+  a('Últimas ações da equipe'),
   actions.length
     ? `<ul class="timeline">${actions
         .map(
-          (a) =>
-            `<li class="${a.outcome === 'success' ? '' : 'fail'}"><time>${dt(a.occurred_at)}</time><span>${e(actionLabel(a.action))}${a.target ? ` · <a href="${BASE}/members/${e(a.target)}"><code>${e(a.target)}</code></a>` : ''}</span><span class="hint">${e(a.actor ?? 'sistema')}</span></li>`,
+          (x) =>
+            `<li class="${x.outcome === 'success' ? '' : 'fail'}"><time>${dt(x.occurred_at)}</time><span>${e(actionLabel(x.action))}${x.target ? ` · <a href="${BASE}/members/${e(x.target)}"><code>${e(x.target)}</code></a>` : ''}</span><span class="hint">${e(x.actor ?? a('sistema'))}</span></li>`,
         )
         .join('')}</ul>`
-    : '<p class="hint">Nenhuma ação registrada.</p>',
+    : `<p class="hint">${a('Nenhuma ação registrada.')}</p>`,
   { icon: 'clock', tag: 'KILLFEED' },
 )}`;
     return page(reply, 200, 'admin', 'Administração', body);
@@ -432,55 +444,54 @@ ${hudCard(
         .join('')}</select>`;
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
     const table = rows.length
-      ? `<div class="table-wrap"><table class="data"><thead><tr><th>Membro</th><th>ID</th><th>País</th><th>Status</th><th>E-mail</th><th>MFA</th><th>Cadastro</th><th>Último acesso</th></tr></thead><tbody>${rows
+      ? `<div class="table-wrap"><table class="data"><thead><tr><th>${a('Membro')}</th><th>${a('Status')}</th><th>${a('Verificação')}</th><th>${a('Cadastro')}</th><th>${a('Último acesso')}</th></tr></thead><tbody>${rows
           .map(
             (r) =>
-              `<tr><td>${memberCell(r)}</td><td><code class="gp-id">${e(r.public_id)}</code></td><td>${flagName(r.country)}</td><td>${statusBadge(r.status)}</td>
-<td>${r.verified ? '<span class="badge badge-ok">Verificado</span>' : '<span class="badge badge-warn">Pendente</span>'}</td>
-<td>${r.mfa ? '<span class="badge badge-ok">Ligada</span>' : '<span class="hint">—</span>'}</td>
+              `<tr><td>${memberCell(r, true)}</td><td>${statusBadge(r.status)}</td>
+<td><span class="badge-stack">${r.verified ? `<span class="badge badge-ok">${a('E-mail')}</span>` : `<span class="badge badge-warn" title="${a('E-mail pendente')}">${a('E-mail')} ?</span>`}${r.mfa ? '<span class="badge badge-ok">MFA</span>' : ''}</span></td>
 <td class="when">${dt(r.created_at)}${ips && r.signup_ip ? `<br><span class="ip">${e(r.signup_ip)}</span>` : ''}</td>
 <td class="when">${dt(r.last_login_at)}${ips && r.last_ip ? `<br><span class="ip">${e(r.last_ip)}</span>` : ''}</td></tr>`,
           )
           .join('')}</tbody></table></div>`
-      : '<p class="hint">Nenhum membro encontrado com esses filtros.</p>';
-    const body = `${hudHead('Administração // Membros', 'Membros', `${total} encontrado(s).`, 'ROSTER')}
+      : `<p class="empty-state">${a('Nenhum membro encontrado com esses filtros.')}</p>`;
+    const body = `${hudHead(`${a('Administração')} // ${a('Membros')}`, a('Membros'), a('{n} encontrado(s).', { n: total }), 'ROSTER')}
 ${flash(req)}
 <form class="toolbar" method="get" action="${BASE}/members">
-  <div class="field grow"><label for="f-q">Buscar</label><input id="f-q" name="q" value="${e(f.q)}" placeholder="Nome, e-mail, ID${ips ? ' ou IP' : ''}" autocomplete="off"></div>
-  <div class="field"><label for="f-status">Status</label>${opt('status', f.status, [
-    ['all', 'Todos'],
-    ['active', 'Ativos'],
-    ['suspended', 'Bloqueados'],
+  <div class="field grow"><label for="f-q">${a('Buscar')}</label><input id="f-q" name="q" value="${e(f.q)}" placeholder="${ips ? a('Nome, e-mail, ID ou IP') : a('Nome, e-mail ou ID')}" autocomplete="off"></div>
+  <div class="field"><label for="f-status">${a('Status')}</label>${opt('status', f.status, [
+    ['all', a('Todos')],
+    ['active', a('Ativos')],
+    ['suspended', a('Bloqueados')],
   ])}</div>
-  <div class="field"><label for="f-verified">E-mail</label>${opt('verified', f.verified, [
-    ['all', 'Todos'],
-    ['yes', 'Verificado'],
-    ['no', 'Pendente'],
+  <div class="field"><label for="f-verified">${a('E-mail')}</label>${opt('verified', f.verified, [
+    ['all', a('Todos')],
+    ['yes', a('Verificado')],
+    ['no', a('Pendente')],
   ])}</div>
   <div class="field"><label for="f-mfa">MFA</label>${opt('mfa', f.mfa, [
-    ['all', 'Todos'],
-    ['yes', 'Ligada'],
-    ['no', 'Desligada'],
+    ['all', a('Todos')],
+    ['yes', a('Ligada')],
+    ['no', a('Desligada')],
   ])}</div>
-  <div class="field"><label for="f-staff">Equipe</label>${opt('staff', f.staff, [
-    ['all', 'Todos'],
-    ['yes', 'Só equipe'],
+  <div class="field"><label for="f-staff">${a('Equipe')}</label>${opt('staff', f.staff, [
+    ['all', a('Todos')],
+    ['yes', a('Só equipe')],
   ])}</div>
-  <div class="field"><label for="f-sort">Ordem</label>${opt('sort', f.sort, [
-    ['new', 'Mais novos'],
-    ['old', 'Mais antigos'],
-    ['login', 'Último acesso'],
-    ['name', 'Nome'],
+  <div class="field"><label for="f-sort">${a('Ordem')}</label>${opt('sort', f.sort, [
+    ['new', a('Mais novos')],
+    ['old', a('Mais antigos')],
+    ['login', a('Último acesso')],
+    ['name', a('Nome')],
   ])}</div>
-  <button class="btn" type="submit">Filtrar</button>
+  <button class="btn btn-ghost" type="submit">${a('Filtrar')}</button>
 </form>
 <div class="action-grid">
-  ${can(s.roles, 'users_manage') ? `<a class="btn btn-ghost" href="${BASE}/members/new">Criar membro</a>` : ''}
-  <a class="btn btn-ghost" href="${BASE}/members.csv?${qs({ page: 1 })}">Exportar CSV</a>
+  ${can(s.roles, 'users_manage') ? `<a class="btn" href="${BASE}/members/new">${a('Criar membro')}</a>` : ''}
+  <a class="btn btn-ghost" href="${BASE}/members.csv?${qs({ page: 1 })}">${a('Exportar CSV')}</a>
 </div>
-${table}
-<nav class="pager" aria-label="Páginas"><span>Página ${f.page} de ${pages}</span><span>${f.page > 1 ? `<a href="${BASE}/members?${qs({ page: f.page - 1 })}">← Anterior</a>` : ''} ${f.page < pages ? `<a href="${BASE}/members?${qs({ page: f.page + 1 })}">Próxima →</a>` : ''}</span></nav>`;
-    return page(reply, 200, 'members', 'Membros', body);
+${hudCard(a('Membros'), table, { icon: 'users', tag: 'ROSTER' })}
+<nav class="pager" aria-label="${a('Páginas')}"><span>${a('Página {n} de {total}', { n: f.page, total: pages })}</span><span>${f.page > 1 ? `<a href="${BASE}/members?${qs({ page: f.page - 1 })}">${a('← Anterior')}</a>` : ''} ${f.page < pages ? `<a href="${BASE}/members?${qs({ page: f.page + 1 })}">${a('Próxima →')}</a>` : ''}</span></nav>`;
+    return page(reply, 200, 'members', a('Membros'), body);
   });
 
   app.get(`${BASE}/members.csv`, async (req, reply) => {
@@ -533,18 +544,18 @@ ${table}
 
   // ───────────────────────── Criar ─────────────────────────
   const createForm = (s: Session, msg = '', values: Record<string, string> = {}) =>
-    `${hudHead('Administração // Membros', 'Criar membro', 'A pessoa recebe um convite para definir a própria senha. A equipe nunca define nem vê senhas.', 'SPAWN')}
+    `${hudHead(`${a('Administração')} // ${a('Membros')}`, a('Criar membro'), a('A pessoa recebe um convite para definir a própria senha. A equipe nunca define nem vê senhas.'), 'SPAWN')}
 ${msg}
 ${hudCard(
-  'Dados do membro',
-  `<form method="post" action="${BASE}/members">
+  a('Dados do membro'),
+  `<form class="form-grid" method="post" action="${BASE}/members">
   ${hidden(s)}
-  <div class="field"><label for="displayName">Nome de exibição</label><input id="displayName" name="displayName" required maxlength="80" value="${e(values.displayName ?? '')}"></div>
-  <div class="field"><label for="email">E-mail</label><input id="email" name="email" type="email" required maxlength="254" value="${e(values.email ?? '')}"></div>
-  <div class="field"><label for="locale">Idioma da conta</label><select id="locale" name="locale">${LOCALES.map((l) => `<option value="${l}"${l === (values.locale ?? 'pt-BR') ? ' selected' : ''}>${e(LANGUAGE_NAMES[l])}</option>`).join('')}</select></div>
-  ${countryField(LOCALE, values.country ?? null)}
-  <label class="check"><input type="checkbox" name="invite" value="1" checked> Enviar convite por e-mail (link de 72 h para criar a senha)</label>
-  <button class="btn" type="submit">Criar membro</button>
+  <div class="field"><label for="displayName">${a('Nome de exibição')}</label><input id="displayName" name="displayName" required maxlength="80" value="${e(values.displayName ?? '')}"></div>
+  <div class="field"><label for="email">${a('E-mail')}</label><input id="email" name="email" type="email" required maxlength="254" value="${e(values.email ?? '')}"></div>
+  <div class="field"><label for="locale">${a('Idioma da conta')}</label><select id="locale" name="locale">${LOCALES.map((l) => `<option value="${l}"${l === (values.locale ?? currentLocale()) ? ' selected' : ''}>${e(LANGUAGE_NAMES[l])}</option>`).join('')}</select></div>
+  ${countryField(currentLocale(), values.country ?? null)}
+  <label class="check wide"><input type="checkbox" name="invite" value="1" checked> ${a('Enviar convite por e-mail (link de 72 h para criar a senha)')}</label>
+  <div class="form-actions"><button class="btn" type="submit">${a('Criar membro')}</button></div>
 </form>`,
   { icon: 'userPlus' },
 )}`;
@@ -552,7 +563,7 @@ ${hudCard(
   app.get(`${BASE}/members/new`, async (req, reply) => {
     const s = await guard(req, reply, 'users_manage');
     if (!s) return reply;
-    return page(reply, 200, 'members', 'Criar membro', createForm(s));
+    return page(reply, 200, 'members', a('Criar membro'), createForm(s));
   });
 
   const createSchema = z.object({
@@ -578,8 +589,8 @@ ${hudCard(
           reply,
           422,
           'members',
-          'Criar membro',
-          createForm(g.s, alertBox('error', 'Confira nome, e-mail e idioma.'), values),
+          a('Criar membro'),
+          createForm(g.s, alertBox('error', a('Confira nome, e-mail e idioma.')), values),
         );
       }
       const d = parsed.data;
@@ -597,8 +608,8 @@ ${hudCard(
           reply,
           409,
           'members',
-          'Criar membro',
-          createForm(g.s, alertBox('error', 'Este e-mail já tem um GamePro ID.'), values),
+          a('Criar membro'),
+          createForm(g.s, alertBox('error', a('Este e-mail já tem um GamePro ID.')), values),
         );
       }
       let invited = false;
@@ -631,7 +642,7 @@ ${hudCard(
         [id],
       );
       return back(reply, `${BASE}/members/${u?.public_id ?? ''}`, {
-        ok: invited ? 'Membro criado e convite enviado.' : 'Membro criado (sem convite).',
+        ok: invited ? a('Membro criado e convite enviado.') : a('Membro criado (sem convite).'),
       });
     },
   );
@@ -651,8 +662,8 @@ ${hudCard(
         reply,
         404,
         'members',
-        'Membro',
-        `${hudHead('Administração // Membros', 'Membro não encontrado')}<a class="btn btn-ghost" href="${BASE}/members">Voltar</a>`,
+        a('Membro'),
+        `${hudHead(`${a('Administração')} // ${a('Membros')}`, a('Membro não encontrado'))}<a class="btn btn-ghost" href="${BASE}/members">${a('Voltar')}</a>`,
       );
     const ips = can(s.roles, 'users_ips');
     const manage = can(s.roles, 'users_manage');
@@ -737,63 +748,79 @@ ${hudCard(
       ips
         ? `<dt>${label}</dt><dd>${ip ? `<a class="ip" href="${BASE}/members?q=${encodeURIComponent(ip)}">${e(ip)}</a>` : '—'}</dd>`
         : '';
-    const body = `${hudHead('Administração // Ficha do membro', u.display_name, `${e(u.email)} · ID <code class="gp-id">${e(u.public_id)}</code>`, blocked ? 'BLOCKED' : 'ACTIVE')}
+    const body = `${hudHead(`${a('Administração')} // ${a('Ficha do membro')}`, u.display_name, `${e(u.email)} · ID <code class="gp-id">${e(u.public_id)}</code>`, blocked ? 'BLOCKED' : 'ACTIVE')}
 ${flash(req)}
-${blocked ? alertBox('error', `Conta bloqueada em ${dt(extra?.blocked_at)}${extra?.blocked_by ? ` por ${extra.blocked_by}` : ''}. Motivo: ${extra?.block_reason ?? '—'}`) : ''}
-${self ? alertBox('info', 'Esta é a sua conta: ações administrativas sobre ela ficam desativadas.') : ''}
-${protectedTarget ? alertBox('info', 'Membro da equipe: só um super_admin pode agir sobre esta conta.') : ''}
+${
+  blocked
+    ? alertBox(
+        'error',
+        extra?.blocked_by
+          ? a('Conta bloqueada em {date} por {who}. Motivo: {reason}', {
+              date: dt(extra.blocked_at),
+              who: extra.blocked_by,
+              reason: extra.block_reason ?? '—',
+            })
+          : a('Conta bloqueada em {date}. Motivo: {reason}', {
+              date: dt(extra?.blocked_at),
+              reason: extra?.block_reason ?? '—',
+            }),
+      )
+    : ''
+}
+${self ? alertBox('info', a('Esta é a sua conta: ações administrativas sobre ela ficam desativadas.')) : ''}
+${protectedTarget ? alertBox('info', a('Membro da equipe: só um super administrador pode agir sobre esta conta.')) : ''}
 ${statTiles([
-  { icon: 'target', label: 'Status', value: statusBadge(u.status), tone: blocked ? 't' : 'ok' },
+  { icon: 'target', label: a('Status'), value: statusBadge(u.status), tone: blocked ? 't' : 'ok' },
   {
     icon: 'mail',
-    label: 'E-mail',
+    label: a('E-mail'),
     value: u.email_verified
-      ? '<span class="badge badge-ok">Verificado</span>'
-      : '<span class="badge badge-warn">Pendente</span>',
+      ? `<span class="badge badge-ok">${a('Verificado')}</span>`
+      : `<span class="badge badge-warn">${a('Pendente')}</span>`,
   },
   {
     icon: 'shield',
     label: 'MFA',
     value: u.mfa_email_enabled
-      ? '<span class="badge badge-ok">Ligada</span>'
-      : '<span class="badge badge-warn">Desligada</span>',
+      ? `<span class="badge badge-ok">${a('Ligada')}</span>`
+      : `<span class="badge badge-warn">${a('Desligada')}</span>`,
   },
-  { icon: 'clock', label: 'Último acesso', value: e(dt(extra?.last_login_at)), tone: 'ct' },
+  { icon: 'clock', label: a('Último acesso'), value: e(dt(extra?.last_login_at)), tone: 'ct' },
 ])}
 ${hudCard(
-  'Perfil e rastro de acesso',
+  a('Perfil e rastro de acesso'),
   `<div class="pc-top">${hexAvatar(u.display_name)}<div class="pc-id"><strong class="pc-name">${e(u.display_name)}</strong><span class="pc-meta">${flagName(u.country)}</span></div></div>
 <dl class="kv">
-  <dt>Identificador</dt><dd><code class="gp-id">${e(u.public_id)}</code> <span class="hint mono">${e(u.id)}</span></dd>
-  <dt>E-mail</dt><dd>${e(u.email)}</dd>
-  <dt>Idioma</dt><dd>${e(LANGUAGE_NAMES[u.preferred_locale])}</dd>
-  <dt>País</dt><dd>${u.country ? e(countryName(u.country, LOCALE)) : '—'}</dd>
-  <dt>Cadastro</dt><dd>${dt(u.created_at)}</dd>
-  ${ipRow('IP do cadastro', extra?.signup_ip)}
-  <dt>Último acesso</dt><dd>${dt(extra?.last_login_at)}</dd>
-  ${ipRow('Último IP', extra?.last_ip)}
-  <dt>Papéis</dt><dd>${extra?.roles ? e(extra.roles) : '<span class="hint">nenhum</span>'}</dd>
+  <dt>${a('Identificador')}</dt><dd><code class="gp-id">${e(u.public_id)}</code> <span class="hint mono">${e(u.id)}</span></dd>
+  <dt>${a('E-mail')}</dt><dd>${e(u.email)}</dd>
+  <dt>${a('Idioma')}</dt><dd>${e(LANGUAGE_NAMES[u.preferred_locale])}</dd>
+  <dt>${a('País')}</dt><dd>${u.country ? e(countryName(u.country, currentLocale())) : '—'}</dd>
+  <dt>${a('Cadastro')}</dt><dd>${dt(u.created_at)}</dd>
+  ${ipRow(a('IP do cadastro'), extra?.signup_ip)}
+  <dt>${a('Último acesso')}</dt><dd>${dt(extra?.last_login_at)}</dd>
+  ${ipRow(a('Último IP'), extra?.last_ip)}
+  <dt>${a('Funções')}</dt><dd>${extra?.roles ? e(extra.roles) : `<span class="hint">${a('nenhuma')}</span>`}</dd>
 </dl>`,
   { icon: 'id', tag: 'PLAYER' },
 )}
 ${
   manage
     ? hudCard(
-        'Ações',
+        a('Ações'),
         canAct
           ? `<div class="action-grid">
   ${
     blocked
-      ? act('unblock', 'Desbloquear conta', 'btn')
-      : `<form method="post" action="${BASE}/members/${e(u.public_id)}/block" data-confirm="Bloquear ${e(u.display_name)}? A pessoa perde o acesso na hora.">${hidden(s)}<div class="field"><label for="reason">Motivo do bloqueio</label><textarea id="reason" name="reason" required maxlength="500" placeholder="Ex.: chargeback, abuso, pedido do titular"></textarea></div><button class="btn btn-danger" type="submit">Bloquear conta</button></form>`
+      ? act('unblock', a('Desbloquear conta'), 'btn')
+      : `<form class="block-form" method="post" action="${BASE}/members/${e(u.public_id)}/block" data-confirm="${e(a('Bloquear {name}? A pessoa perde o acesso na hora.', { name: u.display_name }))}">${hidden(s)}<div class="field"><label for="reason">${a('Motivo do bloqueio')}</label><textarea id="reason" name="reason" required maxlength="500" placeholder="${a('Ex.: chargeback, abuso, pedido do titular')}"></textarea></div><button class="btn btn-danger" type="submit">${a('Bloquear conta')}</button></form>`
   }
-  ${act('revoke-sessions', `Encerrar sessões (${sessions.length})`, 'btn btn-ghost', 'Encerrar todas as sessões e tokens deste membro?')}
-  ${act('send-reset', 'Enviar redefinição de senha')}
-  ${u.email_verified ? '' : act('resend-verification', 'Reenviar verificação de e-mail')}
-  ${u.email_verified ? '' : act('verify-email', 'Marcar e-mail como verificado', 'btn btn-ghost', 'Confirmar que o e-mail pertence a esta pessoa?')}
-  ${u.mfa_email_enabled ? act('disable-mfa', 'Desligar MFA (perdeu o e-mail)', 'btn btn-danger', 'Desligar a verificação em duas etapas? Só faça isso após confirmar a identidade.') : ''}
+  ${act('revoke-sessions', a('Encerrar sessões ({n})', { n: sessions.length }), 'btn btn-ghost', a('Encerrar todas as sessões e tokens deste membro?'))}
+  ${act('send-reset', a('Enviar redefinição de senha'))}
+  ${u.email_verified ? '' : act('resend-verification', a('Reenviar verificação de e-mail'))}
+  ${u.email_verified ? '' : act('verify-email', a('Marcar e-mail como verificado'), 'btn btn-ghost', a('Confirmar que o e-mail pertence a esta pessoa?'))}
+  ${u.mfa_email_enabled ? act('disable-mfa', a('Desligar MFA (perdeu o e-mail)'), 'btn btn-danger', a('Desligar a verificação em duas etapas? Só faça isso após confirmar a identidade.')) : ''}
 </div>`
-          : '<p class="hint">Sem ações disponíveis para esta conta.</p>',
+          : `<p class="hint">${a('Sem ações disponíveis para esta conta.')}</p>`,
         { icon: 'bolt', tag: 'UTILITY' },
       )
     : ''
@@ -801,50 +828,50 @@ ${
 ${
   manage && canAct
     ? hudCard(
-        'Editar perfil',
-        `<form method="post" action="${BASE}/members/${e(u.public_id)}/update">${hidden(s)}
-  <div class="field"><label for="displayName">Nome de exibição</label><input id="displayName" name="displayName" required maxlength="80" value="${e(u.display_name)}"></div>
-  <div class="field"><label for="locale">Idioma</label><select id="locale" name="locale">${LOCALES.map((l) => `<option value="${l}"${l === u.preferred_locale ? ' selected' : ''}>${e(LANGUAGE_NAMES[l])}</option>`).join('')}</select></div>
-  ${countryField(LOCALE, u.country)}
-  <button class="btn btn-ghost" type="submit">Salvar perfil</button></form>`,
+        a('Editar perfil'),
+        `<form class="form-grid" method="post" action="${BASE}/members/${e(u.public_id)}/update">${hidden(s)}
+  <div class="field"><label for="displayName">${a('Nome de exibição')}</label><input id="displayName" name="displayName" required maxlength="80" value="${e(u.display_name)}"></div>
+  <div class="field"><label for="locale">${a('Idioma')}</label><select id="locale" name="locale">${LOCALES.map((l) => `<option value="${l}"${l === u.preferred_locale ? ' selected' : ''}>${e(LANGUAGE_NAMES[l])}</option>`).join('')}</select></div>
+  ${countryField(currentLocale(), u.country)}
+  <div class="form-actions"><button class="btn btn-ghost" type="submit">${a('Salvar perfil')}</button></div></form>`,
         { icon: 'note' },
       )
     : ''
 }
 ${hudCard(
-  `Sessões ativas (${sessions.length})`,
+  a('Sessões ativas ({n})', { n: sessions.length }),
   sessions.length
-    ? `<ul class="timeline">${sessions.map((x) => `<li><time>${x.login ? dt(new Date(Number(x.login) * 1000).toISOString()) : '—'}</time><span>Sessão SSO</span><span class="hint">expira ${dt(x.expires_at)}</span></li>`).join('')}</ul>`
-    : '<p class="hint">Nenhuma sessão ativa.</p>',
+    ? `<ul class="timeline">${sessions.map((x) => `<li><time>${x.login ? dt(new Date(Number(x.login) * 1000).toISOString()) : '—'}</time><span>${a('Sessão SSO')}</span><span class="hint">${a('expira {date}', { date: dt(x.expires_at) })}</span></li>`).join('')}</ul>`
+    : `<p class="hint">${a('Nenhuma sessão ativa.')}</p>`,
   { icon: 'power', tag: 'LIVE' },
 )}
 ${hudCard(
-  'Apps conectados e acessos',
-  `${apps.length ? `<ul class="chips">${apps.map((a) => `<li class="chip">${e(a.name ?? a.client)}</li>`).join('')}</ul>` : '<p class="hint">Nenhum app conectado.</p>'}
-  ${ents.length ? `<ul class="chips">${ents.map((x) => `<li class="chip">${e(x.app)} · ${e(x.entitlement)}</li>`).join('')}</ul>` : '<p class="hint">Sem acessos pagos.</p>'}`,
+  a('Apps conectados e acessos'),
+  `${apps.length ? `<ul class="chips">${apps.map((x) => `<li class="chip">${e(x.name ?? x.client)}</li>`).join('')}</ul>` : `<p class="hint">${a('Nenhum app conectado.')}</p>`}
+  ${ents.length ? `<ul class="chips">${ents.map((x) => `<li class="chip">${e(x.app)} · ${e(x.entitlement)}</li>`).join('')}</ul>` : `<p class="hint">${a('Sem acessos pagos.')}</p>`}`,
   { icon: 'link', tag: 'LOADOUT' },
 )}
 ${hudCard(
-  'Histórico de acesso',
+  a('Histórico de acesso'),
   history.length
-    ? `<ul class="timeline">${history.map((h) => `<li class="${h.outcome === 'success' ? '' : 'fail'}"><time>${dt(h.occurred_at)}</time><span>${e(actionLabel(h.action))} · ${h.outcome === 'success' ? 'ok' : e(h.outcome)}</span><span class="${ips ? 'ip' : 'hint'}">${ips && h.ip ? e(h.ip) : ''}</span></li>`).join('')}</ul>`
-    : '<p class="hint">Sem registros.</p>',
+    ? `<ul class="timeline">${history.map((h) => `<li class="${h.outcome === 'success' ? '' : 'fail'}"><time>${dt(h.occurred_at)}</time><span>${e(actionLabel(h.action))} · ${h.outcome === 'success' ? 'ok' : h.outcome === 'denied' ? a('negado') : a('falha')}</span><span class="${ips ? 'ip' : 'hint'}">${ips && h.ip ? e(h.ip) : ''}</span></li>`).join('')}</ul>`
+    : `<p class="hint">${a('Sem registros.')}</p>`,
   { icon: 'clock', tag: 'DEMO' },
 )}
 ${hudCard(
-  'Notas internas',
-  `<form method="post" action="${BASE}/members/${e(u.public_id)}/note">${hidden(s)}<div class="field"><label for="note">Nova nota (só a equipe vê)</label><textarea id="note" name="note" required maxlength="2000"></textarea></div><button class="btn btn-ghost" type="submit">Adicionar nota</button></form>
+  a('Notas internas'),
+  `<form method="post" action="${BASE}/members/${e(u.public_id)}/note">${hidden(s)}<div class="field"><label for="note">${a('Nova nota (só a equipe vê)')}</label><textarea id="note" name="note" required maxlength="2000"></textarea></div><button class="btn btn-ghost" type="submit">${a('Adicionar nota')}</button></form>
   ${notes.length ? `<ul class="timeline">${notes.map((n) => `<li><time>${dt(n.created_at)}</time><span>${e(n.body)}</span><span class="hint">${e(n.author ?? '')}</span></li>`).join('')}</ul>` : ''}`,
   { icon: 'note', tag: 'COMMS' },
 )}
 ${hudCard(
-  'Ações da equipe nesta conta',
+  a('Ações da equipe nesta conta'),
   staffLog.length
-    ? `<ul class="timeline">${staffLog.map((a) => `<li class="${a.outcome === 'success' ? '' : 'fail'}"><time>${dt(a.occurred_at)}</time><span>${e(actionLabel(a.action))}${typeof a.metadata.reason === 'string' ? ` · ${e(a.metadata.reason)}` : ''}</span><span class="hint">${e(a.actor ?? '')}</span></li>`).join('')}</ul>`
-    : '<p class="hint">Nenhuma ação registrada.</p>',
+    ? `<ul class="timeline">${staffLog.map((x) => `<li class="${x.outcome === 'success' ? '' : 'fail'}"><time>${dt(x.occurred_at)}</time><span>${e(actionLabel(x.action))}${typeof x.metadata.reason === 'string' ? ` · ${e(x.metadata.reason)}` : ''}</span><span class="hint">${e(x.actor ?? '')}</span></li>`).join('')}</ul>`
+    : `<p class="hint">${a('Nenhuma ação registrada.')}</p>`,
   { icon: 'shield', tag: 'AUDIT' },
 )}
-<a class="btn btn-ghost" href="${BASE}/members">← Voltar para a lista</a>`;
+<a class="btn btn-ghost" href="${BASE}/members">${a('← Voltar para a lista')}</a>`;
     return page(reply, 200, 'members', u.display_name, body);
   });
 
@@ -864,13 +891,13 @@ ${hudCard(
         const g = await guardPost(req, reply, perm);
         if (!g) return reply;
         const u = await target(req);
-        if (!u) return back(reply, `${BASE}/members`, { err: 'Membro não encontrado.' });
+        if (!u) return back(reply, `${BASE}/members`, { err: a('Membro não encontrado.') });
         const roles = await rolesOf(db, u.id);
         if (!allowSelfAndStaff) {
           if (u.id === g.s.user.id) {
             await adminAudit(g.s, req, `admin.member.${path}`, u.id, 'denied', { reason: 'self' });
             return back(reply, `${BASE}/members/${u.public_id}`, {
-              err: 'Você não pode fazer isso na própria conta.',
+              err: a('Você não pode fazer isso na própria conta.'),
             });
           }
           if (roles.length && !g.s.roles.includes('super_admin')) {
@@ -878,7 +905,7 @@ ${hudCard(
               reason: 'staff_target',
             });
             return back(reply, `${BASE}/members/${u.public_id}`, {
-              err: 'Só um super_admin pode agir sobre membros da equipe.',
+              err: a('Só um super administrador pode agir sobre membros da equipe.'),
             });
           }
         }
@@ -898,8 +925,8 @@ ${hudCard(
 
   action('block', 'users_manage', async ({ s, u, body, req }) => {
     const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
-    if (!reason) return { err: 'Informe o motivo do bloqueio.' };
-    if (u.status === 'suspended') return { err: 'A conta já está bloqueada.' };
+    if (!reason) return { err: a('Informe o motivo do bloqueio.') };
+    if (u.status === 'suspended') return { err: a('A conta já está bloqueada.') };
     await db.query(
       `update users set status = 'suspended', blocked_at = now(), blocked_by = $2, block_reason = $3, updated_at = now()
         where id = $1 and status = 'active'`,
@@ -908,30 +935,30 @@ ${hudCard(
     // Bloquear sem encerrar sessões deixaria tokens vivos até expirarem.
     const revoked = await revokeAll(u.id);
     await adminAudit(s, req, 'admin.member.block', u.id, 'success', { reason, revoked });
-    return { ok: `Conta bloqueada e ${revoked} sessão(ões)/token(s) encerrados.` };
+    return { ok: a('Conta bloqueada e {n} sessão(ões)/token(s) encerrados.', { n: revoked }) };
   });
 
   action('unblock', 'users_manage', async ({ s, u, req }) => {
-    if (u.status !== 'suspended') return { err: 'A conta não está bloqueada.' };
+    if (u.status !== 'suspended') return { err: a('A conta não está bloqueada.') };
     await db.query(
       `update users set status = 'active', blocked_at = null, blocked_by = null, block_reason = null, updated_at = now()
         where id = $1 and status = 'suspended'`,
       [u.id],
     );
     await adminAudit(s, req, 'admin.member.unblock', u.id, 'success');
-    return { ok: 'Conta desbloqueada.' };
+    return { ok: a('Conta desbloqueada.') };
   });
 
   action('revoke-sessions', 'users_manage', async ({ s, u, req }) => {
     const revoked = await revokeAll(u.id);
     await adminAudit(s, req, 'admin.member.revoke-sessions', u.id, 'success', { revoked });
-    return { ok: `${revoked} sessão(ões)/token(s) encerrados.` };
+    return { ok: a('{n} sessão(ões)/token(s) encerrados.', { n: revoked }) };
   });
 
   action('send-reset', 'users_manage', async ({ s, u, req }) => {
-    if (u.status !== 'active') return { err: 'Conta bloqueada: desbloqueie antes.' };
+    if (u.status !== 'active') return { err: a('Conta bloqueada: desbloqueie antes.') };
     const token = await issueToken(db, u.id, 'password_reset', req.ip);
-    if (!token) return { err: 'Limite de envios por hora atingido.' };
+    if (!token) return { err: a('Limite de envios por hora atingido.') };
     await enqueueEmail(db, opts.mail, {
       userId: u.id,
       to: u.email,
@@ -942,11 +969,11 @@ ${hudCard(
       },
     });
     await adminAudit(s, req, 'admin.member.send-reset', u.id, 'success');
-    return { ok: 'E-mail de redefinição enviado.' };
+    return { ok: a('E-mail de redefinição enviado.') };
   });
 
   action('resend-verification', 'users_manage', async ({ s, u, req }) => {
-    if (u.email_verified) return { err: 'E-mail já verificado.' };
+    if (u.email_verified) return { err: a('E-mail já verificado.') };
     await sendVerificationEmail(
       db,
       opts.mail,
@@ -955,7 +982,7 @@ ${hudCard(
       req.ip,
     );
     await adminAudit(s, req, 'admin.member.resend-verification', u.id, 'success');
-    return { ok: 'E-mail de verificação reenviado.' };
+    return { ok: a('E-mail de verificação reenviado.') };
   });
 
   action('verify-email', 'users_manage', async ({ s, u, req }) => {
@@ -964,11 +991,11 @@ ${hudCard(
       [u.id],
     );
     await adminAudit(s, req, 'admin.member.verify-email', u.id, 'success');
-    return { ok: 'E-mail marcado como verificado.' };
+    return { ok: a('E-mail marcado como verificado.') };
   });
 
   action('disable-mfa', 'users_manage', async ({ s, u, req }) => {
-    if (!u.mfa_email_enabled) return { err: 'A MFA já está desligada.' };
+    if (!u.mfa_email_enabled) return { err: a('A MFA já está desligada.') };
     await db.query('update users set mfa_email_enabled = false, updated_at = now() where id = $1', [
       u.id,
     ]);
@@ -984,7 +1011,7 @@ ${hudCard(
       },
     });
     await adminAudit(s, req, 'admin.member.disable-mfa', u.id, 'success');
-    return { ok: 'MFA desligada; a pessoa foi avisada por e-mail.' };
+    return { ok: a('MFA desligada; a pessoa foi avisada por e-mail.') };
   });
 
   const updateSchema = z.object({
@@ -994,7 +1021,7 @@ ${hudCard(
   });
   action('update', 'users_manage', async ({ s, u, body, req }) => {
     const parsed = updateSchema.safeParse(body);
-    if (!parsed.success) return { err: 'Confira nome e idioma.' };
+    if (!parsed.success) return { err: a('Confira nome e idioma.') };
     const country =
       parsed.data.country === ''
         ? null
@@ -1012,7 +1039,7 @@ ${hudCard(
         ...(country !== u.country ? ['country'] : []),
       ],
     });
-    return { ok: 'Perfil atualizado.' };
+    return { ok: a('Perfil atualizado.') };
   });
 
   // Nota: suporte (users_view) também anota, inclusive em contas da equipe.
@@ -1021,42 +1048,43 @@ ${hudCard(
     'users_view',
     async ({ s, u, body, req }) => {
       const note = typeof body.note === 'string' ? body.note.trim().slice(0, 2000) : '';
-      if (!note) return { err: 'A nota está vazia.' };
+      if (!note) return { err: a('A nota está vazia.') };
       await db.query(
         'insert into admin_user_notes (user_id, author_id, body) values ($1, $2, $3)',
         [u.id, s.user.id, note],
       );
       await adminAudit(s, req, 'admin.member.note', u.id, 'success');
-      return { ok: 'Nota adicionada.' };
+      return { ok: a('Nota adicionada.') };
     },
     true,
   );
 }
 
-function memberCell(r: MemberRow): string {
-  return `<div class="member-cell">${hexAvatar(r.display_name, 'sm')}<div><a href="${BASE}/members/${e(r.public_id)}">${e(r.display_name)}</a><small>${e(r.email)}</small></div></div>`;
+function memberCell(r: MemberRow, full = false): string {
+  const meta = full ? `<code class="gp-id">${e(r.public_id)}</code> · ${e(r.email)}` : e(r.email);
+  return `<div class="member-cell">${hexAvatar(r.display_name, 'sm')}<div><a href="${BASE}/members/${e(r.public_id)}">${e(r.display_name)}</a>${full && r.country ? ` ${flagCode(r.country)}` : ''}<small>${meta}</small></div></div>`;
 }
 
-const ACTION_LABELS: Record<string, string> = {
-  'auth.login': 'Login com senha',
-  'auth.login_link_used': 'Login por link',
-  'auth.login_link_requested': 'Pediu link de acesso',
-  'auth.mfa_verify': 'Código MFA',
-  'auth.mfa_code_sent': 'Código MFA enviado',
-  'auth.register': 'Cadastro',
-  'admin.member.block': 'Bloqueou',
-  'admin.member.unblock': 'Desbloqueou',
-  'admin.member.revoke-sessions': 'Encerrou sessões',
-  'admin.member.send-reset': 'Enviou redefinição de senha',
-  'admin.member.resend-verification': 'Reenviou verificação',
-  'admin.member.verify-email': 'Marcou e-mail verificado',
-  'admin.member.disable-mfa': 'Desligou MFA',
-  'admin.member.update': 'Editou perfil',
-  'admin.member.note': 'Adicionou nota',
-  'admin.member.create': 'Criou membro',
-  'admin.member.export': 'Exportou CSV',
+const ACTION_LABELS: Record<string, () => string> = {
+  'auth.login': () => a('Login com senha'),
+  'auth.login_link_used': () => a('Login por link'),
+  'auth.login_link_requested': () => a('Pediu link de acesso'),
+  'auth.mfa_verify': () => a('Código MFA'),
+  'auth.mfa_code_sent': () => a('Código MFA enviado'),
+  'auth.register': () => a('Cadastro'),
+  'admin.member.block': () => a('Bloqueou'),
+  'admin.member.unblock': () => a('Desbloqueou'),
+  'admin.member.revoke-sessions': () => a('Encerrou sessões'),
+  'admin.member.send-reset': () => a('Enviou redefinição de senha'),
+  'admin.member.resend-verification': () => a('Reenviou verificação'),
+  'admin.member.verify-email': () => a('Marcou e-mail verificado'),
+  'admin.member.disable-mfa': () => a('Desligou MFA'),
+  'admin.member.update': () => a('Editou perfil'),
+  'admin.member.note': () => a('Adicionou nota'),
+  'admin.member.create': () => a('Criou membro'),
+  'admin.member.export': () => a('Exportou CSV'),
 };
 
 function actionLabel(action: string): string {
-  return ACTION_LABELS[action] ?? action;
+  return ACTION_LABELS[action]?.() ?? action;
 }

@@ -11,6 +11,8 @@ interface RequestInfo {
   url: string;
   /** Quem está logado nas páginas da conta (cartão do jogador e atalhos de admin na barra lateral). */
   viewer?: Viewer;
+  /** Idioma da página desta requisição (textos do Admin usam isto). */
+  locale?: Locale;
 }
 
 export interface Viewer {
@@ -19,8 +21,8 @@ export interface Viewer {
   country: string | null;
   emailVerified: boolean;
   mfa: boolean;
-  /** Atalhos administrativos que o papel permite. */
-  admin: { members: boolean; billing: boolean };
+  /** Chaves dos itens de administração que os papéis permitem (barra lateral). */
+  nav: string[];
 }
 
 export function setViewer(viewer: Viewer): void {
@@ -33,6 +35,16 @@ export function currentViewer(): Viewer | undefined {
 }
 
 const storage = new AsyncLocalStorage<RequestInfo>();
+
+export function setLocale(locale: Locale): void {
+  const info = storage.getStore();
+  if (info) info.locale = locale;
+}
+
+/** Idioma desta requisição (pt-BR fora de requisição ou antes de ser definido). */
+export function currentLocale(): Locale {
+  return storage.getStore()?.locale ?? 'pt-BR';
+}
 
 export function runWithRequest<T>(req: IncomingMessage, fn: () => T): T {
   return storage.run({ method: req.method ?? 'GET', url: req.url ?? '/' }, fn);
