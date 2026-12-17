@@ -121,7 +121,15 @@ export type Icon =
   | 'id'
   | 'card'
   | 'copy'
-  | 'target';
+  | 'target'
+  | 'tag'
+  | 'receipt'
+  | 'chart'
+  | 'sliders'
+  | 'server'
+  | 'refresh'
+  | 'layers'
+  | 'chevron';
 
 const ICON_PATHS: Record<Icon, string> = {
   shield:
@@ -155,6 +163,17 @@ const ICON_PATHS: Record<Icon, string> = {
   copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
   target:
     '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/>',
+  tag: '<path d="M3 12V4a1 1 0 011-1h8l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.5"/>',
+  receipt: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>',
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  sliders:
+    '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  server:
+    '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  refresh:
+    '<path d="M20 11a8 8 0 00-14.3-4.9L3 9"/><path d="M3 4v5h5M4 13a8 8 0 0014.3 4.9L21 15"/><path d="M21 20v-5h-5"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',
+  chevron: '<path d="M6 9l6 6 6-6"/>',
 };
 
 export function icon(name: Icon, cls = ''): string {

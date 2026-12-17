@@ -5,21 +5,35 @@
 
 ## Acesso
 
-| Papel          | Ver membros | Ver IPs | Agir (bloquear, criar, sessões, MFA, perfil) | Notas |
+| Função         | Ver membros | Ver IPs | Agir (bloquear, criar, sessões, MFA, perfil) | Notas |
 | -------------- | ----------- | ------- | -------------------------------------------- | ----- |
 | `super_admin`  | sim         | sim     | sim, inclusive sobre a equipe                | sim   |
-| `user_admin`   | sim         | sim     | sim, exceto sobre quem tem papel             | sim   |
+| `user_admin`   | sim         | sim     | sim, exceto sobre quem tem função            | sim   |
 | `user_support` | sim         | não     | não                                          | sim   |
 | `auditor`      | sim         | sim     | não                                          | sim   |
 
-Conceder um papel: `pnpm --filter @gamepro/core cli admin:grant <email> user_admin` (com `DATABASE_URL`) (ou pelo Admin de cobrança,
-em Papéis, com `super_admin`).
+Dar uma função: em Sistema → Funções da equipe (só `super_admin`), ou pela CLI
+`pnpm --filter @gamepro/core cli admin:grant <email> user_admin` (com `DATABASE_URL`).
 
 Exigências:
 
 - as mesmas do Admin de cobrança: login com o código, se a MFA estiver ligada, e sessão com até 12 h;
 - todo POST exige mesma origem e token anti-CSRF;
 - ninguém age sobre a própria conta.
+
+## Menu da equipe e idioma
+
+- Tudo fica na barra lateral do painel da conta: Administração (Painel admin, Membros) e dois submenus,
+  Cobrança (visão geral, clientes, assinaturas, planos e acessos, cupons, faturas e reembolsos, disputas,
+  acessos concedidos, relatórios, configurações de venda) e Sistema (funções da equipe, registro de
+  auditoria, eventos da Stripe, reconciliação, migração WordPress). Definição em `apps/core/src/admin/nav.ts`;
+  cada item só aparece para quem tem a permissão, e a rota confere de novo.
+- O endereço antigo `/admin/subscriptions/security` leva para `/account/security` (a segurança da conta fica
+  num lugar só).
+- Os textos da equipe seguem o seletor de idioma do topo (cookie `gamepro_locale`, acima do idioma do perfil).
+  Frases em pt-BR passam pela função `a` (`apps/core/src/i18n/admin-text.ts`) e as traduções ficam em
+  `apps/core/src/i18n/admin-translations.ts`. O teste `admin-unified.test.ts` falha se faltar tradução em en,
+  es ou fr para qualquer frase usada.
 
 ## O que fica registrado
 

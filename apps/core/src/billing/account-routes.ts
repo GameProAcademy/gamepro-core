@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { registerViewer } from '../admin/viewer.js';
 import type { Db } from '../db/db.js';
 import { bt, type BillingKey } from '../i18n/billing-messages.js';
-import { resolveLocale } from '../i18n/messages.js';
+import { pageLocale } from '../i18n/page-locale.js';
 import { consumeToken, peekToken } from '../identity/tokens.js';
 import { findUserById, type Locale, type UserRecord } from '../identity/users.js';
 import { accountPage, alertBox, escapeHtml, hudHead } from '../interaction/html.js';
@@ -74,12 +74,7 @@ export function registerSubscriptionAccountRoutes(
   const issuerOrigin = new URL(rt.issuer).origin;
   const sameOrigin = (req: FastifyRequest) => sameOriginRequest(req, issuerOrigin);
   const localeOf = (req: FastifyRequest, user?: UserRecord | null): Locale => {
-    const q = (req.query as { lang?: unknown } | undefined)?.lang;
-    return resolveLocale(
-      typeof q === 'string' ? q : undefined,
-      user?.preferred_locale,
-      req.headers['accept-language'],
-    );
+    return pageLocale(req, user?.preferred_locale);
   };
   const page = (locale: Locale, content: string) =>
     accountPage({

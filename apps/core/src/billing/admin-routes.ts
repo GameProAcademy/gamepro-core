@@ -4,7 +4,19 @@ import type Provider from 'oidc-provider';
 import { z } from 'zod';
 import type { Db } from '../db/db.js';
 import { normalizeEmail, type UserRecord } from '../identity/users.js';
-import { adminPage, alertBox, escapeHtml } from '../interaction/html.js';
+import { ADMIN_NAV } from '../admin/nav.js';
+import { a, adminDate } from '../i18n/admin-text.js';
+import { pageLocale } from '../i18n/page-locale.js';
+import {
+  accountPage,
+  alertBox,
+  escapeHtml,
+  hudCard,
+  hudHead,
+  statTiles,
+} from '../interaction/html.js';
+import { icon } from '../ui/art.js';
+import { currentLocale } from '../lib/request-context.js';
 import { audit } from '../lib/audit.js';
 import { sameOriginRequest } from '../lib/same-origin.js';
 import { formatMoney } from '../mail/billing-templates.js';
@@ -46,35 +58,213 @@ interface AdminSession {
 }
 
 const BASE = '/admin/subscriptions';
-const NAV: { key: string; path: string; label: string; perm: Permission }[] = [
-  { key: 'dashboard', path: '', label: 'Painel', perm: 'view' },
-  { key: 'customers', path: '/customers', label: 'Clientes', perm: 'view' },
-  { key: 'subscriptions', path: '/subscriptions', label: 'Assinaturas', perm: 'view' },
-  { key: 'catalog', path: '/catalog', label: 'Catálogo e acessos', perm: 'view' },
-  { key: 'coupons', path: '/coupons', label: 'Cupons', perm: 'view' },
-  { key: 'finance', path: '/finance', label: 'Financeiro', perm: 'finance' },
-  { key: 'disputes', path: '/disputes', label: 'Disputas', perm: 'view' },
-  { key: 'entitlements', path: '/entitlements', label: 'Entitlements', perm: 'view' },
-  { key: 'events', path: '/events', label: 'Eventos Stripe', perm: 'view' },
-  { key: 'reconcile', path: '/reconcile', label: 'Reconciliação', perm: 'view' },
-  { key: 'migration', path: '/migration', label: 'Migração WordPress', perm: 'migration' },
-  { key: 'reports', path: '/reports', label: 'Relatórios', perm: 'finance' },
-  { key: 'settings', path: '/settings', label: 'Configurações', perm: 'settings' },
-  { key: 'roles', path: '/roles', label: 'Papéis', perm: 'roles' },
-  { key: 'security', path: '/security', label: 'Minha segurança', perm: 'view' },
-];
+const SIGN_OUT = '/oauth/logout?client_id=gamepro-account';
 
 const e = escapeHtml;
-const dt = (v: string | null | undefined) =>
-  v ? new Date(v).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '—';
+const dt = (v: string | null | undefined) => adminDate(v);
 const money = (v: string | number | null | undefined, cur: string | null | undefined) =>
-  v === null || v === undefined || !cur ? '—' : formatMoney(Number(v), cur, 'pt-BR');
+  v === null || v === undefined || !cur ? '—' : formatMoney(Number(v), cur, currentLocale());
 
-function table(head: string[], rows: string[][]): string {
-  if (!rows.length) return '<p class="hint">Nada encontrado.</p>';
+/** Tabela de dados. `head` já traduzido; células já em HTML seguro. */
+function table(head: string[], rows: string[][], empty = a('Nada encontrado.')): string {
+  if (!rows.length) return `<p class="empty-state">${e(empty)}</p>`;
   return `<div class="table-wrap"><table class="data"><thead><tr>${head.map((h) => `<th>${e(h)}</th>`).join('')}</tr></thead><tbody>${rows
     .map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`)
     .join('')}</tbody></table></div>`;
+}
+
+/** Campo com rótulo (formulários e filtros). */
+function field(id: string, label: string, control: string, cls = ''): string {
+  return `<div class="field${cls ? ` ${cls}` : ''}"><label for="${id}">${e(label)}</label>${control}</div>`;
+}
+
+function select(id: string, name: string, options: [string, string][], current: string): string {
+  return `<select id="${id}" name="${name}">${options
+    .map(([v, l]) => `<option value="${e(v)}"${v === current ? ' selected' : ''}>${e(l)}</option>`)
+    .join('')}</select>`;
+}
+
+/** Barra de filtros (GET) alinhada em linha. */
+function filterBar(fields: string): string {
+  return `<form class="toolbar" method="get">${fields}<button class="btn btn-ghost" type="submit">${icon('search')}${e(a('Filtrar'))}</button></form>`;
+}
+
+/** Selo de estado: rótulo traduzido com cor. */
+function pill(label: string, tone: 'ok' | 'warn' | 'danger' | 'muted' = 'muted'): string {
+  return `<span class="badge badge-${tone}">${e(label)}</span>`;
+}
+
+/** Rótulos dos estados técnicos (Stripe e espelho local) no idioma da página. */
+function statusText(v: string | null | undefined): string {
+  switch (v) {
+    case 'active':
+      return a('ativa');
+    case 'trialing':
+      return a('em teste');
+    case 'past_due':
+      return a('pagamento atrasado');
+    case 'unpaid':
+      return a('não paga');
+    case 'canceled':
+      return a('cancelada');
+    case 'incomplete':
+      return a('incompleta');
+    case 'incomplete_expired':
+      return a('expirada');
+    case 'paused':
+      return a('pausada');
+    case 'grace':
+      return a('carência');
+    case 'suspended':
+      return a('suspensa');
+    case 'ended':
+      return a('encerrada');
+    case 'none':
+      return a('sem acesso');
+    case 'linked':
+      return a('vinculado');
+    case 'pending':
+      return a('pendente');
+    case 'conflict':
+      return a('conflito');
+    case 'unlinked':
+      return a('sem vínculo');
+    case 'paid':
+      return a('paga');
+    case 'open':
+      return a('em aberto');
+    case 'void':
+      return a('anulada');
+    case 'draft':
+      return a('rascunho');
+    case 'uncollectible':
+      return a('incobrável');
+    case 'received':
+      return a('recebido');
+    case 'processed':
+      return a('processado');
+    case 'ignored':
+      return a('ignorado');
+    case 'failed':
+      return a('falhou');
+    case 'dead':
+      return a('parado (dead-letter)');
+    case 'succeeded':
+      return a('concluído');
+    case 'revoked':
+      return a('revogado');
+    case 'expired':
+      return a('expirado');
+    case 'core':
+      return a('GamePro ID');
+    case 'stripe':
+      return a('Stripe');
+    case 'legacy_wordpress':
+      return a('WordPress (legado)');
+    case 'manual':
+      return a('manual');
+    case 'subscription':
+      return a('assinatura');
+    case 'running':
+      return a('em andamento');
+    case 'completed':
+      return a('concluída');
+    case 'simulation':
+      return a('simulação');
+    case 'import':
+      return a('importação');
+    case 'won':
+      return a('ganha');
+    case 'lost':
+      return a('perdida');
+    case 'needs_response':
+      return a('aguardando resposta');
+    case 'under_review':
+      return a('em análise');
+    case 'warning_needs_response':
+      return a('alerta: responder');
+    case null:
+    case undefined:
+    case '':
+      return '—';
+    default:
+      return v;
+  }
+}
+
+const GOOD = new Set([
+  'active',
+  'trialing',
+  'linked',
+  'paid',
+  'processed',
+  'succeeded',
+  'won',
+  'completed',
+]);
+const BAD = new Set([
+  'unpaid',
+  'past_due',
+  'suspended',
+  'failed',
+  'dead',
+  'conflict',
+  'lost',
+  'uncollectible',
+]);
+function statusPill(v: string | null | undefined): string {
+  const tone = v && GOOD.has(v) ? 'ok' : v && BAD.has(v) ? 'danger' : v ? 'warn' : 'muted';
+  return pill(statusText(v), tone);
+}
+
+const yesNo = (v: boolean) => (v ? pill(a('sim'), 'ok') : pill(a('não'), 'muted'));
+const mono = (v: string | null | undefined) =>
+  v ? `<code class="mono-id">${e(v)}</code>` : '<span class="hint">—</span>';
+
+/** Nome e descrição de cada função (papel) da equipe, no idioma da página. */
+export function roleInfo(role: AdminRole): { label: string; desc: string } {
+  switch (role) {
+    case 'super_admin':
+      return {
+        label: a('Super administrador'),
+        desc: a('Acesso total: membros, cobrança, sistema e funções da equipe.'),
+      };
+    case 'billing_admin':
+      return {
+        label: a('Administrador de cobrança'),
+        desc: a('Opera a cobrança: planos, cupons, reembolsos, disputas e acessos manuais.'),
+      };
+    case 'billing_support':
+      return {
+        label: a('Suporte de cobrança'),
+        desc: a('Consulta a cobrança e vincula clientes da Stripe a contas GamePro ID.'),
+      };
+    case 'finance_readonly':
+      return {
+        label: a('Financeiro (somente leitura)'),
+        desc: a('Vê faturas, reembolsos, métricas e relatórios. Não altera nada.'),
+      };
+    case 'subscription_manager':
+      return {
+        label: a('Gestor de assinaturas'),
+        desc: a('Cancela, reativa assinaturas e cria cupons.'),
+      };
+    case 'auditor':
+      return {
+        label: a('Auditor'),
+        desc: a('Somente leitura de tudo, incluindo o registro de auditoria e IPs.'),
+      };
+    case 'user_admin':
+      return {
+        label: a('Gestor de membros'),
+        desc: a('Cria, bloqueia e desbloqueia membros, encerra sessões e vê IPs.'),
+      };
+    case 'user_support':
+      return {
+        label: a('Suporte a membros'),
+        desc: a('Consulta membros e adiciona notas. Sem IPs e sem bloquear.'),
+      };
+  }
 }
 
 export function registerAdminRoutes(
@@ -98,12 +288,12 @@ export function registerAdminRoutes(
       .type('text/html')
       .header('cache-control', 'no-store')
       .send(
-        adminPage({
-          title: 'Acesso negado',
+        accountPage({
+          locale: currentLocale(),
           active: '',
-          nav: [],
-          user: '',
-          content: `<h1>Acesso negado</h1>${alertBox('error', msg)}<a class="btn" href="/account/login">Entrar</a>`,
+          title: a('Acesso negado'),
+          content: `${hudHead(a('Administração'), a('Acesso negado'))}${alertBox('error', msg)}<div class="page-actions"><a class="btn" href="/account">${e(a('Voltar para a minha conta'))}</a></div>`,
+          signOutHref: SIGN_OUT,
         }),
       );
   }
@@ -122,6 +312,7 @@ export function registerAdminRoutes(
       reply.redirect('/account/login', 303);
       return null;
     }
+    pageLocale(req, s.user.preferred_locale);
     const roles = await rolesOf(db, s.user.id);
     const fail = async (code: number, msg: string, reason: string) => {
       await audit(db, {
@@ -137,20 +328,22 @@ export function registerAdminRoutes(
       await deny(reply, code, msg);
       return null;
     };
-    if (!roles.length) return fail(403, 'Sua conta não tem papel administrativo.', 'no_role');
+    if (!roles.length) return fail(403, a('Sua conta não tem função na equipe.'), 'no_role');
     // MFA do admin é opcional (decisão do dono, 15/12/2026). Quem ativou precisa ter entrado com o código:
     // uma sessão aberta antes de ativar a MFA não vale para o Admin.
     if (s.user.mfa_email_enabled && !s.amr.includes('otp')) {
       return fail(
         403,
-        'Sua conta tem verificação em duas etapas ativa: saia e entre de novo usando o código enviado por e-mail.',
+        a(
+          'Sua conta tem verificação em duas etapas ativa: saia e entre de novo usando o código enviado por e-mail.',
+        ),
         'mfa_session_required',
       );
     }
     if (Date.now() / 1000 - s.loginTs > maxAge) {
-      return fail(401, 'Sessão administrativa expirada. Saia e entre de novo.', 'stale_login');
+      return fail(401, a('Sessão administrativa expirada. Saia e entre de novo.'), 'stale_login');
     }
-    if (!can(roles, perm)) return fail(403, 'Seu papel não permite esta ação.', 'permission');
+    if (!can(roles, perm)) return fail(403, a('Sua função não permite esta ação.'), 'permission');
     return { user: s.user, roles, csrf: csrfFor(s.user.id, s.loginTs) };
   }
 
@@ -179,44 +372,69 @@ export function registerAdminRoutes(
   }
 
   const hidden = (s: AdminSession) => `<input type="hidden" name="_csrf" value="${e(s.csrf)}">`;
+  /** Ação de linha: botão que abre um mini formulário sem esticar a tabela. */
+  const rowAction = (
+    s: AdminSession,
+    label: string,
+    action: string,
+    fields: string,
+    tone: 'default' | 'danger' = 'default',
+  ) =>
+    `<details class="row-act"><summary class="btn btn-ghost btn-sm${tone === 'danger' ? ' tone-danger' : ''}">${e(label)}</summary><form class="row-form" method="post" action="${action}">${hidden(s)}${fields}<button class="btn btn-sm${tone === 'danger' ? ' btn-danger' : ''}" type="submit">${e(label)}</button></form></details>`;
+  /** Botão único que envia um POST (alternar, reprocessar, revogar). */
+  const quickPost = (
+    s: AdminSession,
+    action: string,
+    fields: string,
+    label: string,
+    cls = 'btn btn-ghost btn-sm',
+    confirm?: string,
+  ) =>
+    `<form class="quick-form" method="post" action="${action}"${confirm ? ` data-confirm="${e(confirm)}"` : ''}>${hidden(s)}${fields}<button class="${cls}" type="submit">${e(label)}</button></form>`;
+  /** Formulário em grade (criar/conceder), dentro de um cartão. */
+  const formGrid = (
+    s: AdminSession,
+    action: string,
+    fields: string,
+    submit: string,
+    danger = false,
+  ) =>
+    `<form class="form-grid" method="post" action="${action}">${hidden(s)}${fields}<div class="form-actions"><button class="btn${danger ? ' btn-danger' : ''}" type="submit">${e(submit)}</button></div></form>`;
   const back = (reply: FastifyReply, path: string, msg: { ok?: string; err?: string }) =>
     reply.redirect(
-      `${BASE}${path}?${new URLSearchParams(msg.ok ? { ok: msg.ok } : { err: msg.err ?? 'erro' })}`,
+      `${BASE}${path}?${new URLSearchParams(msg.ok ? { ok: msg.ok } : { err: msg.err ?? a('Erro') })}`,
       303,
     );
 
+  /** Página do Admin dentro do painel da conta (mesma barra lateral, submenus Cobrança e Sistema). */
   function render(
     reply: FastifyReply,
     req: FastifyRequest,
-    s: AdminSession,
+    _s: AdminSession,
     active: string,
     title: string,
     content: string,
+    sub?: string,
   ) {
     const q = req.query as { ok?: unknown; err?: unknown };
     const flash =
       typeof q.ok === 'string'
-        ? alertBox('success', q.ok.slice(0, 200))
+        ? alertBox('success', q.ok.slice(0, 300))
         : typeof q.err === 'string'
-          ? alertBox('error', q.err.slice(0, 200))
+          ? alertBox('error', q.err.slice(0, 300))
           : '';
-    const mode = livemode
-      ? '<span class="badge badge-warn">LIVE</span>'
-      : '<span class="badge badge-ok">TESTE</span>';
+    const group = ADMIN_NAV.find((g) => g.items.some((i) => i.key === active));
+    const eyebrow = `${group ? group.label() : a('Administração')} // GamePro ID`;
     return reply
       .type('text/html')
       .header('cache-control', 'no-store')
       .send(
-        adminPage({
-          title: `${title} · Admin`,
+        accountPage({
+          locale: currentLocale(),
           active,
-          user: `${s.user.email} · ${s.roles.join(', ')}`,
-          nav: NAV.filter((n) => can(s.roles, n.perm)).map((n) => ({
-            key: n.key,
-            href: `${BASE}${n.path}`,
-            label: n.label,
-          })),
-          content: `<div class="panel-head"><span class="eyebrow">Subscriptions & Billing ${mode}</span><h1>${e(title)}</h1></div>${flash}${content}`,
+          title: `${title} · Admin`,
+          content: `${hudHead(eyebrow, title, sub, livemode ? 'LIVE' : a('TESTE'))}${flash}${content}`,
+          signOutHref: SIGN_OUT,
         }),
       );
   }
@@ -244,7 +462,9 @@ export function registerAdminRoutes(
 
   const stripeOr = (reply: FastifyReply, path: string) => {
     if (!opts.rt.stripe || opts.rt.stripe.livemode !== livemode) {
-      void back(reply, path, { err: 'Stripe não configurada neste ambiente (STRIPE_SECRET_KEY).' });
+      void back(reply, path, {
+        err: a('Stripe não configurada neste ambiente (STRIPE_SECRET_KEY).'),
+      });
       return null;
     }
     return opts.rt.stripe;
@@ -266,17 +486,42 @@ export function registerAdminRoutes(
     const mfaHint = s.user.mfa_email_enabled
       ? ''
       : alertBox(
-          'error',
-          'Verificação em duas etapas desligada na sua conta. Recomendado para o Admin: ative em Minha segurança.',
+          'info',
+          a(
+            'Verificação em duas etapas desligada na sua conta. Recomendado para a equipe: ative em Segurança.',
+          ),
         );
-    const cards = `${mfaHint}<div class="metrics">
-<div class="metric"><div class="k">Disputas abertas</div><div class="v">${m.openDisputes}</div></div>
-<div class="metric"><div class="k">Eventos em dead-letter</div><div class="v">${m.deadEvents}</div></div>
-<div class="metric"><div class="k">Vínculos pendentes</div><div class="v">${m.pendingLinks}</div></div>
-<div class="metric"><div class="k">Última reconciliação</div><div class="v">${m.lastReconciliation ? `${e(m.lastReconciliation.status)} · ${m.lastReconciliation.drift}` : '—'}</div></div>
-</div>`;
+    const big = (v: string | number) => `<span class="big">${e(String(v))}</span>`;
+    const last = m.lastReconciliation;
+    const tiles = statTiles([
+      {
+        icon: 'alert',
+        label: a('Disputas abertas'),
+        value: big(m.openDisputes),
+        tone: m.openDisputes ? 't' : 'ok',
+      },
+      {
+        icon: 'bolt',
+        label: a('Eventos parados'),
+        value: big(m.deadEvents),
+        tone: m.deadEvents ? 't' : 'ok',
+      },
+      {
+        icon: 'link',
+        label: a('Vínculos pendentes'),
+        value: big(m.pendingLinks),
+        tone: m.pendingLinks ? 'warn' : 'ct',
+      },
+      {
+        icon: 'refresh',
+        label: a('Última reconciliação'),
+        value: last
+          ? `${statusPill(last.status)}<span class="st-sub">${e(dt(last.at))} · ${e(a('{n} corrigida(s)', { n: last.drift }))}</span>`
+          : `<span class="st-sub">${e(a('ainda não rodou'))}</span>`,
+      },
+    ]);
     const rows = m.byCurrency.map((c) => [
-      e(c.currency.toUpperCase()),
+      `<strong>${e(c.currency.toUpperCase())}</strong>`,
       String(c.activeSubscriptions),
       String(c.graceSubscriptions),
       String(c.suspendedSubscriptions),
@@ -291,23 +536,30 @@ export function registerAdminRoutes(
       reply,
       req,
       s,
-      'dashboard',
-      'Painel',
-      `${cards}<h2>Métricas por moeda (nunca somadas entre moedas)</h2>${table(
-        [
-          'Moeda',
-          'Ativas',
-          'Carência',
-          'Suspensas',
-          'MRR',
-          'Novas 30d',
-          'Encerradas 30d',
-          'Churn 30d',
-          'Receita 30d',
-          'Reembolsos 30d',
-        ],
-        rows,
-      )}`,
+      'billing.dashboard',
+      a('Visão geral da cobrança'),
+      `${mfaHint}${tiles}
+${hudCard(
+  a('Métricas por moeda'),
+  `<p class="hint">${e(a('Valores de moedas diferentes nunca são somados. Últimos 30 dias.'))}</p>${table(
+    [
+      a('Moeda'),
+      a('Ativas'),
+      a('Carência'),
+      a('Suspensas'),
+      a('MRR'),
+      a('Novas'),
+      a('Encerradas'),
+      a('Churn'),
+      a('Receita'),
+      a('Reembolsos'),
+    ],
+    rows,
+    a('Nenhuma assinatura ainda.'),
+  )}`,
+  { icon: 'chart', tag: 'ECO' },
+)}`,
+      a('Saúde da operação comercial: disputas, webhooks, vínculos e receita por moeda.'),
     );
   });
 
@@ -341,32 +593,76 @@ export function registerAdminRoutes(
     );
     const canLink = can(s.roles, 'customer_link');
     const body = rows.map((r) => [
-      `<span class="mono">${e(r.stripe_customer_id)}</span>`,
+      mono(r.stripe_customer_id),
       e(r.email_normalized ?? '—'),
-      `<span class="badge ${r.link_status === 'linked' ? 'badge-ok' : 'badge-warn'}">${e(r.link_status)}</span>`,
-      e(r.user_email ?? '—'),
-      e(r.subs),
+      statusPill(r.link_status),
+      r.user_email ? e(r.user_email) : '<span class="hint">—</span>',
+      e(String(r.subs)),
       canLink
-        ? `<form class="inline-form" method="post" action="${BASE}/customers/${e(r.id)}/link">${hidden(s)}
-<label>E-mail do GamePro ID<input name="email" type="email" required maxlength="254"></label>
-<label>Justificativa<input name="reason" required minlength="10" maxlength="300"></label>
-<button class="btn" type="submit">Vincular</button></form>${
+        ? `<div class="row-actions">${rowAction(
+            s,
+            r.link_status === 'linked' ? a('Trocar vínculo') : a('Vincular'),
+            `${BASE}/customers/${e(r.id)}/link`,
+            `${field(`em-${e(r.id)}`, a('E-mail do GamePro ID'), `<input id="em-${e(r.id)}" name="email" type="email" required maxlength="254">`)}
+${field(`rs-${e(r.id)}`, a('Justificativa'), `<input id="rs-${e(r.id)}" name="reason" required minlength="10" maxlength="300">`)}`,
+          )}${
             r.link_status === 'linked'
-              ? `<form class="inline-form" method="post" action="${BASE}/customers/${e(r.id)}/unlink">${hidden(s)}<label>Justificativa<input name="reason" required minlength="10" maxlength="300"></label><button class="btn btn-ghost" type="submit">Desvincular</button></form>`
+              ? rowAction(
+                  s,
+                  a('Desvincular'),
+                  `${BASE}/customers/${e(r.id)}/unlink`,
+                  field(
+                    `ru-${e(r.id)}`,
+                    a('Justificativa'),
+                    `<input id="ru-${e(r.id)}" name="reason" required minlength="10" maxlength="300">`,
+                  ),
+                  'danger',
+                )
               : ''
-          }`
+          }</div>`
         : '',
     ]);
     return render(
       reply,
       req,
       s,
-      'customers',
-      'Clientes',
-      `<form class="inline-form" method="get"><label>Busca (e-mail ou cus_)<input name="q" value="${e(q)}"></label>
-<label>Vínculo<select name="status"><option value="">todos</option>${['linked', 'pending', 'conflict', 'unlinked'].map((v) => `<option${v === status ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-<button class="btn btn-ghost" type="submit">Filtrar</button></form>
-${table(['Cliente Stripe', 'E-mail na Stripe', 'Vínculo', 'GamePro ID', 'Assinaturas', 'Ações'], body)}`,
+      'billing.customers',
+      a('Clientes'),
+      `${filterBar(
+        `${field('f-q', a('Buscar (e-mail ou cus_)'), `<input id="f-q" name="q" value="${e(q)}" autocomplete="off">`, 'grow')}
+${field(
+  'f-status',
+  a('Vínculo'),
+  select(
+    'f-status',
+    'status',
+    [
+      ['', a('todos')],
+      ...['linked', 'pending', 'conflict', 'unlinked'].map((v): [string, string] => [
+        v,
+        statusText(v),
+      ]),
+    ],
+    status,
+  ),
+)}`,
+      )}
+${hudCard(
+  a('Clientes da Stripe'),
+  table(
+    [
+      a('Cliente Stripe'),
+      a('E-mail na Stripe'),
+      a('Vínculo'),
+      a('GamePro ID'),
+      a('Assinaturas'),
+      '',
+    ],
+    body,
+  ),
+  { icon: 'users', tag: 'ROSTER' },
+)}`,
+      a('Clientes da Stripe e a conta GamePro ID a que cada um está ligado.'),
     );
   });
 
@@ -380,9 +676,9 @@ ${table(['Cliente Stripe', 'E-mail na Stripe', 'Vínculo', 'GamePro ID', 'Assina
     const reason = reasonSchema.safeParse(g.body.reason);
     const email = z.email().safeParse(g.body.email);
     if (!id.success || !reason.success || !email.success)
-      return back(reply, '/customers', { err: 'Dados inválidos.' });
+      return back(reply, '/customers', { err: a('Dados inválidos.') });
     const userId = await userByEmail(email.data);
-    if (!userId) return back(reply, '/customers', { err: 'Nenhum GamePro ID com esse e-mail.' });
+    if (!userId) return back(reply, '/customers', { err: a('Nenhum GamePro ID com esse e-mail.') });
     const done = await db.transaction(async (tx) => {
       const rows = await tx.query(
         `update billing_customers set user_id = $2, link_status = 'linked', updated_at = now()
@@ -418,7 +714,7 @@ ${table(['Cliente Stripe', 'E-mail na Stripe', 'Vínculo', 'GamePro ID', 'Assina
     return back(
       reply,
       '/customers',
-      done ? { ok: 'Cliente vinculado.' } : { err: 'Cliente não encontrado.' },
+      done ? { ok: a('Cliente vinculado.') } : { err: a('Cliente não encontrado.') },
     );
   });
 
@@ -428,7 +724,7 @@ ${table(['Cliente Stripe', 'E-mail na Stripe', 'Vínculo', 'GamePro ID', 'Assina
     const id = uuidSchema.safeParse((req.params as { id: string }).id);
     const reason = reasonSchema.safeParse(g.body.reason);
     if (!id.success || !reason.success)
-      return back(reply, '/customers', { err: 'Dados inválidos.' });
+      return back(reply, '/customers', { err: a('Dados inválidos.') });
     await db.transaction(async (tx) => {
       await tx.query(
         `update billing_customers set user_id = null, link_status = 'unlinked', updated_at = now()
@@ -459,7 +755,7 @@ ${table(['Cliente Stripe', 'E-mail na Stripe', 'Vínculo', 'GamePro ID', 'Assina
       'success',
       { reason: reason.data },
     );
-    return back(reply, '/customers', { ok: 'Cliente desvinculado; direitos revogados.' });
+    return back(reply, '/customers', { ok: a('Cliente desvinculado; direitos revogados.') });
   });
 
   // ───────────────────────────── Assinaturas ─────────────────────────────
@@ -489,25 +785,70 @@ ${table(['Cliente Stripe', 'E-mail na Stripe', 'Vínculo', 'GamePro ID', 'Assina
       [livemode, status, origin],
     );
     const body = rows.map((r) => [
-      `<a class="mono" href="${BASE}/subscriptions/${e(r.stripe_subscription_id)}">${e(r.stripe_subscription_id)}</a>`,
-      e(r.email ?? '—'),
-      e(r.stripe_status),
-      e(r.financial_status),
-      `<span class="badge ${r.access_status === 'active' && !r.dispute_hold ? 'badge-ok' : 'badge-warn'}">${e(r.dispute_hold ? 'disputa' : r.access_status)}</span>`,
+      `<a class="mono-id" href="${BASE}/subscriptions/${e(r.stripe_subscription_id)}">${e(r.stripe_subscription_id)}</a>`,
+      r.email ? e(r.email) : '<span class="hint">—</span>',
+      statusPill(r.stripe_status),
+      statusPill(r.financial_status),
+      r.dispute_hold ? pill(a('retida por disputa'), 'danger') : statusPill(r.access_status),
       e(r.currency?.toUpperCase() ?? '—'),
-      e(dt(r.current_period_end)) + (r.cancel_at_period_end ? ' (cancela)' : ''),
-      e(r.origin),
+      `<span class="when">${e(dt(r.current_period_end))}</span>${r.cancel_at_period_end ? `<br>${pill(a('cancela no fim'), 'warn')}` : ''}`,
+      e(statusText(r.origin)),
     ]);
     return render(
       reply,
       req,
       s,
-      'subscriptions',
-      'Assinaturas',
-      `<form class="inline-form" method="get"><label>Acesso<select name="access"><option value="">todos</option>${['active', 'grace', 'suspended', 'ended', 'none'].map((v) => `<option${v === status ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-<label>Origem<select name="origin"><option value="">todas</option>${['core', 'stripe', 'legacy_wordpress'].map((v) => `<option${v === origin ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-<button class="btn btn-ghost" type="submit">Filtrar</button></form>
-${table(['Assinatura', 'Cliente', 'Stripe', 'Financeiro', 'Acesso', 'Moeda', 'Período até', 'Origem'], body)}`,
+      'billing.subscriptions',
+      a('Assinaturas'),
+      `${filterBar(
+        `${field(
+          'f-access',
+          a('Acesso'),
+          select(
+            'f-access',
+            'access',
+            [
+              ['', a('todos')],
+              ...['active', 'grace', 'suspended', 'ended', 'none'].map((v): [string, string] => [
+                v,
+                statusText(v),
+              ]),
+            ],
+            status,
+          ),
+        )}
+${field(
+  'f-origin',
+  a('Origem'),
+  select(
+    'f-origin',
+    'origin',
+    [
+      ['', a('todas')],
+      ...['core', 'stripe', 'legacy_wordpress'].map((v): [string, string] => [v, statusText(v)]),
+    ],
+    origin,
+  ),
+)}`,
+      )}
+${hudCard(
+  a('Assinaturas'),
+  table(
+    [
+      a('Assinatura'),
+      a('Cliente'),
+      a('Stripe'),
+      a('Financeiro'),
+      a('Acesso'),
+      a('Moeda'),
+      a('Período até'),
+      a('Origem'),
+    ],
+    body,
+  ),
+  { icon: 'card', tag: 'LOADOUT' },
+)}`,
+      a('Clique numa assinatura para ver itens, faturas, histórico e ações.'),
     );
   });
 
@@ -550,68 +891,125 @@ ${table(['Assinatura', 'Cliente', 'Stripe', 'Financeiro', 'Acesso', 'Moeda', 'Pe
       [id.data],
     );
     const manage = can(s.roles, 'subscription_manage');
+    const actionLabel = (x: string) =>
+      x === 'cancel_at_period_end'
+        ? a('Cancelar no fim do período')
+        : x === 'resume'
+          ? a('Desfazer cancelamento')
+          : a('Cancelar agora');
     const actions = manage
-      ? `<section class="card-block"><h2>Ações (executadas na Stripe; o estado local muda pelo webhook)</h2>
-${['cancel_at_period_end', 'resume', 'cancel_now']
-  .map(
-    (
-      a,
-    ) => `<form class="inline-form" method="post" action="${BASE}/subscriptions/${e(id.data)}/${a}">${hidden(s)}
-<label>Justificativa<input name="reason" required minlength="10" maxlength="300"></label>
-<button class="btn${a === 'cancel_now' ? ' btn-danger' : ' btn-ghost'}" type="submit">${a === 'cancel_at_period_end' ? 'Cancelar no fim do período' : a === 'resume' ? 'Desfazer cancelamento' : 'Cancelar agora'}</button></form>`,
-  )
-  .join('')}</section>`
+      ? hudCard(
+          a('Ações'),
+          `<p class="hint">${e(a('Executadas na Stripe; o estado local muda pelo webhook. Justificativa obrigatória.'))}</p><div class="row-actions">${[
+            'cancel_at_period_end',
+            'resume',
+            'cancel_now',
+          ]
+            .map((x) =>
+              rowAction(
+                s,
+                actionLabel(x),
+                `${BASE}/subscriptions/${e(id.data)}/${x}`,
+                field(
+                  `r-${x}`,
+                  a('Justificativa'),
+                  `<input id="r-${x}" name="reason" required minlength="10" maxlength="300">`,
+                ),
+                x === 'cancel_now' ? 'danger' : 'default',
+              ),
+            )
+            .join('')}</div>`,
+          { icon: 'bolt', tag: 'UTILITY' },
+        )
       : '';
+    const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
     return render(
       reply,
       req,
       s,
-      'subscriptions',
-      `Assinatura ${id.data}`,
-      `<dl class="kv">
-<dt>Cliente</dt><dd class="mono">${e(String(sub.stripe_customer_id))} · ${e(String(sub.link_status))} · ${e(String(sub.user_email ?? '—'))}</dd>
-<dt>Stripe / financeiro / acesso</dt><dd>${e(String(sub.stripe_status))} / ${e(String(sub.financial_status))} / ${e(String(sub.access_status))}${sub.dispute_hold ? ' · <span class="badge badge-warn">retida por disputa</span>' : ''}</dd>
-<dt>Período até</dt><dd>${e(dt(sub.current_period_end as string | null))}${sub.cancel_at_period_end ? ' (cancelamento agendado)' : ''}</dd>
-<dt>Carência até</dt><dd>${e(dt(sub.grace_until as string | null))}</dd>
-<dt>Origem</dt><dd>${e(String(sub.origin))}${sub.imported_at ? ` · importada ${e(dt(sub.imported_at as string))}` : ''}</dd>
-</dl>
+      'billing.subscriptions',
+      a('Assinatura'),
+      `${statTiles([
+        { icon: 'card', label: a('Stripe'), value: statusPill(str(sub.stripe_status)) },
+        { icon: 'receipt', label: a('Financeiro'), value: statusPill(str(sub.financial_status)) },
+        {
+          icon: 'key',
+          label: a('Acesso'),
+          value: sub.dispute_hold
+            ? pill(a('retida por disputa'), 'danger')
+            : statusPill(str(sub.access_status)),
+        },
+        {
+          icon: 'clock',
+          label: a('Período até'),
+          value: `<span class="st-sub">${e(dt(str(sub.current_period_end)))}${sub.cancel_at_period_end ? ` · ${e(a('cancelamento agendado'))}` : ''}</span>`,
+        },
+      ])}
+${hudCard(
+  a('Dados'),
+  `<dl class="kv">
+<dt>${e(a('Assinatura'))}</dt><dd>${mono(id.data)}</dd>
+<dt>${e(a('Cliente'))}</dt><dd>${mono(str(sub.stripe_customer_id))} ${statusPill(str(sub.link_status))} ${e(String(sub.user_email ?? ''))}</dd>
+<dt>${e(a('Carência até'))}</dt><dd>${e(dt(str(sub.grace_until)))}</dd>
+<dt>${e(a('Origem'))}</dt><dd>${e(statusText(str(sub.origin)))}${sub.imported_at ? ` · ${e(a('importada em {date}', { date: dt(str(sub.imported_at)) }))}` : ''}</dd>
+</dl>`,
+  { icon: 'id', tag: 'INTEL' },
+)}
 ${actions}
-<h2>Itens</h2>${table(
-        ['Preço', 'Produto', 'Qtd.'],
-        items.map((i) => [
-          `<span class="mono">${e(i.stripe_price_id)}</span>`,
-          `<span class="mono">${e(i.stripe_product_id)}</span>`,
-          String(i.quantity),
-        ]),
-      )}
-<h2>Direitos</h2>${table(
-        ['App', 'Direito', 'Status', 'Até'],
-        grants.map((g) => [
-          e(g.app_key ?? ''),
-          e(g.entitlement_key ?? ''),
-          e(g.status ?? ''),
-          e(dt(g.ends_at)),
-        ]),
-      )}
-<h2>Faturas</h2>${table(
-        ['Fatura', 'Status', 'Devido', 'Pago', 'Data'],
-        invoices.map((i) => [
-          `<span class="mono">${e(i.stripe_invoice_id ?? '')}</span>`,
-          e(i.status ?? ''),
-          e(money(i.amount_due, i.currency)),
-          e(money(i.amount_paid, i.currency)),
-          e(dt(i.created_at)),
-        ]),
-      )}
-<h2>Histórico</h2>${table(
-        ['Quando', 'Stripe', 'Acesso', 'Evento'],
-        hist.map((h) => [
-          e(dt(h.occurred_at)),
-          e(`${h.from_stripe_status ?? '∅'} → ${h.to_stripe_status ?? ''}`),
-          e(`${h.from_access_status ?? '∅'} → ${h.to_access_status ?? ''}`),
-          `<span class="mono">${e(h.stripe_event_id ?? '')}</span>`,
-        ]),
-      )}`,
+${hudCard(
+  a('Itens'),
+  table(
+    [a('Preço'), a('Produto'), a('Qtd.')],
+    items.map((i) => [mono(i.stripe_price_id), mono(i.stripe_product_id), String(i.quantity)]),
+  ),
+  { icon: 'layers' },
+)}
+${hudCard(
+  a('Acessos'),
+  table(
+    [a('App'), a('Direito'), a('Status'), a('Até')],
+    grants.map((g) => [
+      e(g.app_key ?? ''),
+      `<code class="mono-id">${e(g.entitlement_key ?? '')}</code>`,
+      statusPill(g.status),
+      e(dt(g.ends_at)),
+    ]),
+  ),
+  { icon: 'key' },
+)}
+${hudCard(
+  a('Faturas'),
+  table(
+    [a('Fatura'), a('Status'), a('Devido'), a('Pago'), a('Data')],
+    invoices.map((i) => [
+      mono(i.stripe_invoice_id),
+      statusPill(i.status),
+      e(money(i.amount_due, i.currency)),
+      e(money(i.amount_paid, i.currency)),
+      `<span class="when">${e(dt(i.created_at))}</span>`,
+    ]),
+  ),
+  { icon: 'receipt' },
+)}
+${hudCard(
+  a('Histórico'),
+  table(
+    [a('Quando'), a('Stripe'), a('Acesso'), a('Evento')],
+    hist.map((h) => [
+      `<span class="when">${e(dt(h.occurred_at))}</span>`,
+      e(
+        `${h.from_stripe_status ? statusText(h.from_stripe_status) : '∅'} → ${statusText(h.to_stripe_status)}`,
+      ),
+      e(
+        `${h.from_access_status ? statusText(h.from_access_status) : '∅'} → ${statusText(h.to_access_status)}`,
+      ),
+      mono(h.stripe_event_id),
+    ]),
+  ),
+  { icon: 'clock', tag: 'DEMO' },
+)}
+<div class="page-actions"><a class="btn btn-ghost" href="${BASE}/subscriptions">${e(a('← Voltar para assinaturas'))}</a></div>`,
+      e(id.data),
     );
   });
 
@@ -623,14 +1021,14 @@ ${actions}
       const reason = reasonSchema.safeParse(g.body.reason);
       const path = id.success ? `/subscriptions/${id.data}` : '/subscriptions';
       if (!id.success || !reason.success)
-        return back(reply, path, { err: 'Justificativa obrigatória (10+ caracteres).' });
+        return back(reply, path, { err: a('Justificativa obrigatória (10+ caracteres).') });
       const stripe = stripeOr(reply, path);
       if (!stripe) return reply;
       const [owned] = await db.query(
         'select 1 from billing_subscriptions where stripe_subscription_id = $1 and livemode = $2',
         [id.data, livemode],
       );
-      if (!owned) return back(reply, '/subscriptions', { err: 'Assinatura não encontrada.' });
+      if (!owned) return back(reply, '/subscriptions', { err: a('Assinatura não encontrada.') });
       try {
         const result =
           action === 'cancel_now'
@@ -661,7 +1059,7 @@ ${actions}
           'success',
           { reason: reason.data },
         );
-        return back(reply, path, { ok: 'Feito na Stripe.' });
+        return back(reply, path, { ok: a('Feito na Stripe.') });
       } catch (err) {
         await adminAudit(
           g.session,
@@ -672,7 +1070,7 @@ ${actions}
           { reason: reason.data, error: err instanceof Error ? err.message : 'erro' },
         );
         return back(reply, path, {
-          err: `Stripe recusou: ${err instanceof Error ? err.message : 'erro'}`,
+          err: a('Stripe recusou: {msg}', { msg: err instanceof Error ? err.message : 'erro' }),
         });
       }
     });
@@ -708,52 +1106,96 @@ ${actions}
       [livemode],
     );
     const cat = can(s.roles, 'catalog');
+    const mode = livemode ? 'Live' : a('Teste');
+    const appOptions: [string, string][] = [
+      ['cs2pro', 'CS2 PRO'],
+      ['academy', 'Academy'],
+      ['community', 'Community'],
+    ];
     return render(
       reply,
       req,
       s,
-      'catalog',
-      'Catálogo e acessos',
-      `${cat ? `<form class="inline-form" method="post" action="${BASE}/catalog/sync">${hidden(s)}<button class="btn" type="submit">Sincronizar com a Stripe</button></form>` : ''}
-<h2>Preços (${livemode ? 'Live' : 'Teste'})</h2>
-${table(
-  ['Preço', 'Produto', 'Moeda', 'Valor', 'Ciclo', 'Ativo na Stripe', 'À venda'],
-  prices.map((p) => [
-    `<span class="mono">${e(p.stripe_price_id)}</span>`,
-    e(p.name),
-    e(p.currency.toUpperCase()),
-    e(money(p.unit_amount, p.currency)),
-    e(p.recurring_interval ?? 'avulso'),
-    p.active ? 'sim' : 'não',
-    cat && p.active && p.recurring_interval
-      ? `<form class="inline-form" method="post" action="${BASE}/catalog/prices/${e(p.stripe_price_id)}">${hidden(s)}<input type="hidden" name="enabled" value="${p.checkout_enabled ? 'false' : 'true'}"><button class="btn${p.checkout_enabled ? '' : ' btn-ghost'}" type="submit">${p.checkout_enabled ? 'Sim — retirar' : 'Não — vender'}</button></form>`
-      : p.checkout_enabled
-        ? 'sim'
-        : 'não',
-  ]),
+      'billing.catalog',
+      a('Planos e acessos'),
+      `${
+        cat
+          ? `<div class="page-actions">${quickPost(s, `${BASE}/catalog/sync`, '', a('Sincronizar com a Stripe'), 'btn')}</div>`
+          : ''
+      }
+${hudCard(
+  a('Preços ({mode})', { mode }),
+  `<p class="hint">${e(a('Só preços recorrentes ativos na Stripe podem ser postos à venda no GamePro ID.'))}</p>${table(
+    [
+      a('Preço'),
+      a('Produto'),
+      a('Moeda'),
+      a('Valor'),
+      a('Ciclo'),
+      a('Ativo na Stripe'),
+      a('À venda'),
+      '',
+    ],
+    prices.map((p) => [
+      mono(p.stripe_price_id),
+      e(p.name),
+      e(p.currency.toUpperCase()),
+      `<strong>${e(money(p.unit_amount, p.currency))}</strong>`,
+      e(
+        p.recurring_interval === 'month'
+          ? a('mensal')
+          : p.recurring_interval === 'year'
+            ? a('anual')
+            : (p.recurring_interval ?? a('avulso')),
+      ),
+      yesNo(p.active),
+      p.checkout_enabled ? pill(a('à venda'), 'ok') : pill(a('fora de venda'), 'muted'),
+      cat && p.active && p.recurring_interval
+        ? quickPost(
+            s,
+            `${BASE}/catalog/prices/${e(p.stripe_price_id)}`,
+            `<input type="hidden" name="enabled" value="${p.checkout_enabled ? 'false' : 'true'}">`,
+            p.checkout_enabled ? a('Retirar da venda') : a('Pôr à venda'),
+            p.checkout_enabled ? 'btn btn-ghost btn-sm' : 'btn btn-sm',
+          )
+        : '',
+    ]),
+  )}`,
+  { icon: 'layers', tag: 'BUY ZONE' },
 )}
-<h2>Políticas de acesso (produto → app)</h2>
-${table(
-  ['Produto', 'App', 'Direito', 'Ativa', ''],
-  policies.map((p) => [
-    `<span class="mono">${e(p.stripe_product_id)}</span>`,
-    e(p.app_key),
-    e(p.entitlement_key),
-    p.active ? 'sim' : 'não',
+${hudCard(
+  a('Políticas de acesso (produto → app)'),
+  `${table(
+    [a('Produto'), a('App'), a('Direito'), a('Ativa'), ''],
+    policies.map((p) => [
+      mono(p.stripe_product_id),
+      e(p.app_key),
+      `<code class="mono-id">${e(p.entitlement_key)}</code>`,
+      yesNo(p.active),
+      cat
+        ? quickPost(
+            s,
+            `${BASE}/catalog/policies/${e(p.id)}`,
+            `<input type="hidden" name="active" value="${p.active ? 'false' : 'true'}">`,
+            p.active ? a('Desativar') : a('Ativar'),
+          )
+        : '',
+    ]),
+  )}${
     cat
-      ? `<form class="inline-form" method="post" action="${BASE}/catalog/policies/${e(p.id)}">${hidden(s)}<input type="hidden" name="active" value="${p.active ? 'false' : 'true'}"><button class="btn btn-ghost" type="submit">${p.active ? 'Desativar' : 'Ativar'}</button></form>`
-      : '',
-  ]),
-)}
-${
-  cat
-    ? `<form class="inline-form" method="post" action="${BASE}/catalog/policies">${hidden(s)}
-<label>Produto (prod_…)<input name="product" required pattern="prod_[A-Za-z0-9]+"></label>
-<label>App<select name="app"><option>cs2pro</option><option>academy</option><option>community</option></select></label>
-<label>Direito<input name="entitlement" required value="all_access" pattern="[a-z0-9][a-z0-9_.\\-]{1,63}"></label>
-<button class="btn" type="submit">Adicionar política (${livemode ? 'Live' : 'Teste'})</button></form>`
-    : ''
-}`,
+      ? `<h3 class="sub-title">${e(a('Adicionar política ({mode})', { mode }))}</h3>${formGrid(
+          s,
+          `${BASE}/catalog/policies`,
+          `${field('pol-product', a('Produto (prod_…)'), '<input id="pol-product" name="product" required pattern="prod_[A-Za-z0-9]+">')}
+${field('pol-app', a('App'), select('pol-app', 'app', appOptions, 'cs2pro'))}
+${field('pol-ent', a('Direito'), '<input id="pol-ent" name="entitlement" required value="all_access" pattern="[a-z0-9][a-z0-9_.\\-]{1,63}">')}`,
+          a('Adicionar política'),
+        )}`
+      : ''
+  }`,
+  { icon: 'key', tag: 'ACCESS' },
+)}`,
+      a('Preços sincronizados da Stripe e quais apps cada produto libera.'),
     );
   });
 
@@ -772,7 +1214,10 @@ ${
       r,
     );
     return back(reply, '/catalog', {
-      ok: `Sincronizado: ${r.products} produtos, ${r.prices} preços.`,
+      ok: a('Sincronizado: {products} produtos, {prices} preços.', {
+        products: r.products,
+        prices: r.prices,
+      }),
     });
   });
 
@@ -783,7 +1228,7 @@ ${
       .string()
       .regex(/^price_[A-Za-z0-9]+$/)
       .safeParse((req.params as { id: string }).id);
-    if (!id.success) return back(reply, '/catalog', { err: 'Preço inválido.' });
+    if (!id.success) return back(reply, '/catalog', { err: a('Preço inválido.') });
     const enabled = g.body.enabled === 'true';
     const rows = await db.query(
       `update billing_prices set checkout_enabled = $2 where stripe_price_id = $1 and livemode = $3
@@ -802,8 +1247,8 @@ ${
       reply,
       '/catalog',
       rows.length
-        ? { ok: enabled ? 'Preço à venda.' : 'Preço retirado da venda.' }
-        : { err: 'Preço não pode ser vendido.' },
+        ? { ok: enabled ? a('Preço à venda.') : a('Preço retirado da venda.') }
+        : { err: a('Preço não pode ser vendido.') },
     );
   });
 
@@ -817,7 +1262,7 @@ ${
         entitlement: z.string().regex(/^[a-z0-9][a-z0-9_.-]{1,63}$/),
       })
       .safeParse(g.body);
-    if (!parsed.success) return back(reply, '/catalog', { err: 'Dados inválidos.' });
+    if (!parsed.success) return back(reply, '/catalog', { err: a('Dados inválidos.') });
     // A política nasce no modo do ambiente: em produção (Live) nunca existe política de teste.
     await db.query(
       `insert into billing_access_policies (stripe_product_id, app_key, entitlement_key, livemode)
@@ -835,7 +1280,9 @@ ${
       parsed.data,
     );
     return back(reply, '/catalog', {
-      ok: 'Política salva. Assinaturas existentes são reavaliadas na próxima mudança ou reconciliação.',
+      ok: a(
+        'Política salva. Assinaturas existentes são reavaliadas na próxima mudança ou reconciliação.',
+      ),
     });
   });
 
@@ -843,7 +1290,7 @@ ${
     const g = await guardPost(req, reply, 'catalog');
     if (!g) return reply;
     const id = uuidSchema.safeParse((req.params as { id: string }).id);
-    if (!id.success) return back(reply, '/catalog', { err: 'Política inválida.' });
+    if (!id.success) return back(reply, '/catalog', { err: a('Política inválida.') });
     const active = g.body.active === 'true';
     const [pol] = await db.query<{ stripe_product_id: string }>(
       'update billing_access_policies set active = $2 where id = $1 and livemode = $3 returning stripe_product_id',
@@ -871,8 +1318,8 @@ ${
       reply,
       '/catalog',
       pol
-        ? { ok: 'Política atualizada e direitos reavaliados.' }
-        : { err: 'Política não encontrada.' },
+        ? { ok: a('Política atualizada e direitos reavaliados.') }
+        : { err: a('Política não encontrada.') },
     );
   });
 
@@ -895,52 +1342,113 @@ ${
       [livemode],
     );
     const manage = can(s.roles, 'coupons');
+    const durationText = (d: string, months: unknown) =>
+      d === 'once'
+        ? a('uma vez')
+        : d === 'forever'
+          ? a('para sempre')
+          : a('{n} meses', { n: String(months ?? '?') });
     return render(
       reply,
       req,
       s,
-      'coupons',
-      'Cupons e promo codes',
-      `${table(
-        ['Cupom', 'Nome', 'Desconto', 'Duração', 'Limite', 'Validade', 'Códigos'],
-        coupons.map((c) => [
-          `<span class="mono">${e(String(c.stripe_coupon_id))}</span>`,
-          e(String(c.name ?? '')),
-          c.percent_off
-            ? `${e(String(c.percent_off))}%`
-            : e(money(c.amount_off as string, c.currency as string)),
-          e(
-            `${String(c.duration)}${c.duration_in_months ? ` (${String(c.duration_in_months)} meses)` : ''}`,
-          ),
-          e(String(c.max_redemptions ?? '∞')),
-          e(dt(c.redeem_by as string | null)),
-          e(String(c.codes ?? '')),
-        ]),
+      'billing.coupons',
+      a('Cupons e códigos promocionais'),
+      `${hudCard(
+        a('Cupons'),
+        table(
+          [
+            a('Cupom'),
+            a('Nome'),
+            a('Desconto'),
+            a('Duração'),
+            a('Limite'),
+            a('Validade'),
+            a('Códigos'),
+          ],
+          coupons.map((c) => [
+            mono(String(c.stripe_coupon_id)),
+            e(String(c.name ?? '')),
+            `<strong>${
+              c.percent_off
+                ? `${e(String(c.percent_off))}%`
+                : e(money(c.amount_off as string, c.currency as string))
+            }</strong>`,
+            e(durationText(String(c.duration), c.duration_in_months)),
+            e(String(c.max_redemptions ?? '∞')),
+            e(dt(c.redeem_by as string | null)),
+            e(String(c.codes ?? '')),
+          ]),
+          a('Nenhum cupom criado.'),
+        ),
+        { icon: 'tag', tag: 'DROP' },
       )}
 ${
   manage
-    ? `<h2>Novo cupom (criado na Stripe)</h2>
-<form class="inline-form" method="post" action="${BASE}/coupons">${hidden(s)}
-<label>Nome<input name="name" required maxlength="40"></label>
-<label>Tipo<select name="kind"><option value="percent">percentual</option><option value="amount">valor fixo</option></select></label>
-<label>% ou valor (unidade mínima)<input name="value" required inputmode="numeric" pattern="[0-9]+(\\.[0-9]{1,2})?"></label>
-<label>Moeda (valor fixo)<input name="currency" maxlength="3" pattern="[a-zA-Z]{3}"></label>
-<label>Duração<select name="duration"><option>once</option><option>repeating</option><option>forever</option></select></label>
-<label>Meses (repeating)<input name="months" inputmode="numeric" pattern="[0-9]*"></label>
-<label>Limite de usos<input name="max" inputmode="numeric" pattern="[0-9]*"></label>
-<label>Válido até<input name="redeem_by" type="date"></label>
-<label>Promo code<input name="code" required pattern="[A-Za-z0-9_\\-]{3,40}"></label>
-<button class="btn" type="submit">Criar</button></form>
-<h2>Promo codes</h2>${table(
-        ['Código', 'Ativo', ''],
-        promos.map((p) => [
-          e(p.code),
-          p.active ? 'sim' : 'não',
-          `<form class="inline-form" method="post" action="${BASE}/coupons/promo/${e(p.stripe_promotion_code_id)}">${hidden(s)}<input type="hidden" name="active" value="${p.active ? 'false' : 'true'}"><button class="btn btn-ghost" type="submit">${p.active ? 'Desativar' : 'Ativar'}</button></form>`,
-        ]),
-      )}`
+    ? `${hudCard(
+        a('Novo cupom (criado na Stripe)'),
+        formGrid(
+          s,
+          `${BASE}/coupons`,
+          `${field('c-name', a('Nome'), '<input id="c-name" name="name" required maxlength="40">')}
+${field('c-code', a('Código promocional'), '<input id="c-code" name="code" required pattern="[A-Za-z0-9_\\-]{3,40}" placeholder="EX: GAMEPRO10">')}
+${field(
+  'c-kind',
+  a('Tipo'),
+  select(
+    'c-kind',
+    'kind',
+    [
+      ['percent', a('percentual')],
+      ['amount', a('valor fixo')],
+    ],
+    'percent',
+  ),
+)}
+${field('c-value', a('Percentual ou valor (centavos)'), '<input id="c-value" name="value" required inputmode="numeric" pattern="[0-9]+(\\.[0-9]{1,2})?">')}
+${field('c-cur', a('Moeda (só valor fixo)'), '<input id="c-cur" name="currency" maxlength="3" pattern="[a-zA-Z]{3}" placeholder="BRL">')}
+${field(
+  'c-dur',
+  a('Duração'),
+  select(
+    'c-dur',
+    'duration',
+    [
+      ['once', a('uma vez')],
+      ['repeating', a('por alguns meses')],
+      ['forever', a('para sempre')],
+    ],
+    'once',
+  ),
+)}
+${field('c-months', a('Meses (se por alguns meses)'), '<input id="c-months" name="months" inputmode="numeric" pattern="[0-9]*">')}
+${field('c-max', a('Limite de usos'), '<input id="c-max" name="max" inputmode="numeric" pattern="[0-9]*">')}
+${field('c-until', a('Válido até'), '<input id="c-until" name="redeem_by" type="date">')}`,
+          a('Criar cupom'),
+        ),
+        { icon: 'userPlus', tag: 'NEW' },
+      )}
+${hudCard(
+  a('Códigos promocionais'),
+  table(
+    [a('Código'), a('Ativo'), ''],
+    promos.map((p) => [
+      `<code class="mono-id">${e(p.code)}</code>`,
+      yesNo(p.active),
+      quickPost(
+        s,
+        `${BASE}/coupons/promo/${e(p.stripe_promotion_code_id)}`,
+        `<input type="hidden" name="active" value="${p.active ? 'false' : 'true'}">`,
+        p.active ? a('Desativar') : a('Ativar'),
+      ),
+    ]),
+    a('Nenhum código criado.'),
+  ),
+  { icon: 'key' },
+)}`
     : ''
 }`,
+      a('Descontos criados na Stripe e os códigos que os clientes digitam no checkout.'),
     );
   });
 
@@ -960,28 +1468,28 @@ ${
         code: z.string().regex(/^[A-Za-z0-9_-]{3,40}$/),
       })
       .safeParse(g.body);
-    if (!parsed.success) return back(reply, '/coupons', { err: 'Dados inválidos.' });
+    if (!parsed.success) return back(reply, '/coupons', { err: a('Dados inválidos.') });
     const d = parsed.data;
     const value = Number(d.value);
     const currency = (d.currency ?? '').toLowerCase();
     if (d.kind === 'percent' && !(value > 0 && value <= 100))
-      return back(reply, '/coupons', { err: 'Percentual entre 0 e 100.' });
+      return back(reply, '/coupons', { err: a('Percentual entre 0 e 100.') });
     if (
       d.kind === 'amount' &&
       (!/^[a-z]{3}$/.test(currency) || !Number.isInteger(value) || value <= 0)
     )
       return back(reply, '/coupons', {
-        err: 'Valor fixo exige inteiro em unidade mínima e moeda.',
+        err: a('Valor fixo exige inteiro em unidade mínima e moeda.'),
       });
     const months = d.duration === 'repeating' ? Number(d.months) : null;
     if (d.duration === 'repeating' && !(months && months > 0))
-      return back(reply, '/coupons', { err: 'Informe os meses.' });
+      return back(reply, '/coupons', { err: a('Informe os meses.') });
     const max = d.max ? Number(d.max) : null;
     const redeemBy = d.redeem_by
       ? Math.floor(new Date(`${d.redeem_by}T23:59:59Z`).getTime() / 1000)
       : null;
     if (redeemBy !== null && (!Number.isFinite(redeemBy) || redeemBy * 1000 < Date.now()))
-      return back(reply, '/coupons', { err: 'Validade no passado.' });
+      return back(reply, '/coupons', { err: a('Validade no passado.') });
     const stripe = stripeOr(reply, '/coupons');
     if (!stripe) return reply;
     try {
@@ -1041,7 +1549,7 @@ ${
         'success',
         { code: d.code, kind: d.kind, value, duration: d.duration },
       );
-      return back(reply, '/coupons', { ok: `Cupom ${d.code} criado.` });
+      return back(reply, '/coupons', { ok: a('Cupom {code} criado.', { code: d.code }) });
     } catch (err) {
       await adminAudit(
         g.session,
@@ -1052,7 +1560,7 @@ ${
         { error: err instanceof Error ? err.message : 'erro' },
       );
       return back(reply, '/coupons', {
-        err: `Stripe recusou: ${err instanceof Error ? err.message : 'erro'}`,
+        err: a('Stripe recusou: {msg}', { msg: err instanceof Error ? err.message : 'erro' }),
       });
     }
   });
@@ -1064,7 +1572,7 @@ ${
       .string()
       .regex(/^promo_[A-Za-z0-9]+$/)
       .safeParse((req.params as { id: string }).id);
-    if (!id.success) return back(reply, '/coupons', { err: 'Código inválido.' });
+    if (!id.success) return back(reply, '/coupons', { err: a('Código inválido.') });
     const stripe = stripeOr(reply, '/coupons');
     if (!stripe) return reply;
     const active = g.body.active === 'true';
@@ -1081,7 +1589,7 @@ ${
       'success',
       { active },
     );
-    return back(reply, '/coupons', { ok: active ? 'Código ativado.' : 'Código desativado.' });
+    return back(reply, '/coupons', { ok: active ? a('Código ativado.') : a('Código desativado.') });
   });
 
   // ───────────────────────────── Financeiro e reembolsos ─────────────────────────────
@@ -1110,54 +1618,88 @@ ${
       reply,
       req,
       s,
-      'finance',
-      'Financeiro',
-      `<p class="hint">Reembolsos nunca são automáticos: exigem papel billing_admin/super_admin, justificativa e ficam auditados.</p>
-<h2>Faturas</h2>${table(
-        ['Fatura', 'Assinatura', 'Status', 'Devido', 'Pago', 'Reembolsado', 'Data', 'Reembolso'],
-        invoices.map((i) => {
-          const paid = Number(i.amount_paid ?? 0);
-          const left = paid - Number(i.refunded ?? 0);
-          return [
-            `<span class="mono">${e(i.stripe_invoice_id ?? '')}</span>`,
-            `<span class="mono">${e(i.stripe_subscription_id ?? '—')}</span>`,
-            e(i.status ?? ''),
-            e(money(i.amount_due, i.currency)),
-            e(money(i.amount_paid, i.currency)),
-            e(money(i.refunded, i.currency)),
-            e(dt(i.created_at)),
-            canRefund && left > 0 && (i.stripe_charge_id || i.stripe_payment_intent_id)
-              ? `<form class="inline-form" method="post" action="${BASE}/invoices/${e(i.stripe_invoice_id ?? '')}/refund">${hidden(s)}
-<label>Valor (máx. ${left})<input name="amount" required inputmode="numeric" pattern="[0-9]+" value="${left}"></label>
-<label>Justificativa<input name="justification" required minlength="10" maxlength="1000"></label>
-<button class="btn btn-danger" type="submit">Reembolsar</button></form>`
-              : '',
-          ];
-        }),
-      )}
-<h2>Pedidos de reembolso</h2>${table(
-        ['Quando', 'Fatura', 'Valor', 'Status', 'Por', 'Justificativa', 'Refund'],
-        requests.map((r) => [
-          e(dt(r.created_at)),
-          `<span class="mono">${e(r.stripe_invoice_id ?? '')}</span>`,
-          e(money(r.amount, r.currency)),
-          e(r.status ?? ''),
-          e(r.admin ?? ''),
-          e(r.justification ?? ''),
-          `<span class="mono">${e(r.stripe_refund_id ?? '')}</span>`,
-        ]),
-      )}
-<h2>Reembolsos na Stripe</h2>${table(
-        ['Refund', 'Status', 'Valor', 'Motivo', 'Assinatura', 'Data'],
-        refunds.map((r) => [
-          `<span class="mono">${e(r.stripe_refund_id ?? '')}</span>`,
-          e(r.status ?? ''),
-          e(money(r.amount, r.currency)),
-          e(r.reason ?? ''),
-          `<span class="mono">${e(r.stripe_subscription_id ?? '')}</span>`,
-          e(dt(r.created_at)),
-        ]),
-      )}`,
+      'billing.finance',
+      a('Faturas e reembolsos'),
+      `${alertBox('info', a('Reembolsos nunca são automáticos: exigem função de administrador de cobrança, justificativa e ficam auditados.'))}
+${hudCard(
+  a('Faturas'),
+  table(
+    [
+      a('Fatura'),
+      a('Assinatura'),
+      a('Status'),
+      a('Devido'),
+      a('Pago'),
+      a('Reembolsado'),
+      a('Data'),
+      '',
+    ],
+    invoices.map((i) => {
+      const paid = Number(i.amount_paid ?? 0);
+      const left = paid - Number(i.refunded ?? 0);
+      return [
+        mono(i.stripe_invoice_id),
+        mono(i.stripe_subscription_id),
+        statusPill(i.status),
+        e(money(i.amount_due, i.currency)),
+        e(money(i.amount_paid, i.currency)),
+        e(money(i.refunded, i.currency)),
+        `<span class="when">${e(dt(i.created_at))}</span>`,
+        canRefund && left > 0 && (i.stripe_charge_id || i.stripe_payment_intent_id)
+          ? rowAction(
+              s,
+              a('Reembolsar'),
+              `${BASE}/invoices/${e(i.stripe_invoice_id ?? '')}/refund`,
+              `${field(`ra-${e(i.stripe_invoice_id ?? '')}`, a('Valor em centavos (máx. {max})', { max: left }), `<input id="ra-${e(i.stripe_invoice_id ?? '')}" name="amount" required inputmode="numeric" pattern="[0-9]+" value="${left}">`)}
+${field(`rj-${e(i.stripe_invoice_id ?? '')}`, a('Justificativa'), `<input id="rj-${e(i.stripe_invoice_id ?? '')}" name="justification" required minlength="10" maxlength="1000">`)}`,
+              'danger',
+            )
+          : '',
+      ];
+    }),
+  ),
+  { icon: 'receipt', tag: 'BANK' },
+)}
+${hudCard(
+  a('Pedidos de reembolso'),
+  table(
+    [
+      a('Quando'),
+      a('Fatura'),
+      a('Valor'),
+      a('Status'),
+      a('Por'),
+      a('Justificativa'),
+      a('Reembolso'),
+    ],
+    requests.map((r) => [
+      `<span class="when">${e(dt(r.created_at))}</span>`,
+      mono(r.stripe_invoice_id),
+      e(money(r.amount, r.currency)),
+      statusPill(r.status),
+      e(r.admin ?? ''),
+      e(r.justification ?? ''),
+      mono(r.stripe_refund_id),
+    ]),
+  ),
+  { icon: 'note' },
+)}
+${hudCard(
+  a('Reembolsos na Stripe'),
+  table(
+    [a('Reembolso'), a('Status'), a('Valor'), a('Motivo'), a('Assinatura'), a('Data')],
+    refunds.map((r) => [
+      mono(r.stripe_refund_id),
+      statusPill(r.status),
+      e(money(r.amount, r.currency)),
+      e(r.reason ?? ''),
+      mono(r.stripe_subscription_id),
+      `<span class="when">${e(dt(r.created_at))}</span>`,
+    ]),
+  ),
+  { icon: 'refresh' },
+)}`,
+      a('Faturas pagas, pedidos de reembolso da equipe e reembolsos registrados na Stripe.'),
     );
   });
 
@@ -1172,7 +1714,7 @@ ${
     const justification = z.string().trim().min(10).max(1000).safeParse(g.body.justification);
     if (!id.success || !amount.success || !justification.success)
       return back(reply, '/finance', {
-        err: 'Valor e justificativa (10+ caracteres) são obrigatórios.',
+        err: a('Valor e justificativa (10+ caracteres) são obrigatórios.'),
       });
     const stripe = stripeOr(reply, '/finance');
     if (!stripe) return reply;
@@ -1190,9 +1732,9 @@ ${
       [id.data, livemode],
     );
     if (!inv || (!inv.stripe_charge_id && !inv.stripe_payment_intent_id))
-      return back(reply, '/finance', { err: 'Fatura sem pagamento reembolsável.' });
+      return back(reply, '/finance', { err: a('Fatura sem pagamento reembolsável.') });
     if (amount.data > Number(inv.amount_paid) - Number(inv.refunded))
-      return back(reply, '/finance', { err: 'Valor acima do saldo reembolsável.' });
+      return back(reply, '/finance', { err: a('Valor acima do saldo reembolsável.') });
     const [request] = await db.query<{ id: string }>(
       `insert into billing_refund_requests (stripe_invoice_id, amount, currency, justification, requested_by)
        values ($1, $2, $3, $4, $5) returning id`,
@@ -1229,7 +1771,9 @@ ${
           justification: justification.data,
         },
       );
-      return back(reply, '/finance', { ok: `Reembolso ${String(refund.id)} criado na Stripe.` });
+      return back(reply, '/finance', {
+        ok: a('Reembolso {id} criado na Stripe.', { id: String(refund.id) }),
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'erro';
       await db.query(
@@ -1244,7 +1788,7 @@ ${
         'failure',
         { amount: amount.data, error: msg },
       );
-      return back(reply, '/finance', { err: `Stripe recusou: ${msg}` });
+      return back(reply, '/finance', { err: a('Stripe recusou: {msg}', { msg }) });
     }
   });
 
@@ -1263,25 +1807,48 @@ ${
       reply,
       req,
       s,
-      'disputes',
-      'Disputas e chargebacks',
-      `<p class="hint">Disputa aberta suspende só os direitos da assinatura afetada. Restaurar exige revisão e nota.</p>
-${table(
-  ['Disputa', 'Status', 'Valor', 'Motivo', 'Assinatura', 'Retenção', 'Revisão', ''],
-  rows.map((d) => [
-    `<span class="mono">${e(String(d.stripe_dispute_id))}</span>`,
-    e(String(d.status)),
-    e(money(d.amount as string, d.currency as string)),
-    e(String(d.reason ?? '')),
-    d.stripe_subscription_id
-      ? `<a class="mono" href="${BASE}/subscriptions/${e(String(d.stripe_subscription_id))}">${e(String(d.stripe_subscription_id))}</a>`
-      : '— (sem fatura vinculada)',
-    d.dispute_hold ? '<span class="badge badge-warn">retida</span>' : 'não',
-    e(d.reviewed_at ? `${dt(d.reviewed_at as string)} · ${String(d.review_note ?? '')}` : '—'),
-    review && d.dispute_hold
-      ? `<form class="inline-form" method="post" action="${BASE}/disputes/${e(String(d.stripe_dispute_id))}/restore">${hidden(s)}<label>Nota da revisão<input name="note" required minlength="10" maxlength="500"></label><button class="btn" type="submit">Restaurar acesso</button></form>`
-      : '',
-  ]),
+      'billing.disputes',
+      a('Disputas e chargebacks'),
+      `${alertBox('info', a('Disputa aberta suspende só os acessos da assinatura afetada. Restaurar exige revisão e nota.'))}
+${hudCard(
+  a('Disputas'),
+  table(
+    [
+      a('Disputa'),
+      a('Status'),
+      a('Valor'),
+      a('Motivo'),
+      a('Assinatura'),
+      a('Retenção'),
+      a('Revisão'),
+      '',
+    ],
+    rows.map((d) => [
+      mono(String(d.stripe_dispute_id)),
+      statusPill(String(d.status)),
+      e(money(d.amount as string, d.currency as string)),
+      e(String(d.reason ?? '')),
+      d.stripe_subscription_id
+        ? `<a class="mono-id" href="${BASE}/subscriptions/${e(String(d.stripe_subscription_id))}">${e(String(d.stripe_subscription_id))}</a>`
+        : `<span class="hint">${e(a('sem fatura vinculada'))}</span>`,
+      d.dispute_hold ? pill(a('acesso retido'), 'danger') : pill(a('não'), 'muted'),
+      e(d.reviewed_at ? `${dt(d.reviewed_at as string)} · ${String(d.review_note ?? '')}` : '—'),
+      review && d.dispute_hold
+        ? rowAction(
+            s,
+            a('Restaurar acesso'),
+            `${BASE}/disputes/${e(String(d.stripe_dispute_id))}/restore`,
+            field(
+              `dn-${e(String(d.stripe_dispute_id))}`,
+              a('Nota da revisão'),
+              `<input id="dn-${e(String(d.stripe_dispute_id))}" name="note" required minlength="10" maxlength="500">`,
+            ),
+          )
+        : '',
+    ]),
+    a('Nenhuma disputa. Ótimo sinal.'),
+  ),
+  { icon: 'alert', tag: 'CLUTCH' },
 )}`,
     );
   });
@@ -1295,7 +1862,7 @@ ${table(
       .safeParse((req.params as { id: string }).id);
     const note = z.string().trim().min(10).max(500).safeParse(g.body.note);
     if (!id.success || !note.success)
-      return back(reply, '/disputes', { err: 'Nota obrigatória (10+ caracteres).' });
+      return back(reply, '/disputes', { err: a('Nota obrigatória (10+ caracteres).') });
     const ok = await db.transaction(async (tx) => {
       const [d] = await tx.query<{ stripe_subscription_id: string | null }>(
         `update billing_disputes set reviewed_by = $2, reviewed_at = now(), review_note = $3, updated_at = now()
@@ -1321,7 +1888,7 @@ ${table(
     return back(
       reply,
       '/disputes',
-      ok ? { ok: 'Acesso restaurado.' } : { err: 'Disputa sem assinatura vinculada.' },
+      ok ? { ok: a('Acesso restaurado.') } : { err: a('Disputa sem assinatura vinculada.') },
     );
   });
 
@@ -1350,36 +1917,79 @@ ${table(
       reply,
       req,
       s,
-      'entitlements',
-      'Entitlements',
-      `<form class="inline-form" method="get"><label>E-mail do GamePro ID<input name="email" value="${e(q)}"></label><button class="btn btn-ghost" type="submit">Buscar</button></form>
-${table(
-  ['App', 'Direito', 'Fonte', 'Status', 'Início', 'Fim', ...(q ? [] : ['Usuário']), ''],
-  rows.map((r) => [
-    e(r.app_key ?? ''),
-    e(r.entitlement_key ?? ''),
-    e(`${r.source_type ?? ''}:${r.source_id ?? ''}`),
-    e(r.status ?? ''),
-    e(dt(r.starts_at)),
-    e(dt(r.ends_at)),
-    ...(q ? [] : [e(r.email ?? '')]),
-    manual && r.source_type === 'manual' && (r.status === 'active' || r.status === 'grace')
-      ? `<form class="inline-form" method="post" action="${BASE}/entitlements/${e(r.id ?? '')}/revoke">${hidden(s)}<label>Justificativa<input name="reason" required minlength="10" maxlength="300"></label><button class="btn btn-ghost" type="submit">Revogar</button></form>`
-      : '',
-  ]),
+      'billing.entitlements',
+      a('Acessos concedidos'),
+      `${filterBar(field('f-email', a('E-mail do GamePro ID'), `<input id="f-email" name="email" type="search" value="${e(q)}" autocomplete="off">`, 'grow'))}
+${hudCard(
+  q ? a('Acessos de {email}', { email: q }) : a('Últimos acessos'),
+  table(
+    [
+      a('App'),
+      a('Direito'),
+      a('Origem'),
+      a('Status'),
+      a('Início'),
+      a('Fim'),
+      ...(q ? [] : [a('Membro')]),
+      '',
+    ],
+    rows.map((r) => [
+      e(r.app_key ?? ''),
+      `<code class="mono-id">${e(r.entitlement_key ?? '')}</code>`,
+      `${e(statusText(r.source_type))}<br><span class="hint mono">${e(r.source_id ?? '')}</span>`,
+      statusPill(r.status),
+      `<span class="when">${e(dt(r.starts_at))}</span>`,
+      `<span class="when">${e(dt(r.ends_at))}</span>`,
+      ...(q ? [] : [e(r.email ?? '')]),
+      manual && r.source_type === 'manual' && (r.status === 'active' || r.status === 'grace')
+        ? rowAction(
+            s,
+            a('Revogar'),
+            `${BASE}/entitlements/${e(r.id ?? '')}/revoke`,
+            field(
+              `er-${e(r.id ?? '')}`,
+              a('Justificativa'),
+              `<input id="er-${e(r.id ?? '')}" name="reason" required minlength="10" maxlength="300">`,
+            ),
+            'danger',
+          )
+        : '',
+    ]),
+  ),
+  { icon: 'key', tag: 'LOADOUT' },
 )}
 ${
   manual
-    ? `<h2>Concessão manual (cortesia, parceiro, suporte)</h2>
-<form class="inline-form" method="post" action="${BASE}/entitlements">${hidden(s)}
-<label>E-mail do GamePro ID<input name="email" type="email" required></label>
-<label>App<select name="app"><option>cs2pro</option><option>academy</option><option>community</option></select></label>
-<label>Direito<input name="entitlement" required value="all_access"></label>
-<label>Até (opcional)<input name="ends_at" type="date"></label>
-<label>Justificativa<input name="reason" required minlength="10" maxlength="300"></label>
-<button class="btn" type="submit">Conceder</button></form>`
+    ? hudCard(
+        a('Conceder acesso manual (cortesia, parceiro, suporte)'),
+        formGrid(
+          s,
+          `${BASE}/entitlements`,
+          `${field('g-email', a('E-mail do GamePro ID'), '<input id="g-email" name="email" type="email" required>')}
+${field(
+  'g-app',
+  a('App'),
+  select(
+    'g-app',
+    'app',
+    [
+      ['cs2pro', 'CS2 PRO'],
+      ['academy', 'Academy'],
+      ['community', 'Community'],
+    ],
+    'cs2pro',
+  ),
+)}
+${field('g-ent', a('Direito'), '<input id="g-ent" name="entitlement" required value="all_access">')}
+${field('g-end', a('Até (opcional)'), '<input id="g-end" name="ends_at" type="date">')}
+${field('g-reason', a('Justificativa'), '<input id="g-reason" name="reason" required minlength="10" maxlength="300">', 'wide')}`,
+          a('Conceder acesso'),
+        ),
+        { icon: 'userPlus', tag: 'NEW' },
+      )
     : ''
 }`,
+      a('Quem tem acesso a cada app e por quê: assinatura, importação ou concessão manual.'),
     );
   });
 
@@ -1395,12 +2005,13 @@ ${
         reason: reasonSchema,
       })
       .safeParse(g.body);
-    if (!parsed.success) return back(reply, '/entitlements', { err: 'Dados inválidos.' });
+    if (!parsed.success) return back(reply, '/entitlements', { err: a('Dados inválidos.') });
     const userId = await userByEmail(parsed.data.email);
-    if (!userId) return back(reply, '/entitlements', { err: 'Nenhum GamePro ID com esse e-mail.' });
+    if (!userId)
+      return back(reply, '/entitlements', { err: a('Nenhum GamePro ID com esse e-mail.') });
     const ends = parsed.data.ends_at ? new Date(`${parsed.data.ends_at}T23:59:59Z`) : null;
     if (ends && (Number.isNaN(ends.getTime()) || ends.getTime() < Date.now()))
-      return back(reply, '/entitlements', { err: 'Data final inválida.' });
+      return back(reply, '/entitlements', { err: a('Data final inválida.') });
     const sourceId = `${g.session.user.id}:${Date.now()}`;
     await db.transaction(async (tx) => {
       const [grant] = await tx.query<{ id: string }>(
@@ -1426,7 +2037,7 @@ ${
         reason: parsed.data.reason,
       },
     );
-    return back(reply, '/entitlements', { ok: 'Direito concedido.' });
+    return back(reply, '/entitlements', { ok: a('Direito concedido.') });
   });
 
   app.post(`${BASE}/entitlements/:id/revoke`, async (req, reply) => {
@@ -1435,7 +2046,7 @@ ${
     const id = uuidSchema.safeParse((req.params as { id: string }).id);
     const reason = reasonSchema.safeParse(g.body.reason);
     if (!id.success || !reason.success)
-      return back(reply, '/entitlements', { err: 'Justificativa obrigatória.' });
+      return back(reply, '/entitlements', { err: a('Justificativa obrigatória.') });
     const ok = await db.transaction(async (tx) => {
       const [row] = await tx.query<{ status: string }>(
         `update entitlement_grants set status = 'revoked', updated_at = now()
@@ -1462,8 +2073,8 @@ ${
       reply,
       '/entitlements',
       ok
-        ? { ok: 'Direito revogado.' }
-        : { err: 'Só concessões manuais ativas podem ser revogadas aqui.' },
+        ? { ok: a('Direito revogado.') }
+        : { err: a('Só concessões manuais ativas podem ser revogadas aqui.') },
     );
   });
 
@@ -1483,24 +2094,54 @@ ${
       reply,
       req,
       s,
-      'events',
-      'Eventos Stripe',
-      `<form class="inline-form" method="get"><label>Status<select name="status"><option value="">todos</option>${['received', 'processed', 'ignored', 'failed', 'dead'].map((v) => `<option${v === status ? ' selected' : ''}>${v}</option>`).join('')}</select></label><button class="btn btn-ghost" type="submit">Filtrar</button></form>
-${table(
-  ['Evento', 'Tipo', 'Status', 'Tentativas', 'Erro', 'Recebido', 'Processado', ''],
-  rows.map((r) => [
-    `<span class="mono">${e(String(r.stripe_event_id))}</span>`,
-    e(String(r.type)),
-    e(String(r.status)),
-    e(String(r.attempts)),
-    e(String(r.last_error ?? '')),
-    e(dt(r.received_at as string)),
-    e(dt(r.processed_at as string | null)),
-    reprocess && (r.status === 'dead' || r.status === 'failed')
-      ? `<form class="inline-form" method="post" action="${BASE}/events/${e(String(r.id))}/reprocess">${hidden(s)}<button class="btn btn-ghost" type="submit">Reprocessar</button></form>`
-      : '',
-  ]),
+      'system.events',
+      a('Eventos da Stripe'),
+      `${filterBar(
+        field(
+          'f-status',
+          a('Status'),
+          select(
+            'f-status',
+            'status',
+            [
+              ['', a('todos')],
+              ...['received', 'processed', 'ignored', 'failed', 'dead'].map(
+                (v): [string, string] => [v, statusText(v)],
+              ),
+            ],
+            status,
+          ),
+        ),
+      )}
+${hudCard(
+  a('Webhooks recebidos'),
+  table(
+    [
+      a('Evento'),
+      a('Tipo'),
+      a('Status'),
+      a('Tentativas'),
+      a('Erro'),
+      a('Recebido'),
+      a('Processado'),
+      '',
+    ],
+    rows.map((r) => [
+      mono(String(r.stripe_event_id)),
+      `<code class="mono-id">${e(String(r.type))}</code>`,
+      statusPill(String(r.status)),
+      e(String(r.attempts)),
+      r.last_error ? `<span class="err-text">${e(String(r.last_error))}</span>` : '',
+      `<span class="when">${e(dt(r.received_at as string))}</span>`,
+      `<span class="when">${e(dt(r.processed_at as string | null))}</span>`,
+      reprocess && (r.status === 'dead' || r.status === 'failed')
+        ? quickPost(s, `${BASE}/events/${e(String(r.id))}/reprocess`, '', a('Reprocessar'))
+        : '',
+    ]),
+  ),
+  { icon: 'bolt', tag: 'FEED' },
 )}`,
+      a('Cada aviso da Stripe passa por aqui antes de mudar assinaturas e acessos.'),
     );
   });
 
@@ -1512,7 +2153,7 @@ ${table(
       .int()
       .positive()
       .safeParse((req.params as { id: string }).id);
-    if (!id.success) return back(reply, '/events', { err: 'Evento inválido.' });
+    if (!id.success) return back(reply, '/events', { err: a('Evento inválido.') });
     const rows = await db.query(
       `update stripe_webhook_events set status = 'received', next_attempt_at = now(), attempts = 0
         where id = $1 and status in ('dead', 'failed') returning stripe_event_id`,
@@ -1528,7 +2169,9 @@ ${table(
     return back(
       reply,
       '/events',
-      rows.length ? { ok: 'Evento recolocado na fila.' } : { err: 'Evento não está em falha.' },
+      rows.length
+        ? { ok: a('Evento recolocado na fila.') }
+        : { err: a('Evento não está em falha.') },
     );
   });
 
@@ -1545,22 +2188,41 @@ ${table(
       reply,
       req,
       s,
-      'reconcile',
-      'Reconciliação com a Stripe',
-      `${can(s.roles, 'reconcile') ? `<form class="inline-form" method="post" action="${BASE}/reconcile">${hidden(s)}<button class="btn" type="submit">Reconciliar agora</button></form>` : ''}
-<p class="hint">Também roda automaticamente a cada 6 horas. Lê a Stripe e corrige o espelho local; nunca escreve na Stripe.</p>
-${table(
-  ['Run', 'Início', 'Fim', 'Status', 'Verificadas', 'Divergentes', 'Detalhes'],
-  runs.map((r) => [
-    e(String(r.id)),
-    e(dt(r.started_at as string)),
-    e(dt(r.finished_at as string | null)),
-    e(String(r.status)),
-    e(String(r.checked)),
-    e(String(r.drift)),
-    `<span class="mono">${e(JSON.stringify(r.details).slice(0, 300))}</span>`,
-  ]),
+      'system.reconcile',
+      a('Reconciliação com a Stripe'),
+      `${
+        can(s.roles, 'reconcile')
+          ? `<div class="page-actions">${quickPost(s, `${BASE}/reconcile`, '', a('Reconciliar agora'), 'btn')}</div>`
+          : ''
+      }
+${hudCard(
+  a('Execuções'),
+  table(
+    [
+      a('Execução'),
+      a('Início'),
+      a('Fim'),
+      a('Status'),
+      a('Verificadas'),
+      a('Corrigidas'),
+      a('Detalhes'),
+    ],
+    runs.map((r) => [
+      `#${e(String(r.id))}`,
+      `<span class="when">${e(dt(r.started_at as string))}</span>`,
+      `<span class="when">${e(dt(r.finished_at as string | null))}</span>`,
+      statusPill(String(r.status)),
+      e(String(r.checked)),
+      e(String(r.drift)),
+      `<code class="mono-id clip">${e(JSON.stringify(r.details).slice(0, 300))}</code>`,
+    ]),
+    a('Nenhuma execução ainda.'),
+  ),
+  { icon: 'refresh', tag: 'SYNC' },
 )}`,
+      a(
+        'Roda sozinha a cada 6 horas. Lê a Stripe e corrige o espelho local; nunca escreve na Stripe.',
+      ),
     );
   });
 
@@ -1579,10 +2241,12 @@ ${table(
         'success',
         { checked: r.checked, drift: r.drift },
       );
-      return back(reply, '/reconcile', { ok: `Verificadas ${r.checked}; corrigidas ${r.drift}.` });
+      return back(reply, '/reconcile', {
+        ok: a('Verificadas {checked}; corrigidas {drift}.', { checked: r.checked, drift: r.drift }),
+      });
     } catch (err) {
       return back(reply, '/reconcile', {
-        err: `Falhou: ${err instanceof Error ? err.message : 'erro'}`,
+        err: a('Falhou: {msg}', { msg: err instanceof Error ? err.message : 'erro' }),
       });
     }
   });
@@ -1605,60 +2269,73 @@ ${table(
           )
         : [];
     const detailHtml = detail
-      ? `<h2>Run ${runId} · <a href="${BASE}/migration/${runId}.csv">baixar CSV</a></h2>${table(
-          [
-            'Assinatura',
-            'E-mail',
-            'Status',
-            'Moeda',
-            'Valor',
-            'Ciclo',
-            'Período até',
-            'Ação',
-            'Divergências',
-          ],
-          detail.rows
-            .slice(0, 500)
-            .map((r) => [
-              `<span class="mono">${e(String(r.subscription))}</span>`,
-              e(String(r.email ?? '—')),
-              e(String(r.status)),
-              e(String(r.currency ?? '')),
-              e(r.amount === null ? '—' : money(r.amount as number, r.currency as string)),
-              e(String(r.interval ?? '')),
-              e(dt(r.currentPeriodEnd as string | null)),
-              e(String(r.action)),
-              e((r.issues as string[]).join(', ')),
-            ]),
-        )}`
+      ? hudCard(
+          a('Execução #{id}', { id: runId }),
+          `<div class="page-actions"><a class="btn btn-ghost btn-sm" href="${BASE}/migration/${runId}.csv">${icon('download')}${e(a('Baixar CSV'))}</a></div>${table(
+            [
+              a('Assinatura'),
+              a('E-mail'),
+              a('Status'),
+              a('Moeda'),
+              a('Valor'),
+              a('Ciclo'),
+              a('Período até'),
+              a('Ação'),
+              a('Divergências'),
+            ],
+            detail.rows
+              .slice(0, 500)
+              .map((r) => [
+                mono(String(r.subscription)),
+                e(String(r.email ?? '—')),
+                statusPill(String(r.status)),
+                e(String(r.currency ?? '')),
+                e(r.amount === null ? '—' : money(r.amount as number, r.currency as string)),
+                e(String(r.interval ?? '')),
+                `<span class="when">${e(dt(r.currentPeriodEnd as string | null))}</span>`,
+                e(String(r.action)),
+                e((r.issues as string[]).join(', ')),
+              ]),
+          )}`,
+          { icon: 'layers' },
+        )
       : '';
     const importAllowed = opts.legacyImportEnabled;
     return render(
       reply,
       req,
       s,
-      'migration',
-      'Migração dos assinantes do WordPress',
-      `<p class="hint">Lê assinaturas e clientes da Stripe (somente leitura). Não cria cobranças, não altera contratos e não cancela assinaturas. Rode a simulação, revise as divergências e só então importe.</p>
-<form class="inline-form" method="post" action="${BASE}/migration/simulate">${hidden(s)}<button class="btn" type="submit">Simular migração</button></form>
+      'system.migration',
+      a('Migração dos assinantes do WordPress'),
+      `${alertBox('info', a('Lê assinaturas e clientes da Stripe (somente leitura). Não cria cobranças, não altera contratos e não cancela assinaturas. Rode a simulação, revise as divergências e só então importe.'))}
+${hudCard(
+  a('Rodar'),
+  `<div class="page-actions">${quickPost(s, `${BASE}/migration/simulate`, '', a('Simular migração'), 'btn')}</div>
 ${
   importAllowed
-    ? `<form class="inline-form" method="post" action="${BASE}/migration/import">${hidden(s)}
-<label>Digite IMPORTAR para confirmar<input name="confirm" required></label>
-<label><input type="checkbox" name="invites" value="yes"> Enviar convites (criação de senha) às contas novas</label>
-<button class="btn btn-danger" type="submit">Importar</button></form>`
-    : '<p class="hint">Importação bloqueada neste ambiente (BILLING_LEGACY_IMPORT ≠ enabled). Em produção, só após o plano de transição aprovado.</p>'
-}
-${table(
-  ['Run', 'Modo', 'Status', 'Início', 'Resumo', ''],
-  runs.map((r) => [
-    e(String(r.id)),
-    e(String(r.mode)),
-    e(String(r.status)),
-    e(dt(r.started_at as string)),
-    `<span class="mono">${e(JSON.stringify(r.summary).slice(0, 400))}</span>`,
-    `<a href="${BASE}/migration?run=${e(String(r.id))}">ver</a>`,
-  ]),
+    ? `<h3 class="sub-title">${e(a('Importar de verdade'))}</h3><form class="form-grid" method="post" action="${BASE}/migration/import" data-confirm="${e(a('Importar os assinantes do WordPress agora?'))}">${hidden(s)}
+${field('m-confirm', a('Digite IMPORTAR para confirmar'), '<input id="m-confirm" name="confirm" required autocomplete="off">')}
+<label class="check wide"><input type="checkbox" name="invites" value="yes"> ${e(a('Enviar convites (criação de senha) às contas novas'))}</label>
+<div class="form-actions"><button class="btn btn-danger" type="submit">${e(a('Importar'))}</button></div></form>`
+    : `<p class="hint">${e(a('Importação bloqueada neste ambiente (BILLING_LEGACY_IMPORT diferente de enabled). Em produção, só após o plano de transição aprovado.'))}</p>`
+}`,
+  { icon: 'download', tag: 'PLANT' },
+)}
+${hudCard(
+  a('Execuções'),
+  table(
+    [a('Execução'), a('Modo'), a('Status'), a('Início'), a('Resumo'), ''],
+    runs.map((r) => [
+      `#${e(String(r.id))}`,
+      e(statusText(String(r.mode))),
+      statusPill(String(r.status)),
+      `<span class="when">${e(dt(r.started_at as string))}</span>`,
+      `<code class="mono-id clip">${e(JSON.stringify(r.summary).slice(0, 400))}</code>`,
+      `<a class="btn btn-ghost btn-sm" href="${BASE}/migration?run=${e(String(r.id))}">${e(a('Ver'))}</a>`,
+    ]),
+    a('Nenhuma execução ainda.'),
+  ),
+  { icon: 'clock' },
 )}
 ${detailHtml}`,
     );
@@ -1722,7 +2399,7 @@ ${detailHtml}`,
       const g = await guardPost(req, reply, 'migration');
       if (!g) return reply;
       if (mode === 'import' && (!opts.legacyImportEnabled || g.body.confirm !== 'IMPORTAR'))
-        return back(reply, '/migration', { err: 'Importação bloqueada ou não confirmada.' });
+        return back(reply, '/migration', { err: a('Importação bloqueada ou não confirmada.') });
       const stripe = stripeOr(reply, '/migration');
       if (!stripe) return reply;
       try {
@@ -1738,12 +2415,12 @@ ${detailHtml}`,
           ctx: opts.ctx,
         });
         return reply.redirect(
-          `${BASE}/migration?run=${r.runId}&ok=${encodeURIComponent(`${mode === 'simulate' ? 'Simulação' : 'Importação'}: ${r.summary.total} assinaturas, ${r.summary.issues} com divergência.`)}`,
+          `${BASE}/migration?run=${r.runId}&ok=${encodeURIComponent(mode === 'simulate' ? a('Simulação: {total} assinaturas, {issues} com divergência.', { total: r.summary.total, issues: r.summary.issues }) : a('Importação: {total} assinaturas, {issues} com divergência.', { total: r.summary.total, issues: r.summary.issues }))}`,
           303,
         );
       } catch (err) {
         return back(reply, '/migration', {
-          err: `Falhou: ${err instanceof Error ? err.message : 'erro'}`,
+          err: a('Falhou: {msg}', { msg: err instanceof Error ? err.message : 'erro' }),
         });
       }
     });
@@ -1753,16 +2430,35 @@ ${detailHtml}`,
   app.get(`${BASE}/reports`, async (req, reply) => {
     const s = await guard(req, reply, 'finance');
     if (!s) return reply;
-    const links = ['subscriptions', 'invoices', 'refunds', 'metrics']
-      .map((r) => `<li><a href="${BASE}/reports/${r}.csv">${r}.csv</a></li>`)
-      .join('');
+    const reports: [string, string, string][] = [
+      [
+        'subscriptions',
+        a('Assinaturas'),
+        a('Todas as assinaturas com estados Stripe, financeiro e acesso.'),
+      ],
+      ['invoices', a('Faturas'), a('Faturas com valores devidos e pagos, por moeda.')],
+      ['refunds', a('Reembolsos'), a('Reembolsos registrados na Stripe.')],
+      [
+        'metrics',
+        a('Métricas'),
+        a('MRR, churn, receita e reembolsos dos últimos 30 dias por moeda.'),
+      ],
+    ];
     return render(
       reply,
       req,
       s,
-      'reports',
-      'Relatórios',
-      `<p class="hint">CSV por moeda, sem dados de cartão. Cada download é auditado.</p><ul>${links}</ul>`,
+      'billing.reports',
+      a('Relatórios'),
+      `<div class="report-grid">${reports
+        .map(
+          ([key, label, desc]) =>
+            `<a class="report-card" href="${BASE}/reports/${key}.csv">${icon('download')}<strong>${e(label)}</strong><span>${e(desc)}</span><code>${key}.csv</code></a>`,
+        )
+        .join('')}</div>`,
+      a(
+        'Planilhas CSV por moeda, sem dados de cartão. Cada download fica no registro de auditoria.',
+      ),
     );
   });
 
@@ -1917,13 +2613,33 @@ ${detailHtml}`,
       reply,
       req,
       s,
-      'settings',
-      'Configurações comerciais',
-      `<form class="inline-form" method="post" action="${BASE}/settings">${hidden(s)}
-<label>Dias de trial (0 = sem trial)<input name="trial_days" inputmode="numeric" pattern="[0-9]+" value="${e(String(get('trial_days') ?? 0))}"></label>
-<label>Checkout aberto<select name="checkout_open"><option value="true"${get('checkout_open') === true ? ' selected' : ''}>sim</option><option value="false"${get('checkout_open') === false ? ' selected' : ''}>não</option></select></label>
-<button class="btn" type="submit">Salvar</button></form>
-<p class="hint">Carência por inadimplência: ${opts.graceDays} dias (variável BILLING_GRACE_DAYS, decisão do dono).</p>`,
+      'billing.settings',
+      a('Configurações de venda'),
+      `${hudCard(
+        a('Checkout do GamePro ID'),
+        formGrid(
+          s,
+          `${BASE}/settings`,
+          `${field('s-trial', a('Dias de teste grátis (0 = sem teste)'), `<input id="s-trial" name="trial_days" inputmode="numeric" pattern="[0-9]+" value="${e(String(get('trial_days') ?? 0))}">`)}
+${field(
+  's-open',
+  a('Checkout aberto'),
+  select(
+    's-open',
+    'checkout_open',
+    [
+      ['true', a('sim')],
+      ['false', a('não')],
+    ],
+    get('checkout_open') === true ? 'true' : 'false',
+  ),
+)}`,
+          a('Salvar'),
+        ),
+        { icon: 'sliders', tag: 'CONFIG' },
+      )}
+<p class="hint">${e(a('Carência por inadimplência: {days} dias (variável BILLING_GRACE_DAYS, decisão do dono).', { days: opts.graceDays }))}</p>`,
+      a('Só preços marcados como à venda em Planos e acessos aparecem no checkout.'),
     );
   });
 
@@ -1932,7 +2648,7 @@ ${detailHtml}`,
     if (!g) return reply;
     const trial = z.coerce.number().int().min(0).max(90).safeParse(g.body.trial_days);
     const open = g.body.checkout_open === 'true';
-    if (!trial.success) return back(reply, '/settings', { err: 'Trial entre 0 e 90 dias.' });
+    if (!trial.success) return back(reply, '/settings', { err: a('Trial entre 0 e 90 dias.') });
     await db.query(
       `update billing_settings set value = $2::jsonb, updated_by = $3, updated_at = now() where key = $1`,
       ['trial_days', JSON.stringify(trial.data), g.session.user.id],
@@ -1949,30 +2665,110 @@ ${detailHtml}`,
       'success',
       { trial_days: trial.data, checkout_open: open },
     );
-    return back(reply, '/settings', { ok: 'Configurações salvas.' });
+    return back(reply, '/settings', { ok: a('Configurações salvas.') });
   });
 
-  // ───────────────────────────── Minha segurança ─────────────────────────────
-  app.get(`${BASE}/security`, async (req, reply) => {
-    const s = await guard(req, reply, 'view');
+  // Segurança da conta fica em /account/security (o menu da equipe não repete a página).
+  app.get(`${BASE}/security`, async (_req, reply) => reply.redirect('/account/security', 303));
+
+  // ───────────────────────────── Registro de auditoria ─────────────────────────────
+  app.get(`${BASE}/audit`, async (req, reply) => {
+    const s = await guard(req, reply, 'audit');
     if (!s) return reply;
-    const on = s.user.mfa_email_enabled;
+    const q = req.query as { action?: unknown; outcome?: unknown; page?: unknown };
+    const action = String(q.action ?? '')
+      .trim()
+      .slice(0, 80);
+    const outcome = ['success', 'failure', 'denied'].includes(String(q.outcome))
+      ? String(q.outcome)
+      : '';
+    const pageNo = Math.max(1, Math.min(1000, Number(q.page) || 1));
+    const size = 100;
+    const rows = await db.query<{
+      occurred_at: string;
+      action: string;
+      outcome: string;
+      actor_type: string;
+      actor: string | null;
+      target_type: string | null;
+      target_id: string | null;
+      ip: string | null;
+      metadata: unknown;
+    }>(
+      `select a.occurred_at, a.action, a.outcome, a.actor_type, a.target_type, a.target_id, host(a.ip) as ip, a.metadata,
+              (select email from user_emails where user_id = a.actor_user_id and is_primary) as actor
+         from audit_logs a
+        where ($1 = '' or a.action like $1 || '%') and ($2 = '' or a.outcome = $2)
+        order by a.occurred_at desc limit ${size + 1} offset ${(pageNo - 1) * size}`,
+      [action.replace(/[%_\\]/g, (c) => `\\${c}`), outcome],
+    );
+    await adminAudit(
+      s,
+      req,
+      'admin.audit.view',
+      { type: 'audit_logs', id: action || '*' },
+      'success',
+    );
+    const more = rows.length > size;
+    const qs = (p: number) => new URLSearchParams({ action, outcome, page: String(p) }).toString();
+    const outcomePill = (o: string) =>
+      o === 'success'
+        ? pill(a('sucesso'), 'ok')
+        : o === 'denied'
+          ? pill(a('negado'), 'danger')
+          : pill(a('falha'), 'warn');
     return render(
       reply,
       req,
       s,
-      'security',
-      'Minha segurança',
-      `<dl class="kv">
-<dt>Verificação em duas etapas (código por e-mail)</dt><dd><span class="badge ${on ? 'badge-ok' : 'badge-warn'}">${on ? 'ativa' : 'desligada'}</span></dd>
-<dt>Esta sessão</dt><dd>${s.roles.length ? e(s.roles.join(', ')) : ''} · ${on ? 'entrou com código' : 'entrou só com senha'}</dd>
-</dl>
-<p class="hint">Opcional, mas recomendado para contas administrativas: com ela ativa, todo login no GamePro ID pede também um código enviado ao seu e-mail, e o Admin só abre em sessões que usaram o código.</p>
-<a class="btn" href="/account/security?lang=pt-BR">${on ? 'Gerenciar verificação em duas etapas' : 'Ativar verificação em duas etapas'}</a>`,
+      'system.audit',
+      a('Registro de auditoria'),
+      `${filterBar(
+        `${field('f-action', a('Ação começa com'), `<input id="f-action" name="action" value="${e(action)}" placeholder="auth. / admin. / billing." autocomplete="off">`, 'grow')}
+${field(
+  'f-outcome',
+  a('Resultado'),
+  select(
+    'f-outcome',
+    'outcome',
+    [
+      ['', a('todos')],
+      ['success', a('sucesso')],
+      ['failure', a('falha')],
+      ['denied', a('negado')],
+    ],
+    outcome,
+  ),
+)}`,
+      )}
+${hudCard(
+  a('Eventos'),
+  table(
+    [a('Quando'), a('Ação'), a('Resultado'), a('Quem'), a('Alvo'), a('IP'), a('Detalhes')],
+    rows
+      .slice(0, size)
+      .map((r) => [
+        `<span class="when">${e(dt(r.occurred_at))}</span>`,
+        `<code class="mono-id">${e(r.action)}</code>`,
+        outcomePill(r.outcome),
+        r.actor ? e(r.actor) : `<span class="hint">${e(r.actor_type)}</span>`,
+        r.target_id
+          ? `<span class="hint">${e(r.target_type ?? '')}</span><br><code class="mono-id clip">${e(r.target_id)}</code>`
+          : '',
+        r.ip ? `<span class="ip">${e(r.ip)}</span>` : '',
+        `<code class="mono-id clip">${e(JSON.stringify(r.metadata ?? {}).slice(0, 240))}</code>`,
+      ]),
+  ),
+  { icon: 'clock', tag: 'DEMO' },
+)}
+<nav class="pager" aria-label="${e(a('Páginas'))}"><span>${e(a('Página {n}', { n: pageNo }))}</span><span>${pageNo > 1 ? `<a href="${BASE}/audit?${qs(pageNo - 1)}">${e(a('← Anterior'))}</a>` : ''} ${more ? `<a href="${BASE}/audit?${qs(pageNo + 1)}">${e(a('Próxima →'))}</a>` : ''}</span></nav>`,
+      a(
+        'Tudo o que acontece no GamePro ID: logins, ações da equipe, cobrança. Somente leitura; nada aqui é apagado.',
+      ),
     );
   });
 
-  // ───────────────────────────── Papéis ─────────────────────────────
+  // ───────────────────────────── Funções da equipe ─────────────────────────────
   app.get(`${BASE}/roles`, async (req, reply) => {
     const s = await guard(req, reply, 'roles');
     if (!s) return reply;
@@ -1986,22 +2782,66 @@ ${detailHtml}`,
       reply,
       req,
       s,
-      'roles',
-      'Papéis administrativos',
-      `${table(
-        ['E-mail', 'Papel', 'MFA', 'Desde', ''],
-        rows.map((r) => [
-          e(r.email ?? ''),
-          e(r.role ?? ''),
-          r.mfa === 'true' ? 'ligado' : '<span class="badge badge-warn">desligado</span>',
-          e(dt(r.granted_at)),
-          `<form class="inline-form" method="post" action="${BASE}/roles/revoke">${hidden(s)}<input type="hidden" name="email" value="${e(r.email ?? '')}"><input type="hidden" name="role" value="${e(r.role ?? '')}"><button class="btn btn-ghost" type="submit">Revogar</button></form>`,
-        ]),
+      'system.roles',
+      a('Funções da equipe'),
+      `${hudCard(
+        a('Quem tem acesso'),
+        table(
+          [a('Membro da equipe'), a('Função'), a('Verificação em duas etapas'), a('Desde'), ''],
+          rows.map((r) => {
+            const info = roleInfo(r.role as AdminRole);
+            return [
+              e(r.email ?? ''),
+              `<strong>${e(info.label)}</strong><br><code class="mono-id">${e(r.role ?? '')}</code>`,
+              r.mfa === 'true' ? pill(a('ligada'), 'ok') : pill(a('desligada'), 'warn'),
+              `<span class="when">${e(dt(r.granted_at))}</span>`,
+              quickPost(
+                s,
+                `${BASE}/roles/revoke`,
+                `<input type="hidden" name="email" value="${e(r.email ?? '')}"><input type="hidden" name="role" value="${e(r.role ?? '')}">`,
+                a('Remover'),
+                'btn btn-ghost btn-sm',
+                a('Remover a função {role} de {email}?', {
+                  role: info.label,
+                  email: r.email ?? '',
+                }),
+              ),
+            ];
+          }),
+        ),
+        { icon: 'crown', tag: 'SQUAD' },
       )}
-<form class="inline-form" method="post" action="${BASE}/roles/grant">${hidden(s)}
-<label>E-mail do GamePro ID<input name="email" type="email" required></label>
-<label>Papel<select name="role">${ADMIN_ROLES.map((r) => `<option>${r}</option>`).join('')}</select></label>
-<button class="btn" type="submit">Conceder</button></form>`,
+${hudCard(
+  a('Dar uma função'),
+  formGrid(
+    s,
+    `${BASE}/roles/grant`,
+    `${field('r-email', a('E-mail do GamePro ID'), '<input id="r-email" name="email" type="email" required>')}
+${field(
+  'r-role',
+  a('Função'),
+  select(
+    'r-role',
+    'role',
+    ADMIN_ROLES.map((r): [string, string] => [r, roleInfo(r).label]),
+    'user_support',
+  ),
+)}`,
+    a('Dar função'),
+  ),
+  { icon: 'userPlus', tag: 'NEW' },
+)}
+${hudCard(
+  a('O que cada função pode fazer'),
+  `<dl class="role-list">${ADMIN_ROLES.map((r) => {
+    const info = roleInfo(r);
+    return `<div><dt>${e(info.label)} <code class="mono-id">${r}</code></dt><dd>${e(info.desc)}</dd></div>`;
+  }).join('')}</dl>`,
+  { icon: 'info', tag: 'INTEL' },
+)}`,
+      a(
+        'Só quem tem uma função aqui vê o menu da equipe. Toda mudança fica no registro de auditoria.',
+      ),
     );
   });
 
@@ -2010,11 +2850,11 @@ ${detailHtml}`,
       const g = await guardPost(req, reply, 'roles');
       if (!g) return reply;
       const parsed = z.object({ email: z.email(), role: z.enum(ADMIN_ROLES) }).safeParse(g.body);
-      if (!parsed.success) return back(reply, '/roles', { err: 'Dados inválidos.' });
+      if (!parsed.success) return back(reply, '/roles', { err: a('Dados inválidos.') });
       const userId = await userByEmail(parsed.data.email);
-      if (!userId) return back(reply, '/roles', { err: 'Nenhum GamePro ID com esse e-mail.' });
+      if (!userId) return back(reply, '/roles', { err: a('Nenhum GamePro ID com esse e-mail.') });
       if (op === 'revoke' && userId === g.session.user.id && parsed.data.role === 'super_admin')
-        return back(reply, '/roles', { err: 'Não é possível revogar o próprio super_admin.' });
+        return back(reply, '/roles', { err: a('Não é possível revogar o próprio super_admin.') });
       const changed =
         op === 'grant'
           ? await grantRole(db, userId, parsed.data.role, g.session.user.id)
@@ -2027,7 +2867,11 @@ ${detailHtml}`,
         changed ? 'success' : 'failure',
         { role: parsed.data.role },
       );
-      return back(reply, '/roles', changed ? { ok: 'Papel atualizado.' } : { err: 'Nada mudou.' });
+      return back(
+        reply,
+        '/roles',
+        changed ? { ok: a('Função atualizada.') } : { err: a('Nada mudou.') },
+      );
     });
   }
 }

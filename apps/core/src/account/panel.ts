@@ -10,7 +10,8 @@ import { createMfaChallenge, MFA_CODE_TTL_MINUTES, verifyMfaChallenge } from '..
 import type { Locale, UserRecord } from '../identity/users.js';
 import { findUserById, LOCALES, maskEmail } from '../identity/users.js';
 import type { MessageKey } from '../i18n/messages.js';
-import { resolveLocale, t } from '../i18n/messages.js';
+import { pageLocale } from '../i18n/page-locale.js';
+import { t } from '../i18n/messages.js';
 import {
   accountPage,
   alertBox,
@@ -73,12 +74,7 @@ export function registerAccountPanel(
   }
 
   function localeFor(req: FastifyRequest, user?: UserRecord | null): Locale {
-    const q = (req.query as { lang?: unknown } | undefined)?.lang;
-    return resolveLocale(
-      typeof q === 'string' ? q : undefined,
-      user?.preferred_locale,
-      req.headers['accept-language'],
-    );
+    return pageLocale(req, user?.preferred_locale);
   }
 
   /** Defesa em profundidade contra CSRF além do SameSite=Lax: Origin, quando presente, tem de ser o nosso. */

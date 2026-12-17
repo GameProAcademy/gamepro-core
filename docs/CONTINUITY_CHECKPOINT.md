@@ -118,6 +118,14 @@
   - Migration 0010 e papéis `user_admin`/`user_support`. Ver `docs/runbooks/members-admin.md`.
   - Correção do campo País (layout em coluna).
 
+- **16/12 (noite) — Menu da equipe unificado e Admin nos 5 idiomas** (PR deste ramo):
+  - O Admin de cobrança deixou de ter layout próprio: entra no painel da conta com submenus Cobrança e Sistema.
+  - "Papéis" virou "Funções", com nome e descrição legíveis.
+  - Novo registro de auditoria em Sistema (`super_admin`/`auditor`).
+  - Seletor de idioma vale para todas as páginas (cookie acima do perfil); textos da equipe traduzidos.
+  - Formulários e tabelas do Admin redesenhados (grade, mini formulários por linha).
+  - Ver `docs/runbooks/members-admin.md`.
+
 ## Regras do dono para este projeto
 
 - Nunca operar o Lovable; não tocar no banco Lovable do CS2 PRO; não misturar com a infra da Academy.
