@@ -32,6 +32,7 @@ import {
   ADMIN_ROLES,
   can,
   grantRole,
+  PERMANENT_ROLES,
   revokeRole,
   rolesOf,
   type AdminRole,
@@ -227,7 +228,9 @@ export function roleInfo(role: AdminRole): { label: string; desc: string } {
     case 'super_admin':
       return {
         label: a('Super administrador'),
-        desc: a('Acesso total: membros, cobrança, sistema e funções da equipe.'),
+        desc: a(
+          'Acesso total: membros, cobrança, sistema e funções da equipe. Permanente: não pode ser removida.',
+        ),
       };
     case 'billing_admin':
       return {
@@ -2795,17 +2798,19 @@ ${hudCard(
               `<strong>${e(info.label)}</strong><br><code class="mono-id">${e(r.role ?? '')}</code>`,
               r.mfa === 'true' ? pill(a('ligada'), 'ok') : pill(a('desligada'), 'warn'),
               `<span class="when">${e(dt(r.granted_at))}</span>`,
-              quickPost(
-                s,
-                `${BASE}/roles/revoke`,
-                `<input type="hidden" name="email" value="${e(r.email ?? '')}"><input type="hidden" name="role" value="${e(r.role ?? '')}">`,
-                a('Remover'),
-                'btn btn-ghost btn-sm',
-                a('Remover a função {role} de {email}?', {
-                  role: info.label,
-                  email: r.email ?? '',
-                }),
-              ),
+              PERMANENT_ROLES.includes(r.role as AdminRole)
+                ? `<span class="badge badge-info" title="${e(a('Função permanente: ninguém pode removê-la, nem a própria pessoa.'))}">${icon('lock')}${e(a('Protegida'))}</span>`
+                : quickPost(
+                    s,
+                    `${BASE}/roles/revoke`,
+                    `<input type="hidden" name="email" value="${e(r.email ?? '')}"><input type="hidden" name="role" value="${e(r.role ?? '')}">`,
+                    a('Remover'),
+                    'btn btn-ghost btn-sm',
+                    a('Remover a função {role} de {email}?', {
+                      role: info.label,
+                      email: r.email ?? '',
+                    }),
+                  ),
             ];
           }),
         ),
@@ -2853,8 +2858,21 @@ ${hudCard(
       if (!parsed.success) return back(reply, '/roles', { err: a('Dados inválidos.') });
       const userId = await userByEmail(parsed.data.email);
       if (!userId) return back(reply, '/roles', { err: a('Nenhum GamePro ID com esse e-mail.') });
-      if (op === 'revoke' && userId === g.session.user.id && parsed.data.role === 'super_admin')
-        return back(reply, '/roles', { err: a('Não é possível revogar o próprio super_admin.') });
+      if (op === 'revoke' && PERMANENT_ROLES.includes(parsed.data.role)) {
+        await adminAudit(
+          g.session,
+          req,
+          'admin.role.revoke',
+          { type: 'user', id: userId },
+          'denied',
+          { role: parsed.data.role, reason: 'permanent_role' },
+        );
+        return back(reply, '/roles', {
+          err: a(
+            'A função Super administrador é permanente: ninguém pode removê-la, nem a própria pessoa.',
+          ),
+        });
+      }
       const changed =
         op === 'grant'
           ? await grantRole(db, userId, parsed.data.role, g.session.user.id)

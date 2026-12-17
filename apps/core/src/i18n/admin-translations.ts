@@ -613,11 +613,24 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     es: 'Superadministrador',
     fr: 'Super administrateur',
   },
-  'Acesso total: membros, cobrança, sistema e funções da equipe.': {
-    en: 'Full access: members, billing, system and staff roles.',
-    es: 'Acceso total: miembros, cobros, sistema y funciones del equipo.',
-    fr: "Accès total : membres, facturation, système et fonctions de l'équipe.",
-    'pt-PT': 'Acesso total: membros, cobrança, sistema e funções da equipa.',
+  'Acesso total: membros, cobrança, sistema e funções da equipe. Permanente: não pode ser removida.':
+    {
+      en: 'Full access: members, billing, system and staff roles. Permanent: cannot be removed.',
+      es: 'Acceso total: miembros, cobros, sistema y funciones del equipo. Permanente: no se puede quitar.',
+      fr: "Accès total : membres, facturation, système et fonctions de l'équipe. Permanente : ne peut pas être retirée.",
+      'pt-PT':
+        'Acesso total: membros, cobrança, sistema e funções da equipa. Permanente: não pode ser removida.',
+    },
+  Protegida: { en: 'Protected', es: 'Protegida', fr: 'Protégée' },
+  'Função permanente: ninguém pode removê-la, nem a própria pessoa.': {
+    en: 'Permanent role: nobody can remove it, not even its holder.',
+    es: 'Función permanente: nadie puede quitarla, ni la propia persona.',
+    fr: 'Fonction permanente : personne ne peut la retirer, pas même son titulaire.',
+  },
+  'A função Super administrador é permanente: ninguém pode removê-la, nem a própria pessoa.': {
+    en: 'The Super administrator role is permanent: nobody can remove it, not even its holder.',
+    es: 'La función Superadministrador es permanente: nadie puede quitarla, ni la propia persona.',
+    fr: 'La fonction Super administrateur est permanente : personne ne peut la retirer, pas même son titulaire.',
   },
   'Administrador de cobrança': {
     en: 'Billing administrator',
@@ -1445,11 +1458,6 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     fr: "Seules les personnes ayant une fonction ici voient le menu de l'équipe. Chaque changement est inscrit au journal d'audit.",
     'pt-PT':
       'Só quem tem uma função aqui vê o menu da equipa. Toda mudança fica no registo de auditoria.',
-  },
-  'Não é possível revogar o próprio super_admin.': {
-    en: 'You cannot remove your own super_admin role.',
-    es: 'No puedes quitarte tu propia función super_admin.',
-    fr: 'Impossible de retirer votre propre fonction super_admin.',
   },
   'Função atualizada.': {
     en: 'Role updated.',

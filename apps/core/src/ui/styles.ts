@@ -541,6 +541,7 @@ a.mono-id:hover{color:var(--primary);border-color:var(--primary)}
 .role-list dd{margin:6px 0 0;color:var(--muted-foreground);font-size:13px}
 .block-form{display:flex;flex-direction:column;gap:10px}
 .badge-stack{display:flex;flex-wrap:wrap;gap:4px}
+.badge svg{width:12px;height:12px;margin-right:6px}
 .country-code{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--font-mono)}
 .country-code .flag{width:18px;height:auto;border-radius:2px}
 .member-cell small{display:block;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

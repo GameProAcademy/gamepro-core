@@ -126,6 +126,9 @@
   - Formulários e tabelas do Admin redesenhados (grade, mini formulários por linha).
   - Ver `docs/runbooks/members-admin.md`.
 
+- **16/12 (noite) — super_admin permanente:** ninguém remove a função, nem o próprio titular (tela, rota,
+  `revokeRole` e gatilho no banco, migration 0011). Ver `docs/subscriptions/rbac.md`.
+
 ## Regras do dono para este projeto
 
 - Nunca operar o Lovable; não tocar no banco Lovable do CS2 PRO; não misturar com a infra da Academy.

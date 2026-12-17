@@ -160,6 +160,76 @@ describe('menu da equipe dentro do painel da conta', () => {
   });
 });
 
+describe('super administrador é permanente', () => {
+  const csrf = (body: string) => /name="_csrf" value="([^"]+)"/.exec(body)?.[1] ?? '';
+  const active = async (email: string, role: string) => {
+    const [r] = await h.db.query<{ n: number }>(
+      `select count(*)::int as n from admin_role_assignments a join user_emails e on e.user_id = a.user_id
+        where e.email_normalized = $1 and a.role = $2 and a.revoked_at is null`,
+      [email, role],
+    );
+    return r?.n ?? 0;
+  };
+
+  it('tela: super_admin aparece como protegido, sem botão de remover; outras funções têm o botão', async () => {
+    const second = await seedUser(h, 'boss2@example.com');
+    await grantRole(h.db, second, 'super_admin', null);
+    const { body } = await html(
+      await login('boss@example.com'),
+      '/admin/subscriptions/roles?lang=pt-BR',
+    );
+    expect(body).toContain('Protegida');
+    expect(body).not.toMatch(/name="role" value="super_admin"/);
+    expect(body).toMatch(/name="role" value="billing_support"/);
+  });
+
+  it('ninguém remove um super_admin pela rota: nem outro super_admin, nem ele mesmo; tentativa auditada', async () => {
+    const b = await login('boss@example.com');
+    const token = csrf((await html(b, '/admin/subscriptions/roles')).body);
+    for (const email of ['boss@example.com', 'boss2@example.com']) {
+      const res = await b.request('/admin/subscriptions/roles/revoke', {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', origin: h.base },
+        body: new URLSearchParams({ _csrf: token, email, role: 'super_admin' }).toString(),
+      });
+      expect(location(res)).toContain('err=');
+      expect(await active(email, 'super_admin')).toBe(1);
+    }
+    const [denied] = await h.db.query<{ n: number }>(
+      `select count(*)::int as n from audit_logs where action = 'admin.role.revoke' and outcome = 'denied'
+          and metadata->>'reason' = 'permanent_role'`,
+    );
+    expect(denied?.n).toBe(2);
+    // Outras funções continuam removíveis.
+    const ok = await b.request('/admin/subscriptions/roles/revoke', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: h.base },
+      body: new URLSearchParams({
+        _csrf: token,
+        email: 'auditor@example.com',
+        role: 'auditor',
+      }).toString(),
+    });
+    expect(location(ok)).toContain('ok=');
+    expect(await active('auditor@example.com', 'auditor')).toBe(0);
+    await grantRole(h.db, ids.auditor ?? '', 'auditor', null);
+  });
+
+  it('banco: revogar, apagar ou trocar uma atribuição de super_admin é recusado', async () => {
+    const where = `role = 'super_admin' and user_id = '${ids.boss ?? ''}'`;
+    await expect(
+      h.db.query(`update admin_role_assignments set revoked_at = now() where ${where}`),
+    ).rejects.toThrow(/permanente/);
+    await expect(h.db.query(`delete from admin_role_assignments where ${where}`)).rejects.toThrow(
+      /permanente/,
+    );
+    await expect(
+      h.db.query(`update admin_role_assignments set role = 'auditor' where ${where}`),
+    ).rejects.toThrow(/permanente/);
+    expect(await active('boss@example.com', 'super_admin')).toBe(1);
+  });
+});
+
 describe('idioma nas páginas da equipe', () => {
   it('a escolha do seletor (cookie) vale para o Admin, acima do idioma salvo no perfil', async () => {
     const b = await login('boss@example.com');
