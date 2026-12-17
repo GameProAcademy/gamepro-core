@@ -475,6 +475,17 @@ textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px okl
 @media (prefers-reduced-motion:reduce){.bg-grid,.bg-radar,.bg-scan,.hex-ring,.presence i,body.app .panel::before,.scanline::after{animation:none!important}.bg-scan{display:none}.stagger>*,body.app .side>*,body.app .account-content,body.app .admin-content,body.app table.data tbody tr,.neon-title,.xp-fill,.scanline{animation:none!important;opacity:1!important;filter:none!important;transform:none!important}}`;
 
 const ADMIN_UI = `
+/* Cabeçalho em vidro (glassmorphism): fixo no topo ao rolar, alinhado à largura do conteúdo. */
+.topbar{position:sticky;top:12px;z-index:60;width:calc(min(var(--content-max),100%) - 2 * clamp(16px,3vw,40px));max-width:none;margin:12px auto 18px;padding:12px clamp(14px,1.6vw,22px);border-radius:18px;
+  background:linear-gradient(135deg,oklch(0.26 0.02 252 / 42%),oklch(0.16 0.014 252 / 28%) 55%,oklch(0.9 0.19 131 / 6%));
+  -webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);
+  border:1px solid oklch(1 0 0 / 10%);
+  box-shadow:inset 0 1px 0 oklch(1 0 0 / 12%),inset 0 -1px 0 oklch(0.9 0.19 131 / 10%),0 18px 48px -24px oklch(0 0 0 / 85%),0 0 32px -18px oklch(0.9 0.19 131 / 45%)}
+.topbar::before{content:'';position:absolute;inset:0 18% auto;height:1px;border-radius:1px;background:linear-gradient(90deg,transparent,oklch(0.9 0.19 131 / 70%),transparent);pointer-events:none}
+.topbar .chip{background:oklch(1 0 0 / 4%);border-color:oklch(1 0 0 / 12%)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.topbar{background:oklch(0.17 0.013 252 / 94%)}}
+@media (max-width:640px){.topbar{top:8px;margin:8px auto 14px;padding:10px 12px;border-radius:14px}}
+
 /* Página inicial → login no mesmo lugar: o painel some devagar e o formulário entra em cascata. */
 .panel.swap-out>*{animation:swap-out .7s cubic-bezier(.7,0,.84,0) both}
 .panel.swap-out>*:nth-child(2){animation-delay:.07s}
