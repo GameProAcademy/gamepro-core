@@ -11,8 +11,8 @@
  * One shell for every message: dark background, centred card, wordmark header,
  * legal/contextual footer, preheader text for the inbox preview.
  */
-import { EMAIL_BRAND } from "../brand.js";
-import { EMAIL_THEME as T, escapeHtml } from "./email.theme.js";
+import { EMAIL_BRAND } from '../brand.js';
+import { EMAIL_THEME as T, escapeHtml } from './email.theme.js';
 
 export interface EmailLayoutInput {
   /** Inbox subject line (not rendered in the body). */
@@ -32,7 +32,7 @@ export function renderEmailLayout({
   preheader,
   body,
   footerNote,
-  lang = "pt-BR",
+  lang = 'pt-BR',
 }: EmailLayoutInput): string {
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(lang)}">
