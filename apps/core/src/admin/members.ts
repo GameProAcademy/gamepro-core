@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { sendVerificationEmail } from '../account/routes.js';
 import { sessionUser } from '../billing/account-routes.js';
 import { effectiveEntitlements } from '../billing/entitlements.js';
+import { createClient, rotateClientSecret, newClientSchema } from '../identity/clients.js';
 import { globalLogout, productLogout } from '../identity/global-logout.js';
 import {
   listAppAccess,
@@ -58,6 +59,7 @@ import { currentLocale } from '../lib/request-context.js';
 import { audit } from '../lib/audit.js';
 import { sameOriginRequest } from '../lib/same-origin.js';
 import { enqueueEmail, type MailConfig } from '../mail/outbox.js';
+import type { SecretBox } from '../lib/secret-box.js';
 import { hexAvatar } from '../ui/art.js';
 
 export interface MembersAdminOptions {
@@ -65,6 +67,8 @@ export interface MembersAdminOptions {
   mail: MailConfig;
   csrfKey: string;
   maxSessionAgeSeconds?: number;
+  /** Cifra dos segredos de client OIDC. */
+  box: SecretBox;
 }
 
 interface Session {
@@ -213,7 +217,7 @@ export function registerMembersAdmin(
   function page(
     reply: FastifyReply,
     code: number,
-    active: 'admin' | 'members' | 'products',
+    active: 'admin' | 'members' | 'products' | 'clients',
     title: string,
     body: string,
   ) {
@@ -1060,6 +1064,181 @@ ${hudCard(
         metadata: { ...parsed.data },
       });
       return back(reply, `${BASE}/products`, { ok: a('Regra do produto atualizada.') });
+    },
+  );
+
+  // ───────────────────────── Apps OAuth (clients OIDC dos produtos) ─────────────────────────
+  interface ClientRow {
+    client_id: string;
+    application_key: string;
+    name: string;
+    client_type: string;
+    first_party: boolean;
+    redirect_uris: string[];
+    post_logout_redirect_uris: string[];
+    backchannel_logout_uri: string | null;
+    allowed_scopes: string[];
+    status: string;
+  }
+  const secretBox = (clientId: string, secret: string) =>
+    hudCard(
+      a('Segredo do client {id}', { id: clientId }),
+      `<p class="hint">${a('Copie agora: ele não será mostrado de novo. Cole só no painel do produto (ex.: Supabase → Custom Providers). Nunca envie por chat ou e-mail.')}</p>
+<pre class="secret-once" data-copy>${e(secret)}</pre>
+<p><a class="btn btn-ghost" href="${BASE}/clients">${a('Voltar')}</a></p>`,
+      { icon: 'shield', tag: 'ONCE' },
+    );
+
+  app.get(`${BASE}/clients`, async (req, reply) => {
+    const s = await guard(req, reply, 'clients_manage');
+    if (!s) return reply;
+    const rows = await db.query<ClientRow>(
+      `select client_id, application_key, name, client_type, first_party, redirect_uris,
+              post_logout_redirect_uris, backchannel_logout_uri, allowed_scopes, status
+         from oauth_clients order by status, application_key, client_id`,
+    );
+    const apps = await db.query<{ app_key: string; name: string }>(
+      'select app_key, name from billing_applications order by sort_order, app_key',
+    );
+    const list = rows.length
+      ? `<div class="table-wrap"><table class="data"><thead><tr><th>${a('Client')}</th><th>${a('Produto')}</th><th>${a('Tipo')}</th><th>${a('Redirecionamentos')}</th><th>${a('Status')}</th><th></th></tr></thead><tbody>${rows
+          .map(
+            (
+              c,
+            ) => `<tr><td><strong>${e(c.name)}</strong><br><code>${e(c.client_id)}</code></td><td>${e(c.application_key)}</td><td>${e(c.client_type)}</td>
+<td class="when">${c.redirect_uris.map((u) => e(u)).join('<br>')}${c.backchannel_logout_uri ? `<br><span class="hint">${a('Logout:')} ${e(c.backchannel_logout_uri)}</span>` : ''}</td>
+<td>${c.status === 'active' ? `<span class="badge badge-ok">${a('Ativo')}</span>` : `<span class="badge badge-warn">${a('Desativado')}</span>`}</td>
+<td><form method="post" action="${BASE}/clients/${e(c.client_id)}/status">${hidden(s)}<input type="hidden" name="status" value="${c.status === 'active' ? 'disabled' : 'active'}"><button class="btn btn-ghost" type="submit">${c.status === 'active' ? a('Desativar') : a('Ativar')}</button></form>
+${c.client_type === 'confidential' ? `<form method="post" action="${BASE}/clients/${e(c.client_id)}/rotate" data-confirm="${e(a('Gerar um segredo novo? O antigo para de funcionar na hora.'))}">${hidden(s)}<button class="btn btn-ghost" type="submit">${a('Novo segredo')}</button></form>` : ''}</td></tr>`,
+          )
+          .join('')}</tbody></table></div>`
+      : `<p class="empty-state">${a('Nenhum client.')}</p>`;
+    const form = `<form class="form-grid" method="post" action="${BASE}/clients">${hidden(s)}
+  <div class="field"><label for="c-id">${a('Client ID')}</label><input id="c-id" name="clientId" required pattern="[a-z0-9][a-z0-9_-]{2,63}" placeholder="academy"></div>
+  <div class="field"><label for="c-name">${a('Nome')}</label><input id="c-name" name="name" required maxlength="80"></div>
+  <div class="field"><label for="c-app">${a('Produto')}</label><select id="c-app" name="applicationKey">${apps.map((x) => `<option value="${e(x.app_key)}">${e(x.name)}</option>`).join('')}</select></div>
+  <div class="field"><label for="c-type">${a('Tipo')}</label><select id="c-type" name="type"><option value="confidential">${a('Confidencial (servidor, com segredo)')}</option><option value="public">${a('Público (PKCE, sem segredo)')}</option></select></div>
+  <div class="field grow"><label for="c-red">${a('Redirecionamentos (um por linha, https exato)')}</label><textarea id="c-red" name="redirectUris" required rows="2"></textarea></div>
+  <div class="field grow"><label for="c-post">${a('Depois de sair (um por linha)')}</label><textarea id="c-post" name="postLogoutRedirectUris" rows="2"></textarea></div>
+  <div class="field grow"><label for="c-bc">${a('Back-channel logout (https)')}</label><input id="c-bc" name="backchannelLogoutUri" type="url"></div>
+  <div class="form-actions"><button class="btn" type="submit">${a('Criar client')}</button></div></form>`;
+    const body = `${hudHead(`${a('Administração')} // ${a('Apps OAuth')}`, a('Apps OAuth'))}${flash(req)}
+<p class="hint">${a('Cada produto entra no GamePro ID com o próprio client. Redirecionamento exato, sem curinga; segredo mostrado uma única vez.')}</p>
+${hudCard(a('Clients'), list, { icon: 'link', tag: 'OIDC' })}
+${hudCard(a('Novo client'), form, { icon: 'bolt' })}`;
+    await adminAudit(s, req, 'admin.clients.view', 'clients', 'success');
+    return page(reply, 200, 'clients', a('Apps OAuth'), body);
+  });
+
+  const lines = (v: unknown) =>
+    String(v ?? '')
+      .split(/\r?\n/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+
+  app.post(
+    `${BASE}/clients`,
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const g = await guardPost(req, reply, 'clients_manage');
+      if (!g) return reply;
+      const b = g.body;
+      const input = {
+        clientId: String(b.clientId ?? '').trim(),
+        applicationKey: String(b.applicationKey ?? ''),
+        name: String(b.name ?? '').trim(),
+        type: b.type === 'public' ? ('public' as const) : ('confidential' as const),
+        redirectUris: lines(b.redirectUris),
+        postLogoutRedirectUris: lines(b.postLogoutRedirectUris),
+        ...(String(b.backchannelLogoutUri ?? '').trim()
+          ? { backchannelLogoutUri: String(b.backchannelLogoutUri).trim() }
+          : {}),
+        scopes: ['openid', 'profile', 'email', 'offline_access'] as (
+          'openid' | 'profile' | 'email' | 'offline_access'
+        )[],
+      };
+      if (!newClientSchema(false).safeParse(input).success) {
+        return back(reply, `${BASE}/clients`, {
+          err: a('Dados inválidos: confira o ID, o produto e os endereços https.'),
+        });
+      }
+      const [dup] = await db.query('select 1 from oauth_clients where client_id = $1', [
+        input.clientId,
+      ]);
+      if (dup)
+        return back(reply, `${BASE}/clients`, { err: a('Já existe um client com esse ID.') });
+      const r = await createClient(db, opts.box, input, { allowLoopback: false });
+      await audit(db, {
+        actorUserId: g.s.user.id,
+        actorType: 'admin',
+        action: 'admin.clients.create',
+        targetType: 'oauth_client',
+        targetId: r.clientId,
+        outcome: 'success',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+        metadata: {
+          application_key: input.applicationKey,
+          type: input.type,
+          redirect_uris: input.redirectUris,
+          backchannel: input.backchannelLogoutUri ?? null,
+        },
+      });
+      if (!r.clientSecret) return back(reply, `${BASE}/clients`, { ok: a('Client criado.') });
+      reply.header('cache-control', 'no-store');
+      return page(reply, 200, 'clients', a('Apps OAuth'), secretBox(r.clientId, r.clientSecret));
+    },
+  );
+
+  app.post(
+    `${BASE}/clients/:id/rotate`,
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const g = await guardPost(req, reply, 'clients_manage');
+      if (!g) return reply;
+      const id = String((req.params as { id?: unknown }).id ?? '');
+      const secret = await rotateClientSecret(db, opts.box, id);
+      if (!secret) return back(reply, `${BASE}/clients`, { err: a('Client não encontrado.') });
+      await audit(db, {
+        actorUserId: g.s.user.id,
+        actorType: 'admin',
+        action: 'admin.clients.rotate_secret',
+        targetType: 'oauth_client',
+        targetId: id,
+        outcome: 'success',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+      });
+      reply.header('cache-control', 'no-store');
+      return page(reply, 200, 'clients', a('Apps OAuth'), secretBox(id, secret));
+    },
+  );
+
+  app.post(
+    `${BASE}/clients/:id/status`,
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const g = await guardPost(req, reply, 'clients_manage');
+      if (!g) return reply;
+      const id = String((req.params as { id?: unknown }).id ?? '');
+      const status = g.body.status === 'active' ? 'active' : 'disabled';
+      const rows = await db.query(
+        `update oauth_clients set status = $2, updated_at = now() where client_id = $1 and client_id <> 'gamepro-account' returning client_id`,
+        [id, status],
+      );
+      if (!rows.length) return back(reply, `${BASE}/clients`, { err: a('Client não encontrado.') });
+      await audit(db, {
+        actorUserId: g.s.user.id,
+        actorType: 'admin',
+        action: 'admin.clients.status',
+        targetType: 'oauth_client',
+        targetId: id,
+        outcome: 'success',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+        metadata: { status },
+      });
+      return back(reply, `${BASE}/clients`, { ok: a('Client atualizado.') });
     },
   );
 

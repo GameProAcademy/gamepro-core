@@ -287,6 +287,7 @@ const BILLING = `
 .bulk-form .field.grow{flex:1 1 260px}
 th.pick,td.pick{width:36px;text-align:center}
 @media (max-width:760px){.access-row{grid-template-columns:1fr}.access-form{grid-template-columns:1fr}}
+.secret-once{white-space:pre-wrap;word-break:break-all;padding:12px;border:1px dashed var(--border);border-radius:8px;user-select:all}
 .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-sm)}
 table.data{width:100%;border-collapse:collapse;font-size:14px}
 table.data th{text-align:left;font:700 11px/1.4 var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground);padding:10px 12px;border-bottom:1px solid var(--border);background:oklch(0.17 0.013 252 / 70%)}
