@@ -194,3 +194,34 @@ describe('back-channel logout', () => {
     expect(n?.n).toBeGreaterThan(0);
   });
 });
+
+describe('saída iniciada por um produto (/oauth/logout)', () => {
+  it('avisa todos os produtos da sessão e registra cada aviso na auditoria', async () => {
+    const email = 'rp-logout@example.com';
+    await seedUser(h, email);
+    const { b } = await login(email, 'cs2pro-web');
+    await secondProduct(b, 'academy-web');
+    const before = received.length;
+    const page = await (await b.request('/oauth/logout?client_id=cs2pro-web')).text();
+    const xsrf = /name="xsrf" value="([^"]+)"/.exec(page)?.[1] ?? '';
+    expect(xsrf).not.toBe('');
+    const res = await b.request('/oauth/logout/confirm', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: h.base },
+      body: new URLSearchParams({ xsrf, logout: 'yes' }).toString(),
+    });
+    expect([200, 302, 303]).toContain(res.status);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(received.length - before).toBe(2);
+    const rows = await h.db.query<{
+      outcome: string;
+      metadata: { source: string; client_id: string };
+    }>(
+      `select outcome, metadata from audit_logs
+        where action = 'auth.backchannel_logout' and metadata->>'source' = 'rp_logout'
+        order by id desc limit 2`,
+    );
+    expect(rows.map((r) => r.metadata.client_id).sort()).toEqual(['academy-web', 'cs2pro-web']);
+    expect(rows.every((r) => r.outcome === 'success')).toBe(true);
+  });
+});

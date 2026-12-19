@@ -30,6 +30,7 @@ import { registerSiteRoutes } from './site/routes.js';
 import { SecretBox } from './lib/secret-box.js';
 import { migrationFiles, pendingMigrations } from './db/migrate.js';
 import { createProvider, isOidcPath } from './oidc/provider.js';
+import { audit } from './lib/audit.js';
 
 export interface CoreApp {
   app: FastifyInstance;
@@ -62,6 +63,32 @@ const versioned = (req: { query: unknown }) =>
 
 export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promise<CoreApp> {
   const provider = createProvider(env, db, new SecretBox(env.CLIENT_SECRET_ENCRYPTION_KEY));
+  // Saída iniciada por um produto (/oauth/logout): cada aviso de back-channel fica na auditoria.
+  const auditBackchannel = (
+    outcome: 'success' | 'failure',
+    client: { clientId: string },
+    accountId: string,
+    error?: unknown,
+  ) =>
+    audit(db, {
+      actorUserId: null,
+      actorType: 'system',
+      action: 'auth.backchannel_logout',
+      targetType: 'user',
+      targetId: accountId,
+      outcome,
+      metadata: {
+        source: 'rp_logout',
+        client_id: client.clientId,
+        ...(error ? { error: error instanceof Error ? error.message.slice(0, 200) : 'error' } : {}),
+      },
+    }).catch(() => undefined);
+  provider.on('backchannel.success', (_ctx, client, accountId) => {
+    void auditBackchannel('success', client, accountId);
+  });
+  provider.on('backchannel.error', (_ctx, error, client, accountId) => {
+    void auditBackchannel('failure', client, accountId, error);
+  });
   const oidcCallback = provider.callback();
   const production = env.NODE_ENV === 'production';
   const issuerOrigin = new URL(env.ISSUER).origin;
