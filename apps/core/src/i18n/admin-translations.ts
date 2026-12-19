@@ -1725,4 +1725,9 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     es: 'Client actualizado.',
     fr: 'Client mis à jour.',
   },
+  'Editar saída': {
+    en: 'Edit sign-out',
+    es: 'Editar cierre de sesión',
+    fr: 'Modifier la déconnexion',
+  },
 };

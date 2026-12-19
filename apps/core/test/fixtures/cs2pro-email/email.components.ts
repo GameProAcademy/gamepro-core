@@ -5,10 +5,10 @@
  * background image: what renders in Gmail, Outlook and Apple Mail is what the
  * player sees.
  */
-import { EMAIL_THEME as T, escapeHtml } from "./email.theme.js";
+import { EMAIL_THEME as T, escapeHtml } from './email.theme.js';
 
 export function heading(text: string, level: 1 | 2 = 1): string {
-  const size = level === 1 ? "24px" : "18px";
+  const size = level === 1 ? '24px' : '18px';
   return `<h${level} style="margin:0 0 12px;font-family:${T.fontFamily};font-size:${size};line-height:1.3;font-weight:700;color:${T.textPrimary};">${escapeHtml(text)}</h${level}>`;
 }
 
@@ -45,15 +45,15 @@ export function codeBlock(code: string): string {
 </table>`;
 }
 
-export type NoticeTone = "info" | "success" | "warning" | "danger";
+export type NoticeTone = 'info' | 'success' | 'warning' | 'danger';
 
-export function notice(text: string, tone: NoticeTone = "info"): string {
+export function notice(text: string, tone: NoticeTone = 'info'): string {
   const color =
-    tone === "success"
+    tone === 'success'
       ? T.primary
-      : tone === "warning"
+      : tone === 'warning'
         ? T.warning
-        : tone === "danger"
+        : tone === 'danger'
           ? T.danger
           : T.accent;
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 20px;">
@@ -77,6 +77,6 @@ export function detailList(rows: Array<{ label: string; value: string }>): strin
       <td style="padding:6px 0;font-family:${T.monoFamily};font-size:12px;color:${T.textPrimary};">${escapeHtml(value)}</td>
     </tr>`,
     )
-    .join("\n");
+    .join('\n');
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 20px;">${body}</table>`;
 }

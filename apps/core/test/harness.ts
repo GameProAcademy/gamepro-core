@@ -95,7 +95,7 @@ export async function seedPublicClient(h: Harness, clientId = 'cs2pro-web') {
     {
       clientId,
       applicationKey: 'cs2pro',
-      name: 'CS2 PRO',
+      name: 'CS2 INSIGHTS',
       type: 'public',
       redirectUris: [REDIRECT],
       postLogoutRedirectUris: ['http://localhost:5173/'],

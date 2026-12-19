@@ -101,7 +101,7 @@ const LINK: Record<Locale, Record<LinkTemplate, LinkCopy>> = {
       preheader: 'A equipe GamePro criou sua conta. Defina sua senha para entrar.',
       title: 'Sua conta GamePro ID está pronta',
       intro:
-        'A equipe GamePro criou uma conta GamePro ID para este e-mail. Defina sua senha para entrar no CS2 PRO, na GamePro Academy e na Community.',
+        'A equipe GamePro criou uma conta GamePro ID para este e-mail. Defina sua senha para entrar no CS2 INSIGHTS, na GamePro Academy e na Community.',
       cta: 'Definir minha senha',
       fallbackIntro: FALLBACK['pt-BR'],
       security:
@@ -152,7 +152,7 @@ const LINK: Record<Locale, Record<LinkTemplate, LinkCopy>> = {
       preheader: 'A equipa GamePro criou a sua conta. Defina a sua palavra-passe para entrar.',
       title: 'A sua conta GamePro ID está pronta',
       intro:
-        'A equipa GamePro criou uma conta GamePro ID para este e-mail. Defina a sua palavra-passe para entrar no CS2 PRO, na GamePro Academy e na Community.',
+        'A equipa GamePro criou uma conta GamePro ID para este e-mail. Defina a sua palavra-passe para entrar no CS2 INSIGHTS, na GamePro Academy e na Community.',
       cta: 'Definir a minha palavra-passe',
       fallbackIntro: FALLBACK['pt-PT'],
       security:
@@ -204,7 +204,7 @@ const LINK: Record<Locale, Record<LinkTemplate, LinkCopy>> = {
       preheader: 'The GamePro team created your account. Set your password to sign in.',
       title: 'Your GamePro ID account is ready',
       intro:
-        'The GamePro team created a GamePro ID account for this email. Set your password to sign in to CS2 PRO, GamePro Academy and the Community.',
+        'The GamePro team created a GamePro ID account for this email. Set your password to sign in to CS2 INSIGHTS, GamePro Academy and the Community.',
       cta: 'Set my password',
       fallbackIntro: FALLBACK.en,
       security:
@@ -255,7 +255,7 @@ const LINK: Record<Locale, Record<LinkTemplate, LinkCopy>> = {
       preheader: 'El equipo GamePro creó tu cuenta. Define tu contraseña para entrar.',
       title: 'Tu cuenta GamePro ID está lista',
       intro:
-        'El equipo GamePro creó una cuenta GamePro ID para este correo. Define tu contraseña para entrar en CS2 PRO, GamePro Academy y la Community.',
+        'El equipo GamePro creó una cuenta GamePro ID para este correo. Define tu contraseña para entrar en CS2 INSIGHTS, GamePro Academy y la Community.',
       cta: 'Definir mi contraseña',
       fallbackIntro: FALLBACK.es,
       security:
@@ -307,7 +307,7 @@ const LINK: Record<Locale, Record<LinkTemplate, LinkCopy>> = {
         'L’équipe GamePro a créé votre compte. Définissez votre mot de passe pour vous connecter.',
       title: 'Votre compte GamePro ID est prêt',
       intro:
-        'L’équipe GamePro a créé un compte GamePro ID pour cette adresse. Définissez votre mot de passe pour accéder à CS2 PRO, GamePro Academy et la Community.',
+        'L’équipe GamePro a créé un compte GamePro ID pour cette adresse. Définissez votre mot de passe pour accéder à CS2 INSIGHTS, GamePro Academy et la Community.',
       cta: 'Définir mon mot de passe',
       fallbackIntro: FALLBACK.fr,
       security:
