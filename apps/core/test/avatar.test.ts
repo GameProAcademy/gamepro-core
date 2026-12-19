@@ -117,3 +117,12 @@ describe('claim picture', () => {
     expect(html).not.toContain('has-photo');
   });
 });
+
+describe('script do site', () => {
+  it('/assets/id.js é JavaScript válido (upload da foto e seleção em massa incluídos)', async () => {
+    const { ID_JS } = await import('../src/ui/script.js');
+    expect(() => new Function(ID_JS)).not.toThrow();
+    expect(ID_JS).toContain('data-avatar-upload');
+    expect(ID_JS).toContain('data-select-all');
+  });
+});

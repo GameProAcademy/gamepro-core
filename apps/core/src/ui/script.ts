@@ -62,6 +62,8 @@ export const ID_JS = String.raw`(() => {
           if (res.ok) return window.location.reload();
           say(input.getAttribute(res.status === 413 ? 'data-err-large' : 'data-err-invalid'));
         } catch (e) { say(input.getAttribute('data-err-invalid')); }
+      });
+    }
     for (const all of $$('input[data-select-all]', root)) {
       all.addEventListener('change', () => {
         for (const box of $$('input[type=checkbox][name="' + all.getAttribute('data-select-all') + '"]')) box.checked = all.checked;
