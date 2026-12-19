@@ -48,6 +48,22 @@ export const ID_JS = String.raw`(() => {
     }
 
     // Confirmação de ações administrativas destrutivas
+    // Foto global: envia os bytes da imagem; o Core valida, recorta e regrava.
+    for (const input of $$('input[data-avatar-upload]', root)) {
+      input.addEventListener('change', async () => {
+        const file = input.files && input.files[0];
+        const status = document.querySelector('[data-avatar-status]');
+        if (!file) return;
+        const say = (msg) => { if (status) status.textContent = msg; };
+        if (file.size > Number(input.getAttribute('data-max') || 0)) return say(input.getAttribute('data-err-large'));
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return say(input.getAttribute('data-err-invalid'));
+        try {
+          const res = await fetch(input.getAttribute('data-avatar-upload'), { method: 'POST', headers: { 'content-type': file.type }, body: file, credentials: 'same-origin' });
+          if (res.ok) return window.location.reload();
+          say(input.getAttribute(res.status === 413 ? 'data-err-large' : 'data-err-invalid'));
+        } catch (e) { say(input.getAttribute('data-err-invalid')); }
+      });
+    }
     for (const all of $$('input[data-select-all]', root)) {
       all.addEventListener('change', () => {
         for (const box of $$('input[type=checkbox][name="' + all.getAttribute('data-select-all') + '"]')) box.checked = all.checked;
