@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LegacyVerifier } from './legacy-auth.js';
 import type { Db } from '../db/db.js';
 import { one } from '../db/db.js';
 import {
@@ -114,23 +115,59 @@ export type AuthResult =
   | { ok: false; reason: 'invalid_credentials' | 'account_unavailable' };
 
 /** Resposta idêntica para e-mail inexistente e senha errada (anti-enumeração). */
-export async function authenticate(db: Db, email: string, password: string): Promise<AuthResult> {
-  const row = await one<UserRecord & { password_hash: string }>(
+export async function authenticate(
+  db: Db,
+  email: string,
+  password: string,
+  legacy?: LegacyVerifier,
+): Promise<AuthResult> {
+  const row = await one<
+    UserRecord & {
+      password_hash: string | null;
+      legacy_source_user_id: string | null;
+    }
+  >(
     db,
-    `${SELECT_USER.replace('select u.id', 'select c.password_hash, u.id')}
-       join credentials c on c.user_id = u.id
-      where e.email_normalized = $1`,
+    `${SELECT_USER.replace('select u.id', 'select c.password_hash, l.source_user_id as legacy_source_user_id, u.id')}
+       left join credentials c on c.user_id = u.id
+       left join legacy_credentials l on l.user_id = u.id and l.migrated_at is null
+      where e.email_normalized = $1 and (c.user_id is not null or l.user_id is not null)`,
     [normalizeEmail(email)],
   );
   if (!row) {
     await burnPasswordCheck(password);
     return { ok: false, reason: 'invalid_credentials' };
   }
-  if (!(await verifyPassword(row.password_hash, password))) {
-    return { ok: false, reason: 'invalid_credentials' };
+  if (row.password_hash) {
+    if (!(await verifyPassword(row.password_hash, password))) {
+      return { ok: false, reason: 'invalid_credentials' };
+    }
+  } else {
+    // Conta importada (ADR-0012): prova de posse da senha no produto de origem, depois hash próprio.
+    if (
+      !row.legacy_source_user_id ||
+      !legacy ||
+      password.length > PASSWORD_MAX ||
+      !(await legacy.verify(row.email, password, row.legacy_source_user_id))
+    ) {
+      await burnPasswordCheck(password);
+      return { ok: false, reason: 'invalid_credentials' };
+    }
+    const passwordHash = await hashPassword(password);
+    await db.transaction(async (tx) => {
+      await tx.query(
+        `insert into credentials (user_id, password_hash) values ($1, $2)
+         on conflict (user_id) do nothing`,
+        [row.id, passwordHash],
+      );
+      await tx.query(
+        'update legacy_credentials set migrated_at = now() where user_id = $1 and migrated_at is null',
+        [row.id],
+      );
+    });
   }
   if (row.status !== 'active') return { ok: false, reason: 'account_unavailable' };
-  const { password_hash: _ignored, ...user } = row;
+  const { password_hash: _ignored, legacy_source_user_id: _legacy, ...user } = row;
   return { ok: true, user };
 }
 

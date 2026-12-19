@@ -13,6 +13,7 @@ import {
   registrationSchema,
 } from '../identity/users.js';
 import { audit } from '../lib/audit.js';
+import type { LegacyVerifier } from '../identity/legacy-auth.js';
 import { appAccessFor } from '../identity/app-access.js';
 import {
   createMfaChallenge,
@@ -114,6 +115,7 @@ export function registerInteractionRoutes(
     mail: MailConfig;
     mfaKey: Buffer;
     linkRateLimit: number;
+    legacy?: LegacyVerifier;
   },
 ): void {
   async function load(req: FastifyRequest, reply: FastifyReply): Promise<Interaction | null> {
@@ -240,7 +242,7 @@ export function registerInteractionRoutes(
     const parsed = loginSchema.safeParse(req.body);
     const email = parsed.success ? parsed.data.email : '';
     const result = parsed.success
-      ? await authenticate(db, parsed.data.email, parsed.data.password)
+      ? await authenticate(db, parsed.data.email, parsed.data.password, limits.legacy)
       : ({ ok: false, reason: 'invalid_credentials' } as const);
     await audit(db, {
       actorUserId: result.ok ? result.user.id : null,

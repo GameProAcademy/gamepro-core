@@ -25,6 +25,7 @@ import { ensureAccountClient, registerAccountPanel } from './account/panel.js';
 import { deriveMfaKey } from './identity/mfa.js';
 import type { MailConfig } from './mail/outbox.js';
 import { registerInteractionRoutes } from './interaction/routes.js';
+import { supabaseVerifier, type LegacyVerifier } from './identity/legacy-auth.js';
 import { registerSiteRoutes } from './site/routes.js';
 import { SecretBox } from './lib/secret-box.js';
 import { migrationFiles, pendingMigrations } from './db/migrate.js';
@@ -52,6 +53,8 @@ export interface BuildOptions {
   linkRateLimit?: number;
   /** Cliente Stripe (testes injetam um dublê; produção cria a partir de STRIPE_SECRET_KEY). */
   stripe?: StripeApi;
+  /** Verificador de senha herdada (testes injetam um dublê; produção usa LEGACY_ACADEMY_*). */
+  legacyVerifier?: LegacyVerifier;
 }
 
 const versioned = (req: { query: unknown }) =>
@@ -204,6 +207,11 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     mail,
     mfaKey,
     linkRateLimit: opts.linkRateLimit ?? 5,
+    legacy:
+      opts.legacyVerifier ??
+      (env.LEGACY_ACADEMY_AUTH_URL && env.LEGACY_ACADEMY_ANON_KEY
+        ? supabaseVerifier(env.LEGACY_ACADEMY_AUTH_URL, env.LEGACY_ACADEMY_ANON_KEY)
+        : undefined),
   });
   await ensureAccountClient(db, env.ISSUER);
   registerAccountPanel(app, provider, db, { issuer: env.ISSUER, mail, mfaKey, production });
