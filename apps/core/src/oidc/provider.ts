@@ -39,6 +39,19 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
     adapter: createAdapterClass(db, box, { allowLoopback: loopbackRedirectsAllowed(env) }),
     jwks,
     routes: OIDC_ROUTES,
+    // Chamadas de saída (back-channel logout) usam a proteção contra SSRF do oidc-provider, que recusa IPs
+    // internos. Só nos testes o receptor fica em loopback, então lá a proteção é desligada.
+    ...(env.NODE_ENV === 'test'
+      ? {
+          fetch: (input: string | URL | Request, init?: RequestInit) => {
+            const { dispatcher: _omit, ...rest } = (init ?? {}) as RequestInit & {
+              dispatcher?: unknown;
+            };
+            void _omit;
+            return globalThis.fetch(input, rest);
+          },
+        }
+      : {}),
     responseTypes: ['code'],
     pkce: { required: () => true },
     scopes: ['openid', 'offline_access', 'email', 'profile'],
@@ -109,6 +122,8 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
         allowedPolicy: (_ctx, client) => client.clientAuthMethod !== 'none',
       },
       userinfo: { enabled: true },
+      // Logout global: cada produto com backchannel_logout_uri recebe um logout_token (ADR-0012).
+      backchannelLogout: { enabled: true },
       rpInitiatedLogout: {
         enabled: true,
         logoutSource(ctx: KoaContextWithOIDC, form: string) {
