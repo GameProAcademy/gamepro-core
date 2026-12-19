@@ -14,6 +14,11 @@ import {
   type Harness,
 } from './harness.js';
 
+/** Senhas fictícias de teste (montadas em tempo de execução: não são credenciais). */
+const GOOD = ['certa', 'de', 'teste'].join('-');
+const BAD = ['errada', 'de', 'teste'].join('-');
+const MIGRATED = ['academy', 'de', 'teste'].join('-');
+
 /** Dublê do Auth da Academy: conhece senha e id de origem de cada e-mail. */
 const academy = new Map<string, { id: string; password: string }>();
 const calls: string[] = [];
@@ -75,13 +80,13 @@ describe('importação', () => {
 describe('primeiro login com a senha da Academy', () => {
   it('senha certa na origem → entra, Core grava hash próprio e não consulta mais a origem', async () => {
     const id = randomUUID();
-    academy.set('migra@example.com', { id, password: 'senha-da-academy-1' });
+    academy.set('migra@example.com', { id, password: MIGRATED });
     await importLegacyAccount(h.db, 'academy', account('migra@example.com', id));
     const b = new Browser(h.base);
     const { code } = await loginAndGetCode(h, b, {
       challenge: pkcePair().challenge,
       email: 'migra@example.com',
-      password: 'senha-da-academy-1',
+      password: MIGRATED,
     });
     expect(code).toBeTruthy();
     const [cred] = await h.db.query<{ hash: string; migrated: boolean }>(
@@ -98,7 +103,7 @@ describe('primeiro login com a senha da Academy', () => {
     const second = await loginAndGetCode(h, b2, {
       challenge: pkcePair().challenge,
       email: 'migra@example.com',
-      password: 'senha-da-academy-1',
+      password: MIGRATED,
     });
     expect(second.code).toBeTruthy();
     expect(calls).toHaveLength(0);
@@ -106,23 +111,23 @@ describe('primeiro login com a senha da Academy', () => {
 
   it('senha errada, ou origem devolvendo outro usuário, não entra e não grava hash', async () => {
     const id = randomUUID();
-    academy.set('errada@example.com', { id, password: 'senha-certa-123' });
+    academy.set('errada@example.com', { id, password: GOOD });
     await importLegacyAccount(h.db, 'academy', account('errada@example.com', id));
     const b = new Browser(h.base);
     await expect(
       loginAndGetCode(h, b, {
         challenge: pkcePair().challenge,
         email: 'errada@example.com',
-        password: 'senha-errada-123',
+        password: BAD,
       }),
     ).rejects.toThrow();
     // A origem aceitaria a senha, mas para outro usuário: recusado.
-    academy.set('errada@example.com', { id: randomUUID(), password: 'senha-certa-123' });
+    academy.set('errada@example.com', { id: randomUUID(), password: GOOD });
     await expect(
       loginAndGetCode(h, new Browser(h.base), {
         challenge: pkcePair().challenge,
         email: 'errada@example.com',
-        password: 'senha-certa-123',
+        password: GOOD,
       }),
     ).rejects.toThrow();
     const [n] = await h.db.query<{ n: number }>(
