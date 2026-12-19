@@ -9,6 +9,7 @@ import { SecretBox } from '../src/lib/secret-box.js';
 import { generateSigningJwks } from '../src/oidc/keys.js';
 import { createTestDb } from './pglite.js';
 import type { StripeApi } from '../src/billing/stripe-api.js';
+import type { LegacyVerifier } from '../src/identity/legacy-auth.js';
 
 export const REDIRECT = 'http://localhost:5173/callback';
 export const PASSWORD = 'correct horse battery';
@@ -35,6 +36,7 @@ export async function startHarness(
     stripe?: StripeApi;
     legacyImport?: boolean;
     legacyHosts?: string;
+    legacyVerifier?: LegacyVerifier;
   } = {},
 ): Promise<Harness> {
   const db = await createTestDb();

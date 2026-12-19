@@ -58,6 +58,12 @@ const schema = z.object({
     .string()
     .regex(/^[a-z0-9.-]+(,[a-z0-9.-]+)*$/)
     .optional(),
+  /**
+   * Migração de senha por prova de posse (ADR-0012): URL do Supabase da Academy e a chave publicável dele
+   * (não é segredo). Sem as duas, contas importadas só entram depois de redefinir a senha.
+   */
+  LEGACY_ACADEMY_AUTH_URL: z.url().startsWith('https://').optional(),
+  LEGACY_ACADEMY_ANON_KEY: z.string().min(20).optional(),
 });
 
 export function legacyHosts(env: Pick<Env, 'LEGACY_HOSTS'>): string[] {
