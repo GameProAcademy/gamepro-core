@@ -384,6 +384,7 @@ describe('amr no ID token de cada caminho de login', () => {
     const uid = await startInteraction(b, { challenge });
     await b.request(`/interaction/${uid}?mode=register`);
     const res = await b.post(`/interaction/${uid}/register`, {
+      terms: 'on',
       displayName: 'Amr Reg',
       email: 'amr-register@example.com',
       password: PASSWORD,

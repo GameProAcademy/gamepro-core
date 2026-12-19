@@ -72,6 +72,8 @@ function renderForm(
          ${passwordFields(locale)}
          <input type="hidden" name="locale" value="${escapeHtml(locale)}">
          ${countryField(locale, country)}
+         <label class="check"><input type="checkbox" name="marketing" value="on" checked> <span>${tr('marketingOptIn')}</span></label>
+         <label class="check"><input type="checkbox" name="terms" value="on" checked required> <span>${tr('termsAgree')} (<a href="https://gamepro.network/terms" target="_blank" rel="noopener">${tr('termsLink')}</a> · <a href="https://gamepro.network/privacy" target="_blank" rel="noopener">${tr('privacyLink')}</a>)</span></label>
          ${primaryButton(t(locale, 'createAccount'))}
        </form>
        <p class="alt">${tr('haveAccount')} <a href="${base}">${tr('signIn')}</a></p>`,
@@ -596,7 +598,10 @@ export function registerInteractionRoutes(
       const confirm = (req.body as { passwordConfirm?: unknown } | undefined)?.passwordConfirm;
       const mismatch =
         parsed.success && typeof confirm === 'string' && confirm !== parsed.data.password;
-      if (!parsed.success || mismatch) {
+      const body = (req.body ?? {}) as { terms?: unknown; marketing?: unknown };
+      // Os Termos são condição para criar a conta; as novidades por e-mail nunca são.
+      const termsAccepted = body.terms === 'on';
+      if (!parsed.success || mismatch || !termsAccepted) {
         const email = (req.body as { email?: unknown } | undefined)?.email;
         return reply
           .code(422)
@@ -607,16 +612,24 @@ export function registerInteractionRoutes(
               locale,
               await appName(interaction),
               'register',
-              mismatch ? 'passwordMismatch' : 'invalidForm',
+              mismatch
+                ? 'passwordMismatch'
+                : !termsAccepted && parsed.success
+                  ? 'termsRequired'
+                  : 'invalidForm',
               typeof email === 'string' ? email.slice(0, 254) : '',
               suggestedCountry(req),
             ),
           );
       }
-      const result = await registerUser(db, {
-        ...parsed.data,
-        country: isCountry(parsed.data.country) ? parsed.data.country : undefined,
-      });
+      const result = await registerUser(
+        db,
+        {
+          ...parsed.data,
+          country: isCountry(parsed.data.country) ? parsed.data.country : undefined,
+        },
+        { terms: true, marketing: body.marketing === 'on' },
+      );
       if (result.ok) {
         await sendVerificationEmail(
           db,

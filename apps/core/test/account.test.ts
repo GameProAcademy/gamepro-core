@@ -66,6 +66,7 @@ describe('verificação de e-mail', () => {
     const uid = new URL(loc, h.base).pathname.split('/')[2] ?? '';
     await b.request(`${loc}?mode=register`);
     const reg = await b.post(`/interaction/${uid}/register`, {
+      terms: 'on',
       displayName: 'Verifier',
       email: 'verify@example.com',
       password: 'uma-senha-bem-longa',
