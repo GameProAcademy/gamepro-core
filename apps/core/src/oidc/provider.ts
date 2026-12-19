@@ -8,6 +8,7 @@ import type { Db } from '../db/db.js';
 import { loopbackRedirectsAllowed, type Env } from '../env.js';
 import { findUserById } from '../identity/users.js';
 import { appAccessFor } from '../identity/app-access.js';
+import { avatarEtag, avatarUrl } from '../identity/avatar.js';
 import type { SecretBox } from '../lib/secret-box.js';
 import { createAdapterClass } from './adapter.js';
 import { escapeHtml, statePage } from '../interaction/html.js';
@@ -67,7 +68,7 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
       // `gamepro_id`: identificador público de 6 caracteres (padrão do ecossistema); `sub` segue o UUID.
       openid: ['sub', 'amr', 'gamepro_id'],
       email: ['email', 'email_verified'],
-      profile: ['name', 'locale', 'country'],
+      profile: ['name', 'locale', 'country', 'picture'],
     },
     extraClientMetadata: {
       properties: ['gamepro_first_party', 'gamepro_application'],
@@ -167,9 +168,12 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
         const app = String(client.metadata().gamepro_application ?? '');
         if (!(await appAccessFor(db, user.id, app)).allowed) return undefined;
       }
+      const etag = await avatarEtag(db, user.id);
       return {
         accountId: user.id,
         claims: () => ({
+          // Foto global (versionada): muda aqui, muda em todos os produtos.
+          picture: etag ? avatarUrl(env.ISSUER, user.public_id, etag) : undefined,
           sub: user.id,
           gamepro_id: user.public_id,
           country: user.country ?? undefined,

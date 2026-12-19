@@ -226,7 +226,7 @@ function playerCard(locale: Locale): string {
     ? `<img class="flag" src="/assets/flags/${escapeHtml(v.country.toLowerCase())}.svg" alt="" aria-hidden="true" width="640" height="480">`
     : '';
   return `<section class="player-card panel" aria-label="${tr(locale, 'playerCard')}">
-  <div class="pc-top">${hexAvatar(v.displayName)}<div class="pc-id"><strong class="pc-name">${escapeHtml(v.displayName)}</strong>
+  <div class="pc-top">${hexAvatar(v.displayName, 'lg', v.photo)}<div class="pc-id"><strong class="pc-name">${escapeHtml(v.displayName)}</strong>
   <span class="pc-meta">${flag}<span class="presence"><i aria-hidden="true"></i>${tr(locale, 'presenceOnline')}</span></span></div></div>
   <button class="gp-chip" type="button" data-copy="${escapeHtml(v.publicId)}" data-copied="${tr(locale, 'copied')}" aria-label="${tr(locale, 'copyId')}: ${escapeHtml(v.publicId)}"><span class="gp-chip-k">ID</span><code>${escapeHtml(v.publicId)}</code>${icon('copy')}</button>
   <div class="xp" title="${tr(locale, 'profileHint')}"><div class="xp-head"><span>${tr(locale, 'profileLevel')}</span><b>${pct}%</b></div><div class="xp-track"><div class="xp-fill xp-${pct}"></div></div></div>

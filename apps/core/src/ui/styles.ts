@@ -274,6 +274,9 @@ const HOME = `
 
 /** Billing: tabelas de dados, chips, admin (mesmos tokens VGL). */
 const BILLING = `
+.avatar-edit{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.avatar-actions{display:flex;flex-direction:column;gap:10px;flex:1 1 260px}
+.avatar-pick{cursor:pointer;width:auto;align-self:flex-start}
 .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-sm)}
 table.data{width:100%;border-collapse:collapse;font-size:14px}
 table.data th{text-align:left;font:700 11px/1.4 var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground);padding:10px 12px;border-bottom:1px solid var(--border);background:oklch(0.17 0.013 252 / 70%)}

@@ -192,7 +192,13 @@ export function stateIcon(kind: 'success' | 'error' | 'info'): string {
 }
 
 /** Avatar hexagonal (estilo insígnia) com as iniciais; o anel neon gira lentamente. */
-export function hexAvatar(name: string, size: 'lg' | 'sm' = 'lg'): string {
+let clipSeq = 0;
+
+/**
+ * Avatar hexagonal. Com `photo` (URL da foto global, mesmo domínio), a foto é recortada no hexágono interno;
+ * sem foto, mostra as iniciais.
+ */
+export function hexAvatar(name: string, size: 'lg' | 'sm' = 'lg', photo?: string | null): string {
   const initials =
     name
       .trim()
@@ -202,7 +208,12 @@ export function hexAvatar(name: string, size: 'lg' | 'sm' = 'lg'): string {
       .join('')
       .toUpperCase()
       .replace(/[^\p{L}\p{N}]/gu, '') || 'GP';
-  return `<span class="hex-avatar hex-${size}" aria-hidden="true"><svg viewBox="0 0 100 100" focusable="false"><polygon class="hex-ring" points="50,3 91,26.5 91,73.5 50,97 9,73.5 9,26.5"/><polygon class="hex-core" points="50,12 83,31 83,69 50,88 17,69 17,31"/></svg><b>${initials
+  const core = '50,12 83,31 83,69 50,88 17,69 17,31';
+  if (photo && /^\/avatars\/[A-Za-z0-9]{6}\.webp\?v=[0-9a-f]{16}$/.test(photo)) {
+    const id = `hexclip${++clipSeq}`;
+    return `<span class="hex-avatar hex-${size} has-photo" aria-hidden="true"><svg viewBox="0 0 100 100" focusable="false"><defs><clipPath id="${id}"><polygon points="${core}"/></clipPath></defs><polygon class="hex-ring" points="50,3 91,26.5 91,73.5 50,97 9,73.5 9,26.5"/><image href="${photo}" x="12" y="12" width="76" height="76" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/></svg></span>`;
+  }
+  return `<span class="hex-avatar hex-${size}" aria-hidden="true"><svg viewBox="0 0 100 100" focusable="false"><polygon class="hex-ring" points="50,3 91,26.5 91,73.5 50,97 9,73.5 9,26.5"/><polygon class="hex-core" points="${core}"/></svg><b>${initials
     .slice(0, 2)
     .replace(/[&<>"']/g, '')}</b></span>`;
 }

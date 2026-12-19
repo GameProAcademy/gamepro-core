@@ -24,6 +24,15 @@ import {
   statTiles,
 } from '../interaction/html.js';
 import { audit } from '../lib/audit.js';
+import { hexAvatar } from '../ui/art.js';
+import {
+  AVATAR_MAX_BYTES,
+  avatarByPublicId,
+  avatarEtag,
+  processAvatar,
+  removeAvatar,
+  saveAvatar,
+} from '../identity/avatar.js';
 import { sameOriginRequest } from '../lib/same-origin.js';
 import type { MailConfig } from '../mail/outbox.js';
 import { enqueueEmail } from '../mail/outbox.js';
@@ -167,7 +176,12 @@ export function registerAccountPanel(
     return reply.redirect('/account', 303);
   });
 
-  function overview(user: UserRecord, locale: Locale, notice?: string): string {
+  function overview(
+    user: UserRecord,
+    locale: Locale,
+    notice?: string,
+    photo?: string | null,
+  ): string {
     const tr = (k: MessageKey) => escapeHtml(t(locale, k));
     const badge = (ok: boolean, yes: MessageKey, no: MessageKey) =>
       `<span class="badge ${ok ? 'badge-ok' : 'badge-warn'}">${tr(ok ? yes : no)}</span>`;
@@ -206,6 +220,14 @@ ${hudCard(
   <dt>${tr('memberSince')}</dt><dd>${since}</dd>
 </dl>`,
   { icon: 'id', tag: 'CT SPAWN' },
+)}
+${hudCard(
+  t(locale, 'avatarTitle'),
+  `<div class="avatar-edit">${hexAvatar(user.display_name, 'lg', photo)}<div class="avatar-actions"><p class="hint">${tr('avatarHint')}</p>
+  <label class="btn btn-ghost avatar-pick">${tr('avatarChoose')}<input type="file" accept="image/jpeg,image/png,image/webp" data-avatar-upload="/account/avatar" data-err-invalid="${tr('avatarInvalid')}" data-err-large="${tr('avatarTooLarge')}" data-max="${AVATAR_MAX_BYTES}" hidden></label>
+  ${photo ? `<form method="post" action="/account/avatar/delete?lang=${encodeURIComponent(locale)}"><button class="btn btn-ghost" type="submit">${tr('avatarRemove')}</button></form>` : ''}
+  <p class="hint" role="status" data-avatar-status></p></div></div>`,
+  { icon: 'id', tag: 'SKIN' },
 )}
 ${hudCard(
   t(locale, 'countryLabel'),
@@ -276,8 +298,109 @@ ${hudCard(
     return send(
       reply,
       200,
-      page(locale, 'overview', t(locale, 'accountTitle'), overview(user, locale)),
+      page(
+        locale,
+        'overview',
+        t(locale, 'accountTitle'),
+        overview(user, locale, undefined, await photoOf(user)),
+      ),
     );
+  });
+
+  async function photoOf(user: UserRecord): Promise<string | null> {
+    const etag = await avatarEtag(db, user.id);
+    return etag ? `/avatars/${user.public_id}.webp?v=${etag}` : null;
+  }
+
+  // ── Foto global ──────────────────────────────────────────────────────────
+  // O navegador envia os bytes da imagem (sem multipart); o Core confere o tipo pelos bytes e regrava.
+  app.addContentTypeParser(
+    ['image/jpeg', 'image/png', 'image/webp'],
+    { parseAs: 'buffer', bodyLimit: AVATAR_MAX_BYTES },
+    (_req, body, done) => done(null, body),
+  );
+
+  app.post(
+    '/account/avatar',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, bodyLimit: AVATAR_MAX_BYTES },
+    async (req, reply) => {
+      const user = await requireUser(req, reply);
+      if (!user) return reply;
+      if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
+      const body = req.body;
+      if (!Buffer.isBuffer(body)) return reply.code(415).send({ error: 'invalid' });
+      const out = await processAvatar(body);
+      if (out === 'invalid' || out === 'too_large') {
+        await audit(db, {
+          actorUserId: user.id,
+          actorType: 'user',
+          action: 'account.avatar.update',
+          targetType: 'user',
+          targetId: user.id,
+          outcome: 'failure',
+          ip: req.ip,
+          metadata: { reason: out },
+        });
+        return reply.code(out === 'too_large' ? 413 : 415).send({ error: out });
+      }
+      const etag = await saveAvatar(db, user.id, out);
+      await audit(db, {
+        actorUserId: user.id,
+        actorType: 'user',
+        action: 'account.avatar.update',
+        targetType: 'user',
+        targetId: user.id,
+        outcome: 'success',
+        ip: req.ip,
+        metadata: { bytes: out.length },
+      });
+      return reply
+        .header('cache-control', 'no-store')
+        .send({ ok: true, picture: `${opts.issuer}/avatars/${user.public_id}.webp?v=${etag}` });
+    },
+  );
+
+  app.post(
+    '/account/avatar/delete',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const user = await requireUser(req, reply);
+      if (!user) return reply;
+      if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
+      if (await removeAvatar(db, user.id)) {
+        await audit(db, {
+          actorUserId: user.id,
+          actorType: 'user',
+          action: 'account.avatar.remove',
+          targetType: 'user',
+          targetId: user.id,
+          outcome: 'success',
+          ip: req.ip,
+        });
+      }
+      return reply.redirect('/account', 303);
+    },
+  );
+
+  // Pública: é a URL da claim `picture` que os produtos exibem. Só contas ativas.
+  app.get('/avatars/:file', async (req, reply) => {
+    const file = String((req.params as { file?: unknown }).file ?? '');
+    const m = /^([A-Za-z0-9]{6})\.webp$/.exec(file);
+    if (!m?.[1]) return reply.code(404).send();
+    const found = await avatarByPublicId(db, m[1]);
+    if (!found) return reply.code(404).send();
+    const v = (req.query as { v?: unknown }).v;
+    return reply
+      .type('image/webp')
+      .header('x-content-type-options', 'nosniff')
+      .header('content-security-policy', "default-src 'none'")
+      .header('cross-origin-resource-policy', 'cross-origin')
+      .header(
+        'cache-control',
+        v === found.etag ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
+      )
+      .header('etag', `"${found.etag}"`)
+      .send(found.content);
   });
 
   app.post(

@@ -21,6 +21,8 @@ export interface Viewer {
   country: string | null;
   emailVerified: boolean;
   mfa: boolean;
+  /** Foto global (caminho relativo e versionado) ou null. */
+  photo?: string | null;
   /** Chaves dos itens de administração que os papéis permitem (barra lateral). */
   nav: string[];
 }
