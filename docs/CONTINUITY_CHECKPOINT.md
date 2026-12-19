@@ -137,14 +137,23 @@
   - Telas de saída concluída e de erro com botão "Entrar novamente" e sem código técnico.
 
 - **19/12 — Missão GamePro Identity 2.0 (em andamento):**
-  - Auditoria da Fase 0: `docs/audits/2026-12-19-identity-2-0-audit.md`. Arquitetura: ADR-0012 (federação dos
-    produtos pelos Custom OIDC Providers do Supabase; acesso por produto no Core; corte gradual).
-  - PR #57 (acesso por produto, migration 0012) e PR #58 (back-channel logout, migration 0013, empilhado no #57):
-    `pnpm verify` verde (217/217). **Não mergeados**: o merge foi bloqueado pelo modo automático e aguarda o dono.
-  - Nada publicado: produção segue em `c644916`, staging em `4b55f54`. Nenhum e-mail enviado; nenhum banco
-    alterado; nenhum dado de usuário copiado.
-  - Próximo: merge → staging → validação → produção; clients `cs2pro`/`academy` (confidenciais, callback do
-    Supabase) e prova de login com conta controlada; conta master `id@gamepro.gg` (não existe hoje).
+  - Auditoria da Fase 0: `docs/audits/2026-12-19-identity-2-0-audit.md`. Arquitetura: ADR-0012.
+  - Mergeados: #57 acesso por produto (0012), #58 back-channel logout (0013), #59 contas da Academy com senha
+    migrada por prova de posse (0014). **Produção em `9cd90dd`** (deploy `a61ffd44`, 05:35 UTC, aprovação do dono
+    às 02:18 BRT); staging idem.
+  - Conta administradora: e-mail trocado de `ia@gamepro.academy` para `id@gamepro.gg` no Core (mesmo UUID,
+    GamePro ID `hyMYI9`, `super_admin`), no Supabase da Academy e no `auth.users` do `cs2pro`; perfil e funções do
+    CS2 dependem do PR `cs2-pro-hub#715`.
+  - Academy → GamePro ID: 25 alunos importados como identidades globais (UUID e GamePro ID novos, e-mail
+    verificado, sem hash de senha; a senha migra no primeiro login por prova de posse no Supabase da Academy);
+    `identity_links` da Academy com 26 vínculos `issuer + sub` (25 alunos + admin). Nenhum e-mail enviado.
+  - Limpeza de contas de teste (pedido do dono): Core — 9 contas de teste apagadas (auditoria preservada: o
+    vínculo virou `metadata.actor_deleted`; registro `admin.test_accounts.deleted`), restam 26 contas ativas
+    (admin + 25 alunos). Insights — 12 contas de teste desativadas e com exclusão pedida pelo fluxo oficial do app
+    (`account_deletion_jobs`, executado pelo cron `account-lifecycle`; evidência RAW preservada no modo
+    `anonymize`); time de teste expurgado pela retenção. Academy — `e2e-student` **mantido** até decisão do dono:
+    é a conta usada pelos testes E2E do CI da Academy (`E2E_STUDENT_*`).
+  - Próximo: provider `custom:gamepro` nos Supabase e botão "Entrar com GamePro ID" nos produtos (PR 4).
 
 ## Regras do dono para este projeto
 
