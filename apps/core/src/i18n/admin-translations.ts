@@ -1646,4 +1646,83 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     es: '{done} miembro(s) modificado(s); {skipped} sin cambios o protegido(s).',
     fr: '{done} membre(s) modifié(s) ; {skipped} inchangé(s) ou protégé(s).',
   },
+  'Segredo do client {id}': {
+    en: 'Client secret for {id}',
+    es: 'Secreto del client {id}',
+    fr: 'Secret du client {id}',
+  },
+  'Copie agora: ele não será mostrado de novo. Cole só no painel do produto (ex.: Supabase → Custom Providers). Nunca envie por chat ou e-mail.':
+    {
+      en: "Copy it now: it will not be shown again. Paste it only in the product's panel (e.g. Supabase → Custom Providers). Never send it by chat or e-mail.",
+      es: 'Cópialo ahora: no se volverá a mostrar. Pégalo solo en el panel del producto (p. ej. Supabase → Custom Providers). Nunca lo envíes por chat ni por correo.',
+      fr: "Copiez-le maintenant : il ne sera plus affiché. Collez-le uniquement dans le panneau du produit (ex. Supabase → Custom Providers). Ne l'envoyez jamais par chat ou e-mail.",
+    },
+  Client: { en: 'Client', es: 'Client', fr: 'Client' },
+  Redirecionamentos: { en: 'Redirects', es: 'Redirecciones', fr: 'Redirections' },
+  'Logout:': { en: 'Logout:', es: 'Cierre de sesión:', fr: 'Déconnexion :' },
+  Desativado: { en: 'Disabled', es: 'Desactivado', fr: 'Désactivé' },
+  'Gerar um segredo novo? O antigo para de funcionar na hora.': {
+    en: 'Generate a new secret? The old one stops working immediately.',
+    es: '¿Generar un secreto nuevo? El anterior deja de funcionar al instante.',
+    fr: "Générer un nouveau secret ? L'ancien cesse de fonctionner immédiatement.",
+  },
+  'Novo segredo': { en: 'New secret', es: 'Nuevo secreto', fr: 'Nouveau secret' },
+  'Nenhum client.': { en: 'No clients.', es: 'Ningún client.', fr: 'Aucun client.' },
+  'Client ID': { en: 'Client ID', es: 'Client ID', fr: 'Client ID' },
+  'Confidencial (servidor, com segredo)': {
+    en: 'Confidential (server, with secret)',
+    es: 'Confidencial (servidor, con secreto)',
+    fr: 'Confidentiel (serveur, avec secret)',
+  },
+  'Público (PKCE, sem segredo)': {
+    en: 'Public (PKCE, no secret)',
+    es: 'Público (PKCE, sin secreto)',
+    fr: 'Public (PKCE, sans secret)',
+  },
+  'Redirecionamentos (um por linha, https exato)': {
+    en: 'Redirects (one per line, exact https)',
+    es: 'Redirecciones (una por línea, https exacto)',
+    fr: 'Redirections (une par ligne, https exact)',
+  },
+  'Depois de sair (um por linha)': {
+    en: 'After sign-out (one per line)',
+    es: 'Tras cerrar sesión (una por línea)',
+    fr: 'Après déconnexion (une par ligne)',
+  },
+  'Back-channel logout (https)': {
+    en: 'Back-channel logout (https)',
+    es: 'Back-channel logout (https)',
+    fr: 'Back-channel logout (https)',
+  },
+  'Criar client': { en: 'Create client', es: 'Crear client', fr: 'Créer le client' },
+  'Apps OAuth': { en: 'OAuth apps', es: 'Apps OAuth', fr: 'Apps OAuth' },
+  'Cada produto entra no GamePro ID com o próprio client. Redirecionamento exato, sem curinga; segredo mostrado uma única vez.':
+    {
+      en: 'Each product signs in to GamePro ID with its own client. Exact redirects, no wildcards; the secret is shown only once.',
+      es: 'Cada producto entra en GamePro ID con su propio client. Redirección exacta, sin comodines; el secreto se muestra una sola vez.',
+      fr: "Chaque produit se connecte à GamePro ID avec son propre client. Redirection exacte, sans joker ; le secret n'est affiché qu'une fois.",
+    },
+  Clients: { en: 'Clients', es: 'Clients', fr: 'Clients' },
+  'Novo client': { en: 'New client', es: 'Nuevo client', fr: 'Nouveau client' },
+  'Dados inválidos: confira o ID, o produto e os endereços https.': {
+    en: 'Invalid data: check the ID, the product and the https addresses.',
+    es: 'Datos inválidos: revisa el ID, el producto y las direcciones https.',
+    fr: "Données invalides : vérifiez l'ID, le produit et les adresses https.",
+  },
+  'Já existe um client com esse ID.': {
+    en: 'A client with this ID already exists.',
+    es: 'Ya existe un client con ese ID.',
+    fr: 'Un client avec cet ID existe déjà.',
+  },
+  'Client criado.': { en: 'Client created.', es: 'Client creado.', fr: 'Client créé.' },
+  'Client não encontrado.': {
+    en: 'Client not found.',
+    es: 'Client no encontrado.',
+    fr: 'Client introuvable.',
+  },
+  'Client atualizado.': {
+    en: 'Client updated.',
+    es: 'Client actualizado.',
+    fr: 'Client mis à jour.',
+  },
 };

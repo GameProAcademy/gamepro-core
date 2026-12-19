@@ -41,7 +41,8 @@ export type Permission =
   | 'users_manage'
   | 'users_ips'
   | 'apps_access'
-  | 'apps_global';
+  | 'apps_global'
+  | 'clients_manage';
 
 /** Matriz de permissões (docs/subscriptions/rbac.md). Menor privilégio: reembolso só billing_admin/super_admin. */
 export const MATRIX: Record<Permission, readonly AdminRole[]> = {
@@ -68,6 +69,8 @@ export const MATRIX: Record<Permission, readonly AdminRole[]> = {
   // Acesso por produto (ADR-0012): exceção individual com user_admin; regra global só super_admin.
   apps_access: ['super_admin', 'user_admin'],
   apps_global: ['super_admin'],
+  // Clients OIDC dos produtos (segredos): só super_admin.
+  clients_manage: ['super_admin'],
 };
 
 export function can(roles: readonly AdminRole[], perm: Permission): boolean {

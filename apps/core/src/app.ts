@@ -239,6 +239,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     issuer: env.ISSUER,
     mail,
     csrfKey: env.COOKIE_KEYS.split(',')[0] ?? env.COOKIE_KEYS,
+    box,
   });
   registerAdminRoutes(app, provider, db, {
     rt,

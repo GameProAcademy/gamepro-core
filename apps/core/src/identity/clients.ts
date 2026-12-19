@@ -14,6 +14,8 @@ export function redirectUriAllowed(uri: string, allowLoopback: boolean): boolean
     return false;
   }
   if (url.hash) return false;
+  // Sem curinga nem credenciais embutidas: o redirecionamento é comparado de forma exata.
+  if (uri.includes('*') || url.username || url.password) return false;
   if (url.protocol === 'https:') return true;
   return allowLoopback && url.protocol === 'http:' && LOOPBACK.includes(url.hostname);
 }
@@ -69,4 +71,19 @@ export async function createClient(
     ],
   );
   return secret ? { clientId: c.clientId, clientSecret: secret } : { clientId: c.clientId };
+}
+
+/** Gera um segredo novo (o antigo deixa de valer na hora). Devolve null se o client não é confidencial. */
+export async function rotateClientSecret(
+  db: Db,
+  box: SecretBox,
+  clientId: string,
+): Promise<string | null> {
+  const secret = randomSecret(32);
+  const rows = await db.query(
+    `update oauth_clients set secret_ciphertext = $2, updated_at = now()
+      where client_id = $1 and client_type = 'confidential' returning client_id`,
+    [clientId, box.seal(secret)],
+  );
+  return rows.length ? secret : null;
 }

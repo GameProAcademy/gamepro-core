@@ -52,6 +52,13 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: 'layers',
         perm: 'apps_global',
       },
+      {
+        key: 'clients',
+        href: '/account/admin/clients',
+        label: () => a('Apps OAuth'),
+        icon: 'link',
+        perm: 'clients_manage',
+      },
     ],
   },
   {
