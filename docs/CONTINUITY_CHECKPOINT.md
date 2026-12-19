@@ -153,7 +153,15 @@
     (`account_deletion_jobs`, executado pelo cron `account-lifecycle`; evidência RAW preservada no modo
     `anonymize`); time de teste expurgado pela retenção. Academy — `e2e-student` **mantido** até decisão do dono:
     é a conta usada pelos testes E2E do CI da Academy (`E2E_STUDENT_*`).
-  - Próximo: provider `custom:gamepro` nos Supabase e botão "Entrar com GamePro ID" nos produtos (PR 4).
+  - **Produção em `61bccc3`** (deploy `2ba63f1c`): #61 Membros com ações em massa (produto, sessões,
+    bloqueio), filtros de país e idioma, sem coluna Verificação, Acesso aos produtos em linhas; #62 foto global
+    (0015 `user_avatars`, WebP 256 px sem metadados, `/avatars/<GamePro ID>.webp`, claim `picture`).
+  - Insights (`cs2-pro-hub#719`, migration `identity_global_accounts` aplicada): 25 alunos provisionados com
+    conta local sem senha, vinculados por `issuer + sub` (`identity_links`), fora dos lembretes e da
+    desativação até o primeiro acesso; admin vinculado ao `sub` `5b959b15…`. 12 contas de teste do Insights
+    concluídas pelo fluxo oficial (anonimizadas quando há evidência RAW). Academy: `e2e-student` apagado.
+  - Próximo: provider `custom:gamepro` nos Supabase e botão "Entrar com GamePro ID" nos produtos (PR 4);
+    sincronização de novos cadastros e da foto para os produtos; conta de teste do CI da Academy.
 
 ## Regras do dono para este projeto
 
