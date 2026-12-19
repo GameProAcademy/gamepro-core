@@ -150,6 +150,7 @@ describe('Identificador GamePro (6 caracteres) e país', () => {
     expect(form).toContain('name="country"');
     expect(form).toContain('<option value="PT" selected>');
     const reg = await b.post(`/interaction/${uid}/register`, {
+      terms: 'on',
       displayName: 'Ana',
       email: 'pais@example.com',
       password: 'correct horse battery',
@@ -264,6 +265,7 @@ describe('cadastro: idioma do topo, país pela geolocalização, senha dupla com
   it('senhas diferentes: 422 com aviso; senha de 8 caracteres iguais: conta criada no idioma do topo', async () => {
     const { b, uid } = await registerPage({});
     const bad = await b.post(`/interaction/${uid}/register`, {
+      terms: 'on',
       displayName: 'Lu',
       email: 'senha8@example.com',
       password: 'abcdefgh',
@@ -274,6 +276,7 @@ describe('cadastro: idioma do topo, país pela geolocalização, senha dupla com
     expect(bad.status).toBe(422);
     expect(await bad.text()).toContain('Las contraseñas no coinciden.');
     const ok = await b.post(`/interaction/${uid}/register`, {
+      terms: 'on',
       displayName: 'Lu',
       email: 'senha8@example.com',
       password: 'abcdefgh',

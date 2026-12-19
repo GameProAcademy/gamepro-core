@@ -2,6 +2,11 @@ import type { Locale } from '../identity/users.js';
 import { LOCALES } from '../identity/users.js';
 
 const pt_BR = {
+  marketingOptIn: 'Receber as novidades por e-mail.',
+  termsAgree: 'Concordo com os Termos de Uso',
+  termsRequired: 'Para criar a conta, é preciso concordar com os Termos de Uso.',
+  termsLink: 'Termos de Uso',
+  privacyLink: 'Política de Privacidade',
   navAdmin: 'Administração',
   navMembers: 'Membros',
   navAdminHome: 'Painel admin',
@@ -172,6 +177,11 @@ type Messages = typeof pt_BR;
 
 const pt_PT: Messages = {
   ...pt_BR,
+  marketingOptIn: 'Receber as novidades por e-mail.',
+  termsAgree: 'Concordo com os Termos de Utilização',
+  termsRequired: 'Para criar a conta, é preciso concordar com os Termos de Utilização.',
+  termsLink: 'Termos de Utilização',
+  privacyLink: 'Política de Privacidade',
   avatarTitle: 'Fotografia do perfil',
   avatarHint:
     'A mesma fotografia aparece em todos os produtos GamePro. JPG, PNG ou WebP até 5 MB; recortamos em quadrado e removemos os dados de localização da imagem.',
@@ -310,6 +320,11 @@ const pt_PT: Messages = {
 };
 
 const en: Messages = {
+  marketingOptIn: 'Receive the news by e-mail.',
+  termsAgree: 'I agree to the Terms of Use',
+  termsRequired: 'To create the account, you need to agree to the Terms of Use.',
+  termsLink: 'Terms of Use',
+  privacyLink: 'Privacy Policy',
   navAdmin: 'Administration',
   navMembers: 'Members',
   navAdminHome: 'Admin dashboard',
@@ -478,6 +493,11 @@ const en: Messages = {
 };
 
 const es: Messages = {
+  marketingOptIn: 'Recibir las novedades por e-mail.',
+  termsAgree: 'Acepto los Términos de Uso',
+  termsRequired: 'Para crear la cuenta, debes aceptar los Términos de Uso.',
+  termsLink: 'Términos de Uso',
+  privacyLink: 'Política de Privacidad',
   navAdmin: 'Administración',
   navMembers: 'Miembros',
   navAdminHome: 'Panel de admin',
@@ -648,6 +668,11 @@ const es: Messages = {
 };
 
 const fr: Messages = {
+  marketingOptIn: 'Recevoir les nouveautés par e-mail.',
+  termsAgree: "J'accepte les Conditions d'utilisation",
+  termsRequired: "Pour créer le compte, tu dois accepter les Conditions d'utilisation.",
+  termsLink: "Conditions d'utilisation",
+  privacyLink: 'Politique de confidentialité',
   navAdmin: 'Administration',
   navMembers: 'Membres',
   navAdminHome: 'Tableau de bord admin',

@@ -43,6 +43,17 @@ export const registrationSchema = z.object({
 });
 export type Registration = z.infer<typeof registrationSchema>;
 
+/**
+ * Versões dos textos aceitos no cadastro — as mesmas do CS2 INSIGHTS (gamepro.network/terms), que valem
+ * para todo o ecossistema (Academy e GamePro ID incluídos).
+ */
+export const TERMS_VERSION = 'terms-2026-12-19';
+export const MARKETING_CONSENT_VERSION = 'marketing-v2-2026-12-10';
+export interface RegistrationConsents {
+  terms: true;
+  marketing: boolean;
+}
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -83,7 +94,11 @@ export async function findUserById(db: Db, id: string): Promise<UserRecord | und
 
 export type RegisterResult = { ok: true; userId: string } | { ok: false; reason: 'unavailable' };
 
-export async function registerUser(db: Db, input: Registration): Promise<RegisterResult> {
+export async function registerUser(
+  db: Db,
+  input: Registration,
+  consents?: RegistrationConsents,
+): Promise<RegisterResult> {
   const email = input.email.trim();
   const normalized = normalizeEmail(email);
   const passwordHash = await hashPassword(input.password);
@@ -106,6 +121,13 @@ export async function registerUser(db: Db, input: Registration): Promise<Registe
       user.id,
       passwordHash,
     ]);
+    if (consents) {
+      await tx.query(
+        `insert into user_consents (user_id, kind, version, granted) values
+           ($1, 'terms', $2, true), ($1, 'marketing', $3, $4)`,
+        [user.id, TERMS_VERSION, MARKETING_CONSENT_VERSION, consents.marketing],
+      );
+    }
     return { ok: true, userId: user.id } as const;
   });
 }

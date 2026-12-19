@@ -101,6 +101,7 @@ describe('telas de interação', () => {
     const { browser, uid, loc } = await openInteraction('es');
     await browser.request(`${loc}?mode=register`);
     const res = await browser.post(`/interaction/${uid}/register`, {
+      terms: 'on',
       displayName: 'Nueva',
       email: 'Nueva@Example.com',
       password: 'una-clave-larga-y-segura',
@@ -114,10 +115,57 @@ describe('telas de interação', () => {
     expect(rows).toEqual([{ email_normalized: 'nueva@example.com', preferred_locale: 'es' }]);
   });
 
+  it('cadastro exige os Termos; novidades por e-mail é opcional e fica registrada à parte', async () => {
+    const no = await openInteraction();
+    await no.browser.request(`${no.loc}?mode=register`);
+    const refused = await no.browser.post(`/interaction/${no.uid}/register`, {
+      displayName: 'Sem Termos',
+      email: 'noterms@example.com',
+      password: 'uma-senha-bem-longa-1',
+      locale: 'pt-BR',
+    });
+    expect(refused.status).toBe(422);
+    expect(await refused.text()).toContain('you need to agree to the Terms of Use');
+    const none = await h.db.query(
+      `select 1 from user_emails where email_normalized = 'noterms@example.com'`,
+    );
+    expect(none).toHaveLength(0);
+
+    const page = await (await no.browser.request(`${no.loc}?mode=register`)).text();
+    expect(page).toContain('name="terms"');
+    expect(page).toContain('name="marketing"');
+    expect(page).toContain('https://gamepro.network/terms');
+
+    // (limite real de 5 cadastros/min por IP: um caso só — marketing desmarcado não é presumido)
+    for (const [email, marketing] of [['consent-no@example.com', false]] as const) {
+      const it = await openInteraction();
+      await it.browser.request(`${it.loc}?mode=register`);
+      const res = await it.browser.post(`/interaction/${it.uid}/register`, {
+        terms: 'on',
+        ...(marketing ? { marketing: 'on' } : {}),
+        displayName: 'Consent',
+        email,
+        password: 'uma-senha-bem-longa-2',
+        locale: 'pt-BR',
+      });
+      expect(res.status).toBe(303);
+      const rows = await h.db.query<{ kind: string; version: string; granted: boolean }>(
+        `select c.kind, c.version, c.granted from user_consents c
+           join user_emails e using (user_id) where e.email_normalized = $1 order by c.kind`,
+        [email],
+      );
+      expect(rows).toEqual([
+        { kind: 'marketing', version: 'marketing-v2-2026-12-10', granted: marketing },
+        { kind: 'terms', version: 'terms-2026-12-19', granted: true },
+      ]);
+    }
+  });
+
   it('cadastro recusa senha curta e e-mail já usado (sem duplicar conta)', async () => {
     const short = await openInteraction();
     await short.browser.request(short.loc);
     const r1 = await short.browser.post(`/interaction/${short.uid}/register`, {
+      terms: 'on',
       displayName: 'X',
       email: 'short@example.com',
       password: 'curta',
@@ -128,6 +176,7 @@ describe('telas de interação', () => {
     const dup = await openInteraction();
     await dup.browser.request(dup.loc);
     const r2 = await dup.browser.post(`/interaction/${dup.uid}/register`, {
+      terms: 'on',
       displayName: 'Dup',
       email: 'KNOWN@example.com',
       password: 'outra-senha-bem-longa',
