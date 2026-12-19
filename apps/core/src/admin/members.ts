@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { sendVerificationEmail } from '../account/routes.js';
 import { sessionUser } from '../billing/account-routes.js';
 import { effectiveEntitlements } from '../billing/entitlements.js';
+import { globalLogout, productLogout } from '../identity/global-logout.js';
 import {
   listAppAccess,
   setAppAccess,
@@ -77,7 +78,6 @@ const BASE = '/account/admin';
 const PAGE_SIZE = 50;
 const SIGN_OUT = '/oauth/logout?client_id=gamepro-account';
 /** Tipos de dado do oidc-provider ligados a uma conta (sessões, consentimentos e tokens). */
-const SESSION_MODELS = ['Session', 'Grant', 'AccessToken', 'RefreshToken', 'AuthorizationCode'];
 
 const dt = (v: string | null | undefined) => adminDate(v);
 
@@ -1047,12 +1047,9 @@ ${hudCard(
     );
   }
 
+  /** Encerra sessão central, grants e tokens e avisa os produtos por back-channel logout. */
   async function revokeAll(userId: string): Promise<number> {
-    const rows = await db.query(
-      `delete from oidc_payloads where model = any($1::text[]) and payload->>'accountId' = $2 returning id`,
-      [SESSION_MODELS, userId],
-    );
-    return rows.length;
+    return (await globalLogout(provider, db, userId)).revoked;
   }
 
   action('block', 'users_manage', async ({ s, u, body, req }) => {
@@ -1195,12 +1192,17 @@ ${hudCard(
       return { err: a('Produto desconhecido.') };
     }
     if (!r.changed) return { err: a('Nada mudou.') };
-    // Tirar o acesso encerra as sessões: tokens do produto param de renovar na hora (findAccount).
+    // Tirar o acesso: tokens do produto param de renovar na hora (findAccount) e o produto é avisado.
+    const notice =
+      r.next === false
+        ? await productLogout(provider, db, u.id, parsed.data.app)
+        : { notified: 0, failed: 0 };
     await adminAudit(s, req, 'admin.member.app-access', u.id, 'success', {
       app: parsed.data.app,
       previous: r.previous,
       next: r.next,
       reason: parsed.data.reason,
+      ...notice,
     });
     return { ok: a('Acesso ao produto atualizado.') };
   });

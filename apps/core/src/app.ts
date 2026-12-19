@@ -244,6 +244,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     issuer: env.ISSUER,
     mail,
     forgotRateLimit: opts.forgotRateLimit ?? 5,
+    provider,
   });
   return { app, provider };
 }

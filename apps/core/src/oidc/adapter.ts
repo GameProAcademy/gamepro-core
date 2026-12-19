@@ -15,6 +15,7 @@ interface ClientRow {
   post_logout_redirect_uris: string[];
   allowed_scopes: string[];
   secret_ciphertext: string | null;
+  backchannel_logout_uri: string | null;
 }
 
 /** Converte um registro de `oauth_clients` em metadados de cliente OIDC. */
@@ -40,6 +41,12 @@ function clientMetadata(
     scope: row.allowed_scopes.join(' '),
     gamepro_first_party: row.first_party,
     gamepro_application: row.application_key,
+    ...(row.backchannel_logout_uri && redirectUriAllowed(row.backchannel_logout_uri, allowLoopback)
+      ? {
+          backchannel_logout_uri: row.backchannel_logout_uri,
+          backchannel_logout_session_required: true,
+        }
+      : {}),
   };
   if (row.client_type === 'confidential' && row.secret_ciphertext) {
     return {
@@ -110,7 +117,7 @@ export function createAdapterClass(db: Db, box: SecretBox, opts: { allowLoopback
         const row = await one<ClientRow>(
           db,
           `select client_id, application_key, client_type, name, first_party, redirect_uris,
-                  post_logout_redirect_uris, allowed_scopes, secret_ciphertext
+                  post_logout_redirect_uris, allowed_scopes, secret_ciphertext, backchannel_logout_uri
              from oauth_clients where client_id = $1 and status = 'active'`,
           [id],
         );
