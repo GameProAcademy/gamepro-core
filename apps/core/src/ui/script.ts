@@ -48,6 +48,11 @@ export const ID_JS = String.raw`(() => {
     }
 
     // Confirmação de ações administrativas destrutivas
+    for (const all of $$('input[data-select-all]', root)) {
+      all.addEventListener('change', () => {
+        for (const box of $$('input[type=checkbox][name="' + all.getAttribute('data-select-all') + '"]')) box.checked = all.checked;
+      });
+    }
     for (const form of $$('form[data-confirm]', root)) {
       form.addEventListener('submit', (e) => {
         if (!window.confirm(form.getAttribute('data-confirm') || '')) e.preventDefault();
