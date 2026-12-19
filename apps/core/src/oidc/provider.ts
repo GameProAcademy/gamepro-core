@@ -56,6 +56,9 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
     responseTypes: ['code'],
     pkce: { required: () => true },
     scopes: ['openid', 'offline_access', 'email', 'profile'],
+    // As claims dos escopos pedidos (email, profile) também vão no ID token, não só no userinfo:
+    // o Supabase Auth (Custom OIDC Provider) lê e-mail e nome do ID token.
+    conformIdTokenClaims: false,
     // `gp_mode=register` abre a interação já na tela de cadastro (usado por /register). Só um valor aceito.
     extraParams: {
       gp_mode(_ctx, value) {

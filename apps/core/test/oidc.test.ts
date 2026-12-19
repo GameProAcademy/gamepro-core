@@ -89,6 +89,9 @@ describe('Authorization Code + PKCE', () => {
     });
     expect(payload.sub).toBe(userId);
     expect(payload.nonce).toBeTruthy();
+    // Supabase (Custom OIDC Provider) lê o e-mail do ID token.
+    expect(payload.email).toBe('player@example.com');
+    expect(typeof payload.email_verified).toBe('boolean');
 
     const ui = await fetch(`${h.base}/oauth/userinfo`, {
       headers: { authorization: `Bearer ${tokens.access_token}` },
