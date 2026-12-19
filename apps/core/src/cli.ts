@@ -27,6 +27,7 @@ if (command === 'keys:generate') {
       type: { type: 'string', default: 'public' },
       redirect: { type: 'string', multiple: true },
       'post-logout': { type: 'string', multiple: true, default: [] },
+      backchannel: { type: 'string' },
     },
   });
   const url = process.env.DATABASE_URL;
@@ -44,6 +45,7 @@ if (command === 'keys:generate') {
         type: values.type === 'confidential' ? 'confidential' : 'public',
         redirectUris: values.redirect ?? [],
         postLogoutRedirectUris: values['post-logout'],
+        ...(values.backchannel ? { backchannelLogoutUri: values.backchannel } : {}),
       },
       {
         allowLoopback: loopbackRedirectsAllowed({

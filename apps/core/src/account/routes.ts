@@ -1,3 +1,5 @@
+import type Provider from 'oidc-provider';
+import { globalLogout } from '../identity/global-logout.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../db/db.js';
@@ -55,7 +57,7 @@ export async function sendVerificationEmail(
 export function registerAccountRoutes(
   app: FastifyInstance,
   db: Db,
-  opts: { issuer: string; mail: MailConfig; forgotRateLimit: number },
+  opts: { issuer: string; mail: MailConfig; forgotRateLimit: number; provider?: Provider },
 ): void {
   const tr = (l: Locale, k: MessageKey) => escapeHtml(t(l, k));
 
@@ -269,6 +271,8 @@ ${primaryButton(t(locale, 'resetSubmit'))}
       const passwordHash = await hashPassword(password.data);
       const userId = await consumeToken(db, token.data, 'password_reset');
       if (!userId) return invalidLink(reply, locale);
+      // Senha nova: avisa os produtos (back-channel logout) antes de apagar as sessões.
+      if (opts.provider) await globalLogout(opts.provider, db, userId);
       const user = await db.transaction(async (tx) => {
         await tx.query(
           // Upsert: a conta criada após uma compra ainda não tem senha (define a primeira por este link).

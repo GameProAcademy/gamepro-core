@@ -34,6 +34,7 @@ export function newClientSchema(allowLoopback: boolean) {
     type: z.enum(['public', 'confidential']),
     redirectUris: z.array(redirect).min(1),
     postLogoutRedirectUris: z.array(redirect).default([]),
+    backchannelLogoutUri: redirect.optional(),
     scopes: z
       .array(z.enum(['openid', 'offline_access', 'email', 'profile']))
       .default(['openid', 'offline_access', 'email', 'profile']),
@@ -52,8 +53,9 @@ export async function createClient(
   const secret = c.type === 'confidential' ? randomSecret(32) : undefined;
   await db.query(
     `insert into oauth_clients (client_id, application_key, name, client_type, redirect_uris,
-                                post_logout_redirect_uris, allowed_scopes, secret_ciphertext)
-     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+                                post_logout_redirect_uris, allowed_scopes, secret_ciphertext,
+                                backchannel_logout_uri)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       c.clientId,
       c.applicationKey,
@@ -63,6 +65,7 @@ export async function createClient(
       c.postLogoutRedirectUris,
       c.scopes,
       secret ? box.seal(secret) : null,
+      c.backchannelLogoutUri ?? null,
     ],
   );
   return secret ? { clientId: c.clientId, clientSecret: secret } : { clientId: c.clientId };

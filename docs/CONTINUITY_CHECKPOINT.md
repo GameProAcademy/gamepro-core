@@ -136,6 +136,16 @@
   - Idioma: `?lang` > seletor > perfil > país do visitante > navegador > inglês (`i18n/geo-locale.ts`).
   - Telas de saída concluída e de erro com botão "Entrar novamente" e sem código técnico.
 
+- **19/12 — Missão GamePro Identity 2.0 (em andamento):**
+  - Auditoria da Fase 0: `docs/audits/2026-12-19-identity-2-0-audit.md`. Arquitetura: ADR-0012 (federação dos
+    produtos pelos Custom OIDC Providers do Supabase; acesso por produto no Core; corte gradual).
+  - PR #57 (acesso por produto, migration 0012) e PR #58 (back-channel logout, migration 0013, empilhado no #57):
+    `pnpm verify` verde (217/217). **Não mergeados**: o merge foi bloqueado pelo modo automático e aguarda o dono.
+  - Nada publicado: produção segue em `c644916`, staging em `4b55f54`. Nenhum e-mail enviado; nenhum banco
+    alterado; nenhum dado de usuário copiado.
+  - Próximo: merge → staging → validação → produção; clients `cs2pro`/`academy` (confidenciais, callback do
+    Supabase) e prova de login com conta controlada; conta master `id@gamepro.gg` (não existe hoje).
+
 ## Regras do dono para este projeto
 
 - Nunca operar o Lovable; não tocar no banco Lovable do CS2 PRO; não misturar com a infra da Academy.
