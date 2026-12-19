@@ -129,6 +129,15 @@ const filterSchema = z.object({
   verified: z.enum(['all', 'yes', 'no']).optional().default('all'),
   mfa: z.enum(['all', 'yes', 'no']).optional().default('all'),
   staff: z.enum(['all', 'yes']).optional().default('all'),
+  locale: z
+    .enum(['all', ...LOCALES])
+    .optional()
+    .default('all'),
+  country: z
+    .string()
+    .regex(/^(all|none|[A-Z]{2})$/)
+    .optional()
+    .default('all'),
   sort: z.enum(['new', 'old', 'login', 'name']).optional().default('new'),
   page: z.coerce.number().int().min(1).max(100000).optional().default(1),
 });
@@ -167,6 +176,15 @@ function buildWhere(f: Filters, ips: boolean): { sql: string; params: SqlParam[]
     where.push(
       'exists (select 1 from admin_role_assignments r where r.user_id = u.id and r.revoked_at is null)',
     );
+  }
+  if (f.locale !== 'all') {
+    params.push(f.locale);
+    where.push(`p.preferred_locale = $${params.length}`);
+  }
+  if (f.country === 'none') where.push('p.country is null');
+  else if (f.country !== 'all') {
+    params.push(f.country);
+    where.push(`p.country = $${params.length}`);
   }
   where.push(`u.status <> 'deleted'`);
   return { sql: `where ${where.join(' and ')}`, params };
@@ -449,17 +467,42 @@ ${hudCard(
         .map(([v, l]) => `<option value="${v}"${v === current ? ' selected' : ''}>${l}</option>`)
         .join('')}</select>`;
     const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const manageAny = can(s.roles, 'users_manage') || can(s.roles, 'apps_access');
+    const box = (r: MemberRow) =>
+      manageAny
+        ? `<td class="pick"><input type="checkbox" name="ids" value="${e(r.public_id)}" form="bulk" aria-label="${e(a('Selecionar {name}', { name: r.display_name }))}"></td>`
+        : '';
     const table = rows.length
-      ? `<div class="table-wrap"><table class="data"><thead><tr><th>${a('Membro')}</th><th>${a('Status')}</th><th>${a('Verificação')}</th><th>${a('Cadastro')}</th><th>${a('Último acesso')}</th></tr></thead><tbody>${rows
+      ? `<div class="table-wrap"><table class="data"><thead><tr>${manageAny ? `<th class="pick"><input type="checkbox" data-select-all="ids" aria-label="${e(a('Selecionar todos desta página'))}"></th>` : ''}<th>${a('Membro')}</th><th>${a('Status')}</th><th>${a('Cadastro')}</th><th>${a('Último acesso')}</th></tr></thead><tbody>${rows
           .map(
             (r) =>
-              `<tr><td>${memberCell(r, true)}</td><td>${statusBadge(r.status)}</td>
-<td><span class="badge-stack">${r.verified ? `<span class="badge badge-ok">${a('E-mail')}</span>` : `<span class="badge badge-warn" title="${a('E-mail pendente')}">${a('E-mail')} ?</span>`}${r.mfa ? '<span class="badge badge-ok">MFA</span>' : ''}</span></td>
+              `<tr>${box(r)}<td>${memberCell(r, true)}</td><td>${statusBadge(r.status)}</td>
 <td class="when">${dt(r.created_at)}${ips && r.signup_ip ? `<br><span class="ip">${e(r.signup_ip)}</span>` : ''}</td>
 <td class="when">${dt(r.last_login_at)}${ips && r.last_ip ? `<br><span class="ip">${e(r.last_ip)}</span>` : ''}</td></tr>`,
           )
           .join('')}</tbody></table></div>`
       : `<p class="empty-state">${a('Nenhum membro encontrado com esses filtros.')}</p>`;
+    const countries = await db.query<{ country: string }>(
+      'select distinct country from user_profiles where country is not null order by country',
+    );
+    const products = await db.query<{ app_key: string; name: string }>(
+      'select app_key, name from billing_applications order by sort_order, app_key',
+    );
+    const bulk = manageAny
+      ? hudCard(
+          a('Ações em massa'),
+          `<form id="bulk" class="form-grid bulk-form" method="post" action="${BASE}/members/bulk" data-confirm="${e(a('Aplicar a ação aos membros selecionados?'))}">${hidden(s)}
+  <div class="field"><label for="b-action">${a('Ação')}</label><select id="b-action" name="action" required>
+    ${can(s.roles, 'apps_access') ? `<option value="app-allow">${a('Liberar produto')}</option><option value="app-deny">${a('Bloquear produto')}</option><option value="app-default">${a('Produto: voltar à regra padrão')}</option>` : ''}
+    ${can(s.roles, 'users_manage') ? `<option value="revoke-sessions">${a('Encerrar sessões')}</option><option value="block">${a('Bloquear conta')}</option><option value="unblock">${a('Desbloquear conta')}</option>` : ''}
+  </select></div>
+  <div class="field"><label for="b-app">${a('Produto')}</label><select id="b-app" name="app">${products.map((x) => `<option value="${e(x.app_key)}">${e(x.name)}</option>`).join('')}</select></div>
+  <div class="field grow"><label for="b-reason">${a('Motivo')}</label><input id="b-reason" name="reason" required maxlength="500"></div>
+  <div class="form-actions"><button class="btn" type="submit">${a('Aplicar aos selecionados')}</button></div>
+</form><p class="hint">${a('Marque os membros na lista. Contas da equipe só são alteradas por um super administrador; a própria conta nunca entra.')}</p>`,
+          { icon: 'bolt', tag: 'SQUAD' },
+        )
+      : '';
     const body = `${hudHead(`${a('Administração')} // ${a('Membros')}`, a('Membros'), a('{n} encontrado(s).', { n: total }), 'ROSTER')}
 ${flash(req)}
 <form class="toolbar" method="get" action="${BASE}/members">
@@ -483,6 +526,18 @@ ${flash(req)}
     ['all', a('Todos')],
     ['yes', a('Só equipe')],
   ])}</div>
+  <div class="field"><label for="f-locale">${a('Idioma')}</label>${opt('locale', f.locale, [
+    ['all', a('Todos')],
+    ...LOCALES.map((l): [string, string] => [l, e(LANGUAGE_NAMES[l])]),
+  ])}</div>
+  <div class="field"><label for="f-country">${a('País')}</label>${opt('country', f.country, [
+    ['all', a('Todos')],
+    ['none', a('Sem país')],
+    ...countries.map((c): [string, string] => [
+      c.country,
+      e(countryName(c.country, currentLocale())),
+    ]),
+  ])}</div>
   <div class="field"><label for="f-sort">${a('Ordem')}</label>${opt('sort', f.sort, [
     ['new', a('Mais novos')],
     ['old', a('Mais antigos')],
@@ -495,6 +550,7 @@ ${flash(req)}
   ${can(s.roles, 'users_manage') ? `<a class="btn" href="${BASE}/members/new">${a('Criar membro')}</a>` : ''}
   <a class="btn btn-ghost" href="${BASE}/members.csv?${qs({ page: 1 })}">${a('Exportar CSV')}</a>
 </div>
+${bulk}
 ${hudCard(a('Membros'), table, { icon: 'users', tag: 'ROSTER' })}
 <nav class="pager" aria-label="${a('Páginas')}"><span>${a('Página {n} de {total}', { n: f.page, total: pages })}</span><span>${f.page > 1 ? `<a href="${BASE}/members?${qs({ page: f.page - 1 })}">${a('← Anterior')}</a>` : ''} ${f.page < pages ? `<a href="${BASE}/members?${qs({ page: f.page + 1 })}">${a('Próxima →')}</a>` : ''}</span></nav>`;
     return page(reply, 200, 'members', a('Membros'), body);
@@ -862,27 +918,27 @@ ${hudCard(
 ${hudCard(
   a('Acesso aos produtos'),
   `<p class="hint">${a('Entrar num produto exige: produto ligado, exceção individual ou regra padrão. Plano pago é outra camada.')}</p>
-  <ul class="timeline">${products
+  <div class="access-list">${products
     .map(
-      (p) =>
-        `<li${p.allowed ? '' : ' class="fail"'}><span><strong>${e(p.name)}</strong> · ${p.allowed ? `<span class="badge badge-ok">${a('Liberado')}</span>` : `<span class="badge badge-warn">${a('Sem acesso')}</span>`}</span><span class="hint">${e(
-          p.source === 'global_disabled'
-            ? a('produto desligado para todos')
-            : p.source === 'override'
-              ? a('exceção individual: {reason}', { reason: p.override_reason ?? '' })
-              : p.launch_status === 'reserved'
-                ? a('regra padrão (produto reservado)')
-                : a('regra padrão'),
-        )}</span>${
-          manageApps && canAct
-            ? `<form class="form-grid" method="post" action="${BASE}/members/${e(u.public_id)}/app-access">${hidden(s)}<input type="hidden" name="app" value="${e(p.app_key)}">
-  <div class="field"><label for="ac-${e(p.app_key)}">${a('Acesso')}</label><select id="ac-${e(p.app_key)}" name="choice"><option value="default"${p.override_allowed === null ? ' selected' : ''}>${a('Regra padrão')}</option><option value="allow"${p.override_allowed === true ? ' selected' : ''}>${a('Liberar')}</option><option value="deny"${p.override_allowed === false ? ' selected' : ''}>${a('Bloquear')}</option></select></div>
-  <div class="field"><label for="ar-${e(p.app_key)}">${a('Motivo')}</label><input id="ar-${e(p.app_key)}" name="reason" required maxlength="500"></div>
-  <div class="form-actions"><button class="btn btn-ghost" type="submit">${a('Salvar acesso')}</button></div></form>`
-            : ''
-        }</li>`,
+      (p) => `<div class="access-row">
+  <div class="access-name"><span class="access-title"><strong>${e(p.name)}</strong>${p.allowed ? `<span class="badge badge-ok">${a('Liberado')}</span>` : `<span class="badge badge-warn">${a('Sem acesso')}</span>`}</span><span class="hint">${e(
+    p.source === 'global_disabled'
+      ? a('produto desligado para todos')
+      : p.source === 'override'
+        ? a('exceção individual: {reason}', { reason: p.override_reason ?? '' })
+        : p.launch_status === 'reserved'
+          ? a('regra padrão (produto reservado)')
+          : a('regra padrão'),
+  )}</span></div>${
+    manageApps && canAct
+      ? `<form class="access-form" method="post" action="${BASE}/members/${e(u.public_id)}/app-access">${hidden(s)}<input type="hidden" name="app" value="${e(p.app_key)}">
+  <select name="choice" aria-label="${e(a('Acesso'))}"><option value="default"${p.override_allowed === null ? ' selected' : ''}>${a('Regra padrão')}</option><option value="allow"${p.override_allowed === true ? ' selected' : ''}>${a('Liberar')}</option><option value="deny"${p.override_allowed === false ? ' selected' : ''}>${a('Bloquear')}</option></select>
+  <input name="reason" required maxlength="500" placeholder="${e(a('Motivo'))}" aria-label="${e(a('Motivo'))}">
+  <button class="btn btn-ghost" type="submit">${a('Salvar')}</button></form>`
+      : ''
+  }</div>`,
     )
-    .join('')}</ul>`,
+    .join('')}</div>`,
   { icon: 'link', tag: 'ACCESS' },
 )}
 ${hudCard(
@@ -1206,6 +1262,105 @@ ${hudCard(
     });
     return { ok: a('Acesso ao produto atualizado.') };
   });
+
+  // ───────────────────────── Ações em massa ─────────────────────────
+  const bulkSchema = z.object({
+    action: z.enum(['app-allow', 'app-deny', 'app-default', 'revoke-sessions', 'block', 'unblock']),
+    app: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9_-]{1,31}$/)
+      .optional(),
+    reason: z.string().trim().min(1).max(500),
+    ids: z.union([z.string(), z.array(z.string())]).transform((v) => (Array.isArray(v) ? v : [v])),
+  });
+  app.post(
+    `${BASE}/members/bulk`,
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const raw = (req.body ?? {}) as Record<string, unknown>;
+      const isApp = typeof raw.action === 'string' && raw.action.startsWith('app-');
+      const g = await guardPost(req, reply, isApp ? 'apps_access' : 'users_manage');
+      if (!g) return reply;
+      const parsed = bulkSchema.safeParse(g.body);
+      const list = `${BASE}/members`;
+      if (!parsed.success) {
+        return back(reply, list, { err: a('Selecione membros, a ação e informe o motivo.') });
+      }
+      const { action: act, reason } = parsed.data;
+      const ids = [...new Set(parsed.data.ids.filter((x) => /^[A-Za-z0-9]{6}$/.test(x)))].slice(
+        0,
+        200,
+      );
+      if (!ids.length) return back(reply, list, { err: a('Nenhum membro selecionado.') });
+      if (isApp && !parsed.data.app) return back(reply, list, { err: a('Escolha o produto.') });
+      const targets = await db.query<{ id: string; public_id: string; status: string }>(
+        'select id, public_id, status from users where public_id = any($1::text[])',
+        [ids],
+      );
+      const superAdmin = g.s.roles.includes('super_admin');
+      let done = 0;
+      let skipped = 0;
+      for (const u of targets) {
+        const roles = await rolesOf(db, u.id);
+        // Mesmas regras da ficha: nunca a própria conta; equipe só com super_admin.
+        if (u.id === g.s.user.id || (roles.length && !superAdmin)) {
+          skipped++;
+          continue;
+        }
+        let changed = false;
+        let meta: Record<string, unknown> = { reason, bulk: true };
+        if (isApp) {
+          const choice = act === 'app-allow' ? 'allow' : act === 'app-deny' ? 'deny' : 'default';
+          try {
+            const r = await setAppAccess(db, {
+              userId: u.id,
+              appKey: parsed.data.app ?? '',
+              choice,
+              reason,
+              actorId: g.s.user.id,
+            });
+            changed = r.changed;
+            const notice =
+              r.changed && r.next === false
+                ? await productLogout(provider, db, u.id, parsed.data.app ?? '')
+                : { notified: 0, failed: 0 };
+            meta = { ...meta, app: parsed.data.app, previous: r.previous, next: r.next, ...notice };
+          } catch {
+            return back(reply, list, { err: a('Produto desconhecido.') });
+          }
+        } else if (act === 'revoke-sessions') {
+          meta = { ...meta, revoked: await revokeAll(u.id) };
+          changed = true;
+        } else if (act === 'block' && u.status === 'active') {
+          await db.query(
+            `update users set status = 'suspended', blocked_at = now(), blocked_by = $2, block_reason = $3, updated_at = now()
+              where id = $1 and status = 'active'`,
+            [u.id, g.s.user.id, reason],
+          );
+          meta = { ...meta, revoked: await revokeAll(u.id) };
+          changed = true;
+        } else if (act === 'unblock' && u.status === 'suspended') {
+          await db.query(
+            `update users set status = 'active', blocked_at = null, blocked_by = null, block_reason = null, updated_at = now()
+              where id = $1 and status = 'suspended'`,
+            [u.id],
+          );
+          changed = true;
+        }
+        if (changed) {
+          done++;
+          const auditAction = isApp ? 'admin.member.app-access' : `admin.member.${act}`;
+          await adminAudit(g.s, req, auditAction, u.id, 'success', meta);
+        } else skipped++;
+      }
+      return back(reply, list, {
+        ok: a('{done} membro(s) alterado(s); {skipped} sem mudança ou protegido(s).', {
+          done,
+          skipped: skipped + (ids.length - targets.length),
+        }),
+      });
+    },
+  );
 
   // Nota: suporte (users_view) também anota, inclusive em contas da equipe.
   action(

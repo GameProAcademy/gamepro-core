@@ -1581,4 +1581,69 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     fr: 'Accès au produit mis à jour.',
   },
   Estado: { en: 'Status', es: 'Estado', fr: 'État' },
+  'Selecionar {name}': { en: 'Select {name}', es: 'Seleccionar {name}', fr: 'Sélectionner {name}' },
+  'Selecionar todos desta página': {
+    en: 'Select all on this page',
+    es: 'Seleccionar todos en esta página',
+    fr: 'Tout sélectionner sur cette page',
+  },
+  'Ações em massa': { en: 'Bulk actions', es: 'Acciones en lote', fr: 'Actions groupées' },
+  'Aplicar a ação aos membros selecionados?': {
+    en: 'Apply the action to the selected members?',
+    es: '¿Aplicar la acción a los miembros seleccionados?',
+    fr: "Appliquer l'action aux membres sélectionnés ?",
+  },
+  'Liberar produto': {
+    en: 'Allow product',
+    es: 'Permitir producto',
+    fr: 'Autoriser le produit',
+    'pt-PT': 'Permitir produto',
+  },
+  'Bloquear produto': { en: 'Block product', es: 'Bloquear producto', fr: 'Bloquer le produit' },
+  'Produto: voltar à regra padrão': {
+    en: 'Product: back to the default rule',
+    es: 'Producto: volver a la regla predeterminada',
+    fr: 'Produit : revenir à la règle par défaut',
+    'pt-PT': 'Produto: voltar à regra predefinida',
+  },
+  'Encerrar sessões': {
+    en: 'End sessions',
+    es: 'Cerrar sesiones',
+    fr: 'Fermer les sessions',
+    'pt-PT': 'Terminar sessões',
+  },
+  'Aplicar aos selecionados': {
+    en: 'Apply to selected',
+    es: 'Aplicar a los seleccionados',
+    fr: 'Appliquer à la sélection',
+  },
+  'Marque os membros na lista. Contas da equipe só são alteradas por um super administrador; a própria conta nunca entra.':
+    {
+      en: 'Tick the members in the list. Team accounts are only changed by a super administrator; your own account is never included.',
+      es: 'Marca los miembros en la lista. Las cuentas del equipo solo las cambia un superadministrador; tu propia cuenta nunca se incluye.',
+      fr: "Cochez les membres dans la liste. Les comptes de l'équipe ne sont modifiés que par un super administrateur ; votre propre compte n'est jamais inclus.",
+      'pt-PT':
+        'Marque os membros na lista. Contas da equipa só são alteradas por um super administrador; a própria conta nunca entra.',
+    },
+  'Sem país': { en: 'No country', es: 'Sin país', fr: 'Sans pays' },
+  'Selecione membros, a ação e informe o motivo.': {
+    en: 'Select members and the action, and give a reason.',
+    es: 'Selecciona miembros y la acción, e indica el motivo.',
+    fr: "Sélectionnez des membres et l'action, et indiquez le motif.",
+  },
+  'Nenhum membro selecionado.': {
+    en: 'No member selected.',
+    es: 'Ningún miembro seleccionado.',
+    fr: 'Aucun membre sélectionné.',
+  },
+  'Escolha o produto.': {
+    en: 'Choose the product.',
+    es: 'Elige el producto.',
+    fr: 'Choisissez le produit.',
+  },
+  '{done} membro(s) alterado(s); {skipped} sem mudança ou protegido(s).': {
+    en: '{done} member(s) changed; {skipped} unchanged or protected.',
+    es: '{done} miembro(s) modificado(s); {skipped} sin cambios o protegido(s).',
+    fr: '{done} membre(s) modifié(s) ; {skipped} inchangé(s) ou protégé(s).',
+  },
 };

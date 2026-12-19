@@ -274,6 +274,16 @@ const HOME = `
 
 /** Billing: tabelas de dados, chips, admin (mesmos tokens VGL). */
 const BILLING = `
+.access-list{display:flex;flex-direction:column}
+.access-row{display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,2fr);gap:16px;align-items:center;padding:14px 0;border-top:1px solid var(--border)}
+.access-row:first-child{border-top:none}
+.access-name{display:flex;flex-direction:column;gap:4px;min-width:0}
+.access-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.access-form{display:grid;grid-template-columns:170px minmax(0,1fr) auto;gap:8px;align-items:center}
+.access-form .btn{width:auto;min-height:0;padding:10px 16px}
+.bulk-form .field.grow{flex:1 1 260px}
+th.pick,td.pick{width:36px;text-align:center}
+@media (max-width:760px){.access-row{grid-template-columns:1fr}.access-form{grid-template-columns:1fr}}
 .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-sm)}
 table.data{width:100%;border-collapse:collapse;font-size:14px}
 table.data th{text-align:left;font:700 11px/1.4 var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground);padding:10px 12px;border-bottom:1px solid var(--border);background:oklch(0.17 0.013 252 / 70%)}
