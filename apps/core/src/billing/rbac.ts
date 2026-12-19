@@ -39,7 +39,9 @@ export type Permission =
   | 'audit'
   | 'users_view'
   | 'users_manage'
-  | 'users_ips';
+  | 'users_ips'
+  | 'apps_access'
+  | 'apps_global';
 
 /** Matriz de permissões (docs/subscriptions/rbac.md). Menor privilégio: reembolso só billing_admin/super_admin. */
 export const MATRIX: Record<Permission, readonly AdminRole[]> = {
@@ -63,6 +65,9 @@ export const MATRIX: Record<Permission, readonly AdminRole[]> = {
   users_manage: ['super_admin', 'user_admin'],
   // IP é dado pessoal: só quem administra membros ou audita.
   users_ips: ['super_admin', 'user_admin', 'auditor'],
+  // Acesso por produto (ADR-0012): exceção individual com user_admin; regra global só super_admin.
+  apps_access: ['super_admin', 'user_admin'],
+  apps_global: ['super_admin'],
 };
 
 export function can(roles: readonly AdminRole[], perm: Permission): boolean {

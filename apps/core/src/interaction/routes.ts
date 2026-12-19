@@ -13,6 +13,7 @@ import {
   registrationSchema,
 } from '../identity/users.js';
 import { audit } from '../lib/audit.js';
+import { appAccessFor } from '../identity/app-access.js';
 import {
   createMfaChallenge,
   MFA_CODE_TTL_MINUTES,
@@ -168,6 +169,26 @@ export function registerInteractionRoutes(
     }
     const accountId = interaction.session?.accountId;
     if (!accountId) return finish(req, reply, { error: 'login_required' });
+    // Acesso por produto (ADR-0012): sem acesso, o app recebe access_denied e nenhum code.
+    const appKey = String(client.metadata().gamepro_application ?? '');
+    const access = await appAccessFor(db, accountId, appKey);
+    if (!access.allowed) {
+      await audit(db, {
+        actorUserId: accountId,
+        actorType: 'user',
+        action: 'auth.app_access',
+        targetType: 'application',
+        targetId: appKey,
+        outcome: 'denied',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+        metadata: { client_id: clientId, source: access.source },
+      });
+      return finish(req, reply, {
+        error: 'access_denied',
+        error_description: 'product access not enabled for this account',
+      });
+    }
     const details = interaction.prompt.details as {
       missingOIDCScope?: string[];
       missingOIDCClaims?: string[];

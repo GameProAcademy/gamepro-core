@@ -7,6 +7,7 @@ import type { SecretBox } from '../lib/secret-box.js';
 
 interface ClientRow {
   client_id: string;
+  application_key: string;
   client_type: 'public' | 'confidential';
   name: string;
   first_party: boolean;
@@ -38,6 +39,7 @@ function clientMetadata(
     response_types: ['code'],
     scope: row.allowed_scopes.join(' '),
     gamepro_first_party: row.first_party,
+    gamepro_application: row.application_key,
   };
   if (row.client_type === 'confidential' && row.secret_ciphertext) {
     return {
@@ -107,7 +109,7 @@ export function createAdapterClass(db: Db, box: SecretBox, opts: { allowLoopback
       if (this.#model === 'Client') {
         const row = await one<ClientRow>(
           db,
-          `select client_id, client_type, name, first_party, redirect_uris,
+          `select client_id, application_key, client_type, name, first_party, redirect_uris,
                   post_logout_redirect_uris, allowed_scopes, secret_ciphertext
              from oauth_clients where client_id = $1 and status = 'active'`,
           [id],

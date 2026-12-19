@@ -1467,4 +1467,118 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
   'Nada mudou.': { en: 'Nothing changed.', es: 'No cambió nada.', fr: "Rien n'a changé." },
   Verificação: { en: 'Verification', es: 'Verificación', fr: 'Vérification' },
   'E-mail pendente': { en: 'Email pending', es: 'Correo pendiente', fr: 'E-mail en attente' },
+  'Acesso aos produtos': {
+    en: 'Product access',
+    es: 'Acceso a los productos',
+    fr: 'Accès aux produits',
+  },
+  'Entrar num produto exige: produto ligado, exceção individual ou regra padrão. Plano pago é outra camada.':
+    {
+      en: 'Entering a product requires: product enabled, an individual exception or the default rule. Paid plans are a separate layer.',
+      es: 'Entrar en un producto requiere: producto activado, excepción individual o regla predeterminada. El plan de pago es otra capa.',
+      fr: "Accéder à un produit exige : produit activé, exception individuelle ou règle par défaut. L'abonnement payant est une autre couche.",
+      'pt-PT':
+        'Entrar num produto exige: produto ativo, exceção individual ou regra predefinida. O plano pago é outra camada.',
+    },
+  Liberado: { en: 'Allowed', es: 'Permitido', fr: 'Autorisé', 'pt-PT': 'Permitido' },
+  'Sem acesso': { en: 'No access', es: 'Sin acceso', fr: 'Sans accès' },
+  'produto desligado para todos': {
+    en: 'product disabled for everyone',
+    es: 'producto desactivado para todos',
+    fr: 'produit désactivé pour tous',
+    'pt-PT': 'produto desativado para todos',
+  },
+  'exceção individual: {reason}': {
+    en: 'individual exception: {reason}',
+    es: 'excepción individual: {reason}',
+    fr: 'exception individuelle : {reason}',
+  },
+  'regra padrão (produto reservado)': {
+    en: 'default rule (reserved product)',
+    es: 'regla predeterminada (producto reservado)',
+    fr: 'règle par défaut (produit réservé)',
+    'pt-PT': 'regra predefinida (produto reservado)',
+  },
+  'regra padrão': {
+    en: 'default rule',
+    es: 'regla predeterminada',
+    fr: 'règle par défaut',
+    'pt-PT': 'regra predefinida',
+  },
+  'Regra padrão': {
+    en: 'Default rule',
+    es: 'Regla predeterminada',
+    fr: 'Règle par défaut',
+    'pt-PT': 'Regra predefinida',
+  },
+  Liberar: { en: 'Allow', es: 'Permitir', fr: 'Autoriser', 'pt-PT': 'Permitir' },
+  Bloquear: { en: 'Block', es: 'Bloquear', fr: 'Bloquer' },
+  'Salvar acesso': {
+    en: 'Save access',
+    es: 'Guardar acceso',
+    fr: "Enregistrer l'accès",
+    'pt-PT': 'Guardar acesso',
+  },
+  Ligado: { en: 'Enabled', es: 'Activado', fr: 'Activé', 'pt-PT': 'Ativo' },
+  Reservado: { en: 'Reserved', es: 'Reservado', fr: 'Réservé' },
+  Desligado: { en: 'Disabled', es: 'Desactivado', fr: 'Désactivé', 'pt-PT': 'Desativado' },
+  Produtos: { en: 'Products', es: 'Productos', fr: 'Produits' },
+  'Ligado + acesso padrão: toda conta ativa entra. Reservado: só quem tiver exceção individual. Desligado: ninguém entra.':
+    {
+      en: 'Enabled + default access: every active account gets in. Reserved: only accounts with an individual exception. Disabled: nobody gets in.',
+      es: 'Activado + acceso predeterminado: toda cuenta activa entra. Reservado: solo quien tenga una excepción individual. Desactivado: nadie entra.',
+      fr: "Activé + accès par défaut : tout compte actif entre. Réservé : seulement les comptes avec une exception individuelle. Désactivé : personne n'entre.",
+      'pt-PT':
+        'Ativo + acesso predefinido: toda conta ativa entra. Reservado: só quem tiver exceção individual. Desativado: ninguém entra.',
+    },
+  'Exceções individuais: {n}': {
+    en: 'Individual exceptions: {n}',
+    es: 'Excepciones individuales: {n}',
+    fr: 'Exceptions individuelles : {n}',
+  },
+  'Acesso padrão para novas e atuais contas': {
+    en: 'Default access for new and existing accounts',
+    es: 'Acceso predeterminado para cuentas nuevas y actuales',
+    fr: 'Accès par défaut pour les comptes nouveaux et existants',
+    'pt-PT': 'Acesso predefinido para contas novas e atuais',
+  },
+  Sim: { en: 'Yes', es: 'Sí', fr: 'Oui' },
+  Não: { en: 'No', es: 'No', fr: 'Non' },
+  'Salvar regra': {
+    en: 'Save rule',
+    es: 'Guardar regla',
+    fr: 'Enregistrer la règle',
+    'pt-PT': 'Guardar regra',
+  },
+  'Histórico das regras': {
+    en: 'Rule history',
+    es: 'Historial de reglas',
+    fr: 'Historique des règles',
+  },
+  'Escolha o estado e informe o motivo.': {
+    en: 'Choose the status and give a reason.',
+    es: 'Elige el estado e indica el motivo.',
+    fr: "Choisissez l'état et indiquez le motif.",
+  },
+  'Produto desconhecido.': {
+    en: 'Unknown product.',
+    es: 'Producto desconocido.',
+    fr: 'Produit inconnu.',
+  },
+  'Regra do produto atualizada.': {
+    en: 'Product rule updated.',
+    es: 'Regla del producto actualizada.',
+    fr: 'Règle du produit mise à jour.',
+  },
+  'Escolha o acesso e informe o motivo.': {
+    en: 'Choose the access and give a reason.',
+    es: 'Elige el acceso e indica el motivo.',
+    fr: "Choisissez l'accès et indiquez le motif.",
+  },
+  'Acesso ao produto atualizado.': {
+    en: 'Product access updated.',
+    es: 'Acceso al producto actualizado.',
+    fr: 'Accès au produit mis à jour.',
+  },
+  Estado: { en: 'Status', es: 'Estado', fr: 'État' },
 };
