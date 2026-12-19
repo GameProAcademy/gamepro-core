@@ -98,6 +98,31 @@ describe('Apps OAuth', () => {
     expect(s2.length).toBeGreaterThan(30);
     expect(s2).not.toBe(secret);
 
+    // editar saída: back-channel e post-logout
+    const ed = await post(b, `${PAGE}/academy-test/logout`, {
+      _csrf: await csrf(b),
+      postLogoutRedirectUris: 'https://academy.example.com/bye',
+      backchannelLogoutUri: 'https://academy.example.com/api/bc2',
+    });
+    expect(ed.status).toBe(303);
+    const [u] = await h.db.query<{
+      post_logout_redirect_uris: string[];
+      backchannel_logout_uri: string;
+    }>(
+      `select post_logout_redirect_uris, backchannel_logout_uri from oauth_clients where client_id = 'academy-test'`,
+    );
+    expect(u?.post_logout_redirect_uris).toEqual(['https://academy.example.com/bye']);
+    expect(u?.backchannel_logout_uri).toBe('https://academy.example.com/api/bc2');
+    const bad = await post(b, `${PAGE}/academy-test/logout`, {
+      _csrf: await csrf(b),
+      backchannelLogoutUri: 'http://evil.example.com/bc',
+    });
+    expect(bad.status).toBe(303);
+    const [u2] = await h.db.query<{ backchannel_logout_uri: string }>(
+      `select backchannel_logout_uri from oauth_clients where client_id = 'academy-test'`,
+    );
+    expect(u2?.backchannel_logout_uri).toBe('https://academy.example.com/api/bc2');
+
     // desativar
     const dis = await post(b, `${PAGE}/academy-test/status`, {
       _csrf: await csrf(b),

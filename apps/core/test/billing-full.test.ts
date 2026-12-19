@@ -466,7 +466,7 @@ describe('catálogo, checkout, portal e conta automática', () => {
       password: 'nova senha segura 123',
     });
     const page = await (await b.request('/account/subscription')).text();
-    expect(page).toContain('CS2 PRO');
+    expect(page).toContain('CS2 INSIGHTS');
     expect(await lastMail('nuevo@example.com', 'billing_subscription_started')).toBeDefined();
   });
 

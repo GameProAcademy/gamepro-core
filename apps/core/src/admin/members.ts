@@ -21,7 +21,12 @@ import { z } from 'zod';
 import { sendVerificationEmail } from '../account/routes.js';
 import { sessionUser } from '../billing/account-routes.js';
 import { effectiveEntitlements } from '../billing/entitlements.js';
-import { createClient, rotateClientSecret, newClientSchema } from '../identity/clients.js';
+import {
+  createClient,
+  rotateClientSecret,
+  newClientSchema,
+  redirectUriAllowed,
+} from '../identity/clients.js';
 import { globalLogout, productLogout } from '../identity/global-logout.js';
 import {
   listAppAccess,
@@ -1109,6 +1114,14 @@ ${hudCard(
 <td class="when">${c.redirect_uris.map((u) => e(u)).join('<br>')}${c.backchannel_logout_uri ? `<br><span class="hint">${a('Logout:')} ${e(c.backchannel_logout_uri)}</span>` : ''}</td>
 <td>${c.status === 'active' ? `<span class="badge badge-ok">${a('Ativo')}</span>` : `<span class="badge badge-warn">${a('Desativado')}</span>`}</td>
 <td><form method="post" action="${BASE}/clients/${e(c.client_id)}/status">${hidden(s)}<input type="hidden" name="status" value="${c.status === 'active' ? 'disabled' : 'active'}"><button class="btn btn-ghost" type="submit">${c.status === 'active' ? a('Desativar') : a('Ativar')}</button></form>
+${
+  c.client_id === 'gamepro-account'
+    ? ''
+    : `<details class="client-edit"><summary>${a('Editar saída')}</summary><form class="form-grid" method="post" action="${BASE}/clients/${e(c.client_id)}/logout">${hidden(s)}
+<div class="field grow"><label for="post-${e(c.client_id)}">${a('Depois de sair (um por linha)')}</label><textarea id="post-${e(c.client_id)}" name="postLogoutRedirectUris" rows="2">${c.post_logout_redirect_uris.map((u) => e(u)).join('\n')}</textarea></div>
+<div class="field grow"><label for="bc-${e(c.client_id)}">${a('Back-channel logout (https)')}</label><input id="bc-${e(c.client_id)}" name="backchannelLogoutUri" type="url" value="${e(c.backchannel_logout_uri ?? '')}"></div>
+<div class="form-actions"><button class="btn" type="submit">${a('Salvar')}</button></div></form></details>`
+}
 ${c.client_type === 'confidential' ? `<form method="post" action="${BASE}/clients/${e(c.client_id)}/rotate" data-confirm="${e(a('Gerar um segredo novo? O antigo para de funcionar na hora.'))}">${hidden(s)}<button class="btn btn-ghost" type="submit">${a('Novo segredo')}</button></form>` : ''}</td></tr>`,
           )
           .join('')}</tbody></table></div>`
@@ -1211,6 +1224,44 @@ ${hudCard(a('Novo client'), form, { icon: 'bolt' })}`;
       });
       reply.header('cache-control', 'no-store');
       return page(reply, 200, 'clients', a('Apps OAuth'), secretBox(id, secret));
+    },
+  );
+
+  app.post(
+    `${BASE}/clients/:id/logout`,
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const g = await guardPost(req, reply, 'clients_manage');
+      if (!g) return reply;
+      const id = String((req.params as { id?: unknown }).id ?? '');
+      const post = lines(g.body.postLogoutRedirectUris);
+      const bc = String(g.body.backchannelLogoutUri ?? '').trim();
+      if (
+        !post.every((u) => redirectUriAllowed(u, false)) ||
+        (bc && !redirectUriAllowed(bc, false))
+      ) {
+        return back(reply, `${BASE}/clients`, {
+          err: a('Dados inválidos: confira o ID, o produto e os endereços https.'),
+        });
+      }
+      const rows = await db.query(
+        `update oauth_clients set post_logout_redirect_uris = $2, backchannel_logout_uri = $3, updated_at = now()
+          where client_id = $1 and client_id <> 'gamepro-account' returning client_id`,
+        [id, post, bc || null],
+      );
+      if (!rows.length) return back(reply, `${BASE}/clients`, { err: a('Client não encontrado.') });
+      await audit(db, {
+        actorUserId: g.s.user.id,
+        actorType: 'admin',
+        action: 'admin.clients.logout_uris',
+        targetType: 'oauth_client',
+        targetId: id,
+        outcome: 'success',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+        metadata: { post_logout_redirect_uris: post, backchannel: bc || null },
+      });
+      return back(reply, `${BASE}/clients`, { ok: a('Client atualizado.') });
     },
   );
 

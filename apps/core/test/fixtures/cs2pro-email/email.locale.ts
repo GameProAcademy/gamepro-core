@@ -15,11 +15,11 @@
  * `resolveEmailLocale`.
  */
 
-export const EMAIL_LOCALES = ["pt-BR", "pt-PT", "en", "es", "fr"] as const;
+export const EMAIL_LOCALES = ['pt-BR', 'pt-PT', 'en', 'es', 'fr'] as const;
 
 export type EmailLocale = (typeof EMAIL_LOCALES)[number];
 
-export const DEFAULT_EMAIL_LOCALE: EmailLocale = "pt-BR";
+export const DEFAULT_EMAIL_LOCALE: EmailLocale = 'pt-BR';
 
 function isEmailLocale(value: string): value is EmailLocale {
   return (EMAIL_LOCALES as readonly string[]).includes(value);
@@ -28,17 +28,17 @@ function isEmailLocale(value: string): value is EmailLocale {
 /** Maps any BCP-47-ish tag onto a supported locale. Returns null when unknown. */
 export function normalizeEmailLocale(value: string | null | undefined): EmailLocale | null {
   if (!value) return null;
-  const tag = value.trim().replace("_", "-");
+  const tag = value.trim().replace('_', '-');
   if (tag.length === 0) return null;
   if (isEmailLocale(tag)) return tag;
 
   const lower = tag.toLowerCase();
-  const [language, region] = lower.split("-");
+  const [language, region] = lower.split('-');
 
-  if (language === "pt") return region === "pt" ? "pt-PT" : "pt-BR";
-  if (language === "en") return "en";
-  if (language === "es") return "es";
-  if (language === "fr") return "fr";
+  if (language === 'pt') return region === 'pt' ? 'pt-PT' : 'pt-BR';
+  if (language === 'en') return 'en';
+  if (language === 'es') return 'es';
+  if (language === 'fr') return 'fr';
   return null;
 }
 
@@ -47,31 +47,31 @@ export function normalizeEmailLocale(value: string | null | undefined): EmailLoc
  * Deliberately small: guessing wrong is worse than defaulting.
  */
 const COUNTRY_LANGUAGE: Record<string, EmailLocale> = {
-  BR: "pt-BR",
-  PT: "pt-PT",
-  AO: "pt-PT",
-  MZ: "pt-PT",
-  US: "en",
-  GB: "en",
-  CA: "en",
-  AU: "en",
-  IE: "en",
-  NZ: "en",
-  ES: "es",
-  MX: "es",
-  AR: "es",
-  CL: "es",
-  CO: "es",
-  PE: "es",
-  UY: "es",
-  PY: "es",
-  BO: "es",
-  EC: "es",
-  VE: "es",
-  FR: "fr",
-  BE: "fr",
-  LU: "fr",
-  MC: "fr",
+  BR: 'pt-BR',
+  PT: 'pt-PT',
+  AO: 'pt-PT',
+  MZ: 'pt-PT',
+  US: 'en',
+  GB: 'en',
+  CA: 'en',
+  AU: 'en',
+  IE: 'en',
+  NZ: 'en',
+  ES: 'es',
+  MX: 'es',
+  AR: 'es',
+  CL: 'es',
+  CO: 'es',
+  PE: 'es',
+  UY: 'es',
+  PY: 'es',
+  BO: 'es',
+  EC: 'es',
+  VE: 'es',
+  FR: 'fr',
+  BE: 'fr',
+  LU: 'fr',
+  MC: 'fr',
 };
 
 export interface EmailLocaleSignals {

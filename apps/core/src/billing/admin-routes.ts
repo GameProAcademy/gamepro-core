@@ -1111,7 +1111,7 @@ ${hudCard(
     const cat = can(s.roles, 'catalog');
     const mode = livemode ? 'Live' : a('Teste');
     const appOptions: [string, string][] = [
-      ['cs2pro', 'CS2 PRO'],
+      ['cs2pro', 'CS2 INSIGHTS'],
       ['academy', 'Academy'],
       ['community', 'Community'],
     ];
@@ -1976,7 +1976,7 @@ ${field(
     'g-app',
     'app',
     [
-      ['cs2pro', 'CS2 PRO'],
+      ['cs2pro', 'CS2 INSIGHTS'],
       ['academy', 'Academy'],
       ['community', 'Community'],
     ],
