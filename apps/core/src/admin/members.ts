@@ -21,6 +21,12 @@ import { z } from 'zod';
 import { sendVerificationEmail } from '../account/routes.js';
 import { sessionUser } from '../billing/account-routes.js';
 import { effectiveEntitlements } from '../billing/entitlements.js';
+import {
+  listAppAccess,
+  setAppAccess,
+  setProductRule,
+  type LaunchStatus,
+} from '../identity/app-access.js';
 import { toCsv } from '../billing/metrics.js';
 import { can, rolesOf, type AdminRole, type Permission } from '../billing/rbac.js';
 import type { Db, SqlParam } from '../db/db.js';
@@ -189,7 +195,7 @@ export function registerMembersAdmin(
   function page(
     reply: FastifyReply,
     code: number,
-    active: 'admin' | 'members',
+    active: 'admin' | 'members' | 'products',
     title: string,
     body: string,
   ) {
@@ -702,6 +708,8 @@ ${hudCard(
       [u.id],
     );
     const ents = await effectiveEntitlements(db, u.id);
+    const products = await listAppAccess(db, u.id);
+    const manageApps = can(s.roles, 'apps_access');
     const history = await db.query<{
       occurred_at: string;
       action: string;
@@ -852,6 +860,32 @@ ${hudCard(
   { icon: 'link', tag: 'LOADOUT' },
 )}
 ${hudCard(
+  a('Acesso aos produtos'),
+  `<p class="hint">${a('Entrar num produto exige: produto ligado, exceção individual ou regra padrão. Plano pago é outra camada.')}</p>
+  <ul class="timeline">${products
+    .map(
+      (p) =>
+        `<li${p.allowed ? '' : ' class="fail"'}><span><strong>${e(p.name)}</strong> · ${p.allowed ? `<span class="badge badge-ok">${a('Liberado')}</span>` : `<span class="badge badge-warn">${a('Sem acesso')}</span>`}</span><span class="hint">${e(
+          p.source === 'global_disabled'
+            ? a('produto desligado para todos')
+            : p.source === 'override'
+              ? a('exceção individual: {reason}', { reason: p.override_reason ?? '' })
+              : p.launch_status === 'reserved'
+                ? a('regra padrão (produto reservado)')
+                : a('regra padrão'),
+        )}</span>${
+          manageApps && canAct
+            ? `<form class="form-grid" method="post" action="${BASE}/members/${e(u.public_id)}/app-access">${hidden(s)}<input type="hidden" name="app" value="${e(p.app_key)}">
+  <div class="field"><label for="ac-${e(p.app_key)}">${a('Acesso')}</label><select id="ac-${e(p.app_key)}" name="choice"><option value="default"${p.override_allowed === null ? ' selected' : ''}>${a('Regra padrão')}</option><option value="allow"${p.override_allowed === true ? ' selected' : ''}>${a('Liberar')}</option><option value="deny"${p.override_allowed === false ? ' selected' : ''}>${a('Bloquear')}</option></select></div>
+  <div class="field"><label for="ar-${e(p.app_key)}">${a('Motivo')}</label><input id="ar-${e(p.app_key)}" name="reason" required maxlength="500"></div>
+  <div class="form-actions"><button class="btn btn-ghost" type="submit">${a('Salvar acesso')}</button></div></form>`
+            : ''
+        }</li>`,
+    )
+    .join('')}</ul>`,
+  { icon: 'link', tag: 'ACCESS' },
+)}
+${hudCard(
   a('Histórico de acesso'),
   history.length
     ? `<ul class="timeline">${history.map((h) => `<li class="${h.outcome === 'success' ? '' : 'fail'}"><time>${dt(h.occurred_at)}</time><span>${e(actionLabel(h.action))} · ${h.outcome === 'success' ? 'ok' : h.outcome === 'denied' ? a('negado') : a('falha')}</span><span class="${ips ? 'ip' : 'hint'}">${ips && h.ip ? e(h.ip) : ''}</span></li>`).join('')}</ul>`
@@ -874,6 +908,104 @@ ${hudCard(
 <a class="btn btn-ghost" href="${BASE}/members">${a('← Voltar para a lista')}</a>`;
     return page(reply, 200, 'members', u.display_name, body);
   });
+
+  // ───────────────────────── Produtos (regra global) ─────────────────────────
+  app.get(`${BASE}/products`, async (req, reply) => {
+    const s = await guard(req, reply, 'apps_global');
+    if (!s) return reply;
+    const rows = await db.query<{
+      app_key: string;
+      name: string;
+      launch_status: LaunchStatus;
+      default_access: boolean;
+      overrides: number;
+    }>(
+      `select a.app_key, a.name, a.launch_status, a.default_access,
+              (select count(*)::int from user_app_access o where o.app_key = a.app_key) as overrides
+         from billing_applications a order by a.sort_order, a.app_key`,
+    );
+    const history = await db.query<{
+      app_key: string;
+      previous: Record<string, unknown>;
+      next: Record<string, unknown>;
+      reason: string;
+      occurred_at: string;
+      actor: string | null;
+    }>(
+      `select h.app_key, h.previous, h.next, h.reason, h.occurred_at,
+              (select p.display_name from user_profiles p where p.user_id = h.actor_id) as actor
+         from application_settings_history h order by h.occurred_at desc limit 30`,
+    );
+    const statusLabel = (st: LaunchStatus) =>
+      st === 'enabled' ? a('Ligado') : st === 'reserved' ? a('Reservado') : a('Desligado');
+    const body = `${hudHead(`${a('Administração')} // ${a('Produtos')}`, a('Acesso aos produtos'))}${flash(req)}
+<p class="hint">${a('Ligado + acesso padrão: toda conta ativa entra. Reservado: só quem tiver exceção individual. Desligado: ninguém entra.')}</p>
+${rows
+  .map((r) =>
+    hudCard(
+      `${e(r.name)} · ${statusLabel(r.launch_status)}`,
+      `<p class="hint">${a('Exceções individuais: {n}', { n: r.overrides })}</p>
+<form class="form-grid" method="post" action="${BASE}/products/${e(r.app_key)}">${hidden(s)}
+  <div class="field"><label for="st-${e(r.app_key)}">${a('Estado')}</label><select id="st-${e(r.app_key)}" name="status">${(['enabled', 'reserved', 'disabled'] as const).map((st) => `<option value="${st}"${st === r.launch_status ? ' selected' : ''}>${statusLabel(st)}</option>`).join('')}</select></div>
+  <div class="field"><label for="df-${e(r.app_key)}">${a('Acesso padrão para novas e atuais contas')}</label><select id="df-${e(r.app_key)}" name="default"><option value="yes"${r.default_access ? ' selected' : ''}>${a('Sim')}</option><option value="no"${r.default_access ? '' : ' selected'}>${a('Não')}</option></select></div>
+  <div class="field"><label for="rs-${e(r.app_key)}">${a('Motivo')}</label><input id="rs-${e(r.app_key)}" name="reason" required maxlength="500"></div>
+  <div class="form-actions"><button class="btn btn-ghost" type="submit">${a('Salvar regra')}</button></div></form>`,
+      { icon: 'layers' },
+    ),
+  )
+  .join('')}
+${hudCard(
+  a('Histórico das regras'),
+  history.length
+    ? `<ul class="timeline">${history.map((h) => `<li><time>${dt(h.occurred_at)}</time><span>${e(h.app_key)} · ${e(JSON.stringify(h.previous))} → ${e(JSON.stringify(h.next))} · ${e(h.reason)}</span><span class="hint">${e(h.actor ?? '')}</span></li>`).join('')}</ul>`
+    : `<p class="hint">${a('Sem registros.')}</p>`,
+  { icon: 'shield', tag: 'AUDIT' },
+)}`;
+    await adminAudit(s, req, 'admin.products.view', 'products', 'success');
+    return page(reply, 200, 'products', a('Produtos'), body);
+  });
+
+  const ruleSchema = z.object({
+    status: z.enum(['enabled', 'reserved', 'disabled']),
+    default: z.enum(['yes', 'no']),
+    reason: z.string().trim().min(1).max(500),
+  });
+  app.post(
+    `${BASE}/products/:app`,
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const g = await guardPost(req, reply, 'apps_global');
+      if (!g) return reply;
+      const appKey = String((req.params as { app?: unknown }).app ?? '');
+      const parsed = ruleSchema.safeParse(g.body);
+      if (!parsed.success)
+        return back(reply, `${BASE}/products`, { err: a('Escolha o estado e informe o motivo.') });
+      try {
+        const r = await setProductRule(db, {
+          appKey,
+          launchStatus: parsed.data.status,
+          defaultAccess: parsed.data.default === 'yes',
+          reason: parsed.data.reason,
+          actorId: g.s.user.id,
+        });
+        if (!r.changed) return back(reply, `${BASE}/products`, { err: a('Nada mudou.') });
+      } catch {
+        return back(reply, `${BASE}/products`, { err: a('Produto desconhecido.') });
+      }
+      await audit(db, {
+        actorUserId: g.s.user.id,
+        actorType: 'admin',
+        action: 'admin.products.rule',
+        targetType: 'application',
+        targetId: appKey,
+        outcome: 'success',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+        metadata: { ...parsed.data },
+      });
+      return back(reply, `${BASE}/products`, { ok: a('Regra do produto atualizada.') });
+    },
+  );
 
   // ───────────────────────── Ações ─────────────────────────
   type Handler = (ctx: {
@@ -1040,6 +1172,37 @@ ${hudCard(
       ],
     });
     return { ok: a('Perfil atualizado.') };
+  });
+
+  const accessSchema = z.object({
+    app: z.string().regex(/^[a-z0-9][a-z0-9_-]{1,31}$/),
+    choice: z.enum(['default', 'allow', 'deny']),
+    reason: z.string().trim().min(1).max(500),
+  });
+  action('app-access', 'apps_access', async ({ s, u, body, req }) => {
+    const parsed = accessSchema.safeParse(body);
+    if (!parsed.success) return { err: a('Escolha o acesso e informe o motivo.') };
+    let r: Awaited<ReturnType<typeof setAppAccess>>;
+    try {
+      r = await setAppAccess(db, {
+        userId: u.id,
+        appKey: parsed.data.app,
+        choice: parsed.data.choice,
+        reason: parsed.data.reason,
+        actorId: s.user.id,
+      });
+    } catch {
+      return { err: a('Produto desconhecido.') };
+    }
+    if (!r.changed) return { err: a('Nada mudou.') };
+    // Tirar o acesso encerra as sessões: tokens do produto param de renovar na hora (findAccount).
+    await adminAudit(s, req, 'admin.member.app-access', u.id, 'success', {
+      app: parsed.data.app,
+      previous: r.previous,
+      next: r.next,
+      reason: parsed.data.reason,
+    });
+    return { ok: a('Acesso ao produto atualizado.') };
   });
 
   // Nota: suporte (users_view) também anota, inclusive em contas da equipe.

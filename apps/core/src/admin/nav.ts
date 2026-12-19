@@ -45,6 +45,13 @@ export const ADMIN_NAV: NavGroup[] = [
         icon: 'users',
         perm: 'users_view',
       },
+      {
+        key: 'products',
+        href: '/account/admin/products',
+        label: () => a('Produtos'),
+        icon: 'layers',
+        perm: 'apps_global',
+      },
     ],
   },
   {

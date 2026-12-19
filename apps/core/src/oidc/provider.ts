@@ -7,6 +7,7 @@ import Provider, {
 import type { Db } from '../db/db.js';
 import { loopbackRedirectsAllowed, type Env } from '../env.js';
 import { findUserById } from '../identity/users.js';
+import { appAccessFor } from '../identity/app-access.js';
 import type { SecretBox } from '../lib/secret-box.js';
 import { createAdapterClass } from './adapter.js';
 import { escapeHtml, statePage } from '../interaction/html.js';
@@ -56,12 +57,27 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
       profile: ['name', 'locale', 'country'],
     },
     extraClientMetadata: {
-      properties: ['gamepro_first_party'],
+      properties: ['gamepro_first_party', 'gamepro_application'],
       validator(_ctx, key, value) {
         if (key === 'gamepro_first_party' && typeof value !== 'boolean') {
           throw new Error('gamepro_first_party deve ser booleano');
         }
+        if (key === 'gamepro_application' && typeof value !== 'string') {
+          throw new Error('gamepro_application deve ser texto');
+        }
       },
+    },
+    // Acesso por produto (ADR-0012): sem acesso, o grant existente é ignorado e a interação de
+    // consentimento recusa com `access_denied` (interaction/routes.ts). Nenhum code é emitido.
+    async loadExistingGrant(ctx) {
+      const accountId = ctx.oidc.session?.accountId;
+      const client = ctx.oidc.client;
+      if (!accountId || !client) return undefined;
+      const app = String(client.metadata().gamepro_application ?? '');
+      if (!(await appAccessFor(db, accountId, app)).allowed) return undefined;
+      const grantId =
+        ctx.oidc.result?.consent?.grantId ?? ctx.oidc.session?.grantIdFor(client.clientId);
+      return grantId ? ctx.oidc.provider.Grant.find(grantId) : undefined;
     },
     cookies: {
       keys: env.COOKIE_KEYS.split(',').map((k) => k.trim()),
@@ -125,9 +141,17 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
     clientBasedCORS(_ctx, origin, client) {
       return client.redirectUris?.some((uri) => new URL(uri).origin === origin) ?? false;
     },
-    async findAccount(_ctx, sub) {
+    async findAccount(ctx, sub) {
       const user = await findUserById(db, sub);
       if (!user || user.status !== 'active') return undefined;
+      // Produto desligado para a conta: refresh e userinfo param de funcionar na hora (a revogação
+      // central não depende de o token expirar). Na autorização, quem decide é loadExistingGrant.
+      const route = ctx.oidc?.route;
+      const client = ctx.oidc?.client;
+      if (client && (route === 'token' || route === 'userinfo')) {
+        const app = String(client.metadata().gamepro_application ?? '');
+        if (!(await appAccessFor(db, user.id, app)).allowed) return undefined;
+      }
       return {
         accountId: user.id,
         claims: () => ({
