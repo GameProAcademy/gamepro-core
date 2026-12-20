@@ -54,6 +54,8 @@ export async function sendVerificationEmail(
   });
 }
 
+import { returnTargetFor } from '../interaction/return-to.js';
+
 export function registerAccountRoutes(
   app: FastifyInstance,
   db: Db,
@@ -132,6 +134,7 @@ ${primaryButton(t(locale, 'verifySubmit'))}
           kind: 'success',
           heading: t(locale, 'verifyDone'),
           lead: t(locale, 'verifyDoneLead'),
+          returnTo: await returnTargetFor(db, req),
         }),
       );
     },
@@ -320,6 +323,8 @@ ${primaryButton(t(locale, 'resetSubmit'))}
           kind: 'success',
           heading: t(locale, 'resetDone'),
           lead: t(locale, 'resetDoneLead'),
+          // Quem veio de uma plataforma volta para ela e entra com a senha nova.
+          returnTo: await returnTargetFor(db, req),
         }),
       );
     },

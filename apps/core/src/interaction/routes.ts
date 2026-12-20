@@ -56,6 +56,8 @@ import {
   termsCheck,
 } from './html.js';
 import { faceitMark } from '../ui/art.js';
+import { clearReturnCookie, returnCookie } from './return-to.js';
+import { ACCOUNT_CLIENT_ID } from '../account/panel.js';
 
 type Interaction = Awaited<ReturnType<Provider['interactionDetails']>>;
 type Mode = 'login' | 'register';
@@ -139,6 +141,8 @@ export function registerInteractionRoutes(
     legacy?: LegacyVerifier;
     /** Entrar com FACEIT (só quando FACEIT_CLIENT_ID/SECRET existem). */
     faceit?: FaceitClient;
+    /** Cookies `Secure` em produção. */
+    production?: boolean;
     /** Avisos às plataformas (cria a conta em cada uma no cadastro). */
     platformEvent?: (userId: string, type: 'account.provision') => Promise<void>;
   },
@@ -236,6 +240,10 @@ export function registerInteractionRoutes(
     if (details.missingOIDCScope) grant.addOIDCScope(details.missingOIDCScope.join(' '));
     if (details.missingOIDCClaims) grant.addOIDCClaims(details.missingOIDCClaims);
     const grantId = await grant.save();
+    // Login da plataforma concluído: não há mais para onde "voltar".
+    if (clientId !== ACCOUNT_CLIENT_ID) {
+      reply.header('set-cookie', clearReturnCookie(limits.production ?? false));
+    }
     return finish(req, reply, { consent: interaction.grantId ? {} : { grantId } });
   }
 
@@ -248,6 +256,11 @@ export function registerInteractionRoutes(
       return grantFirstPartyConsent(req, reply, interaction);
     }
     const mode: Mode = (req.query as { mode?: string }).mode === 'register' ? 'register' : 'login';
+    // Login pedido por uma plataforma: guarda qual, para voltar a ela se o caminho se perder.
+    const clientId = String(interaction.params.client_id ?? '');
+    if (clientId && clientId !== ACCOUNT_CLIENT_ID) {
+      reply.header('set-cookie', returnCookie(clientId, limits.production ?? false));
+    }
     return reply
       .type('text/html')
       .send(

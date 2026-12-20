@@ -1083,6 +1083,7 @@ ${hudCard(
     post_logout_redirect_uris: string[];
     backchannel_logout_uri: string | null;
     events_uri: string | null;
+    initiate_login_uri: string | null;
     allowed_scopes: string[];
     status: string;
   }
@@ -1100,7 +1101,7 @@ ${hudCard(
     if (!s) return reply;
     const rows = await db.query<ClientRow>(
       `select client_id, application_key, name, client_type, first_party, redirect_uris,
-              post_logout_redirect_uris, backchannel_logout_uri, events_uri, allowed_scopes, status
+              post_logout_redirect_uris, backchannel_logout_uri, events_uri, initiate_login_uri, allowed_scopes, status
          from oauth_clients order by status, application_key, client_id`,
     );
     const apps = await db.query<{ app_key: string; name: string }>(
@@ -1112,7 +1113,7 @@ ${hudCard(
             (
               c,
             ) => `<tr><td><strong>${e(c.name)}</strong><br><code>${e(c.client_id)}</code></td><td>${e(c.application_key)}</td><td>${e(c.client_type)}</td>
-<td class="when">${c.redirect_uris.map((u) => e(u)).join('<br>')}${c.backchannel_logout_uri ? `<br><span class="hint">${a('Logout:')} ${e(c.backchannel_logout_uri)}</span>` : ''}${c.events_uri ? `<br><span class="hint">${a('Eventos:')} ${e(c.events_uri)}</span>` : ''}</td>
+<td class="when">${c.redirect_uris.map((u) => e(u)).join('<br>')}${c.backchannel_logout_uri ? `<br><span class="hint">${a('Logout:')} ${e(c.backchannel_logout_uri)}</span>` : ''}${c.events_uri ? `<br><span class="hint">${a('Eventos:')} ${e(c.events_uri)}</span>` : ''}${c.initiate_login_uri ? `<br><span class="hint">${a('Voltar para:')} ${e(c.initiate_login_uri)}</span>` : ''}</td>
 <td>${c.status === 'active' ? `<span class="badge badge-ok">${a('Ativo')}</span>` : `<span class="badge badge-warn">${a('Desativado')}</span>`}</td>
 <td><form method="post" action="${BASE}/clients/${e(c.client_id)}/status">${hidden(s)}<input type="hidden" name="status" value="${c.status === 'active' ? 'disabled' : 'active'}"><button class="btn btn-ghost" type="submit">${c.status === 'active' ? a('Desativar') : a('Ativar')}</button></form>
 ${
@@ -1122,6 +1123,7 @@ ${
 <div class="field grow"><label for="post-${e(c.client_id)}">${a('Depois de sair (um por linha)')}</label><textarea id="post-${e(c.client_id)}" name="postLogoutRedirectUris" rows="2">${c.post_logout_redirect_uris.map((u) => e(u)).join('\n')}</textarea></div>
 <div class="field grow"><label for="bc-${e(c.client_id)}">${a('Back-channel logout (https)')}</label><input id="bc-${e(c.client_id)}" name="backchannelLogoutUri" type="url" value="${e(c.backchannel_logout_uri ?? '')}"></div>
 <div class="field grow"><label for="ev-${e(c.client_id)}">${a('Eventos de conta (https)')}</label><input id="ev-${e(c.client_id)}" name="eventsUri" type="url" value="${e(c.events_uri ?? '')}"></div>
+<div class="field grow"><label for="il-${e(c.client_id)}">${a('Início do login na plataforma (https)')}</label><input id="il-${e(c.client_id)}" name="initiateLoginUri" type="url" value="${e(c.initiate_login_uri ?? '')}"></div>
 <div class="form-actions"><button class="btn" type="submit">${a('Salvar')}</button></div></form></details>`
 }
 ${c.client_type === 'confidential' ? `<form method="post" action="${BASE}/clients/${e(c.client_id)}/rotate" data-confirm="${e(a('Gerar um segredo novo? O antigo para de funcionar na hora.'))}">${hidden(s)}<button class="btn btn-ghost" type="submit">${a('Novo segredo')}</button></form>` : ''}</td></tr>`,
@@ -1239,10 +1241,12 @@ ${hudCard(a('Novo client'), form, { icon: 'bolt' })}`;
       const post = lines(g.body.postLogoutRedirectUris);
       const bc = String(g.body.backchannelLogoutUri ?? '').trim();
       const ev = String(g.body.eventsUri ?? '').trim();
+      const il = String(g.body.initiateLoginUri ?? '').trim();
       if (
         !post.every((u) => redirectUriAllowed(u, false)) ||
         (bc && !redirectUriAllowed(bc, false)) ||
-        (ev && !redirectUriAllowed(ev, false))
+        (ev && !redirectUriAllowed(ev, false)) ||
+        (il && !redirectUriAllowed(il, false))
       ) {
         return back(reply, `${BASE}/clients`, {
           err: a('Dados inválidos: confira o ID, o produto e os endereços https.'),
@@ -1250,9 +1254,9 @@ ${hudCard(a('Novo client'), form, { icon: 'bolt' })}`;
       }
       const rows = await db.query(
         `update oauth_clients set post_logout_redirect_uris = $2, backchannel_logout_uri = $3,
-                events_uri = $4, updated_at = now()
+                events_uri = $4, initiate_login_uri = $5, updated_at = now()
           where client_id = $1 and client_id <> 'gamepro-account' returning client_id`,
-        [id, post, bc || null, ev || null],
+        [id, post, bc || null, ev || null, il || null],
       );
       if (!rows.length) return back(reply, `${BASE}/clients`, { err: a('Client não encontrado.') });
       await audit(db, {
@@ -1264,7 +1268,12 @@ ${hudCard(a('Novo client'), form, { icon: 'bolt' })}`;
         outcome: 'success',
         ip: req.ip,
         userAgent: req.headers['user-agent'] ?? null,
-        metadata: { post_logout_redirect_uris: post, backchannel: bc || null, events: ev || null },
+        metadata: {
+          post_logout_redirect_uris: post,
+          backchannel: bc || null,
+          events: ev || null,
+          initiate_login: il || null,
+        },
       });
       return back(reply, `${BASE}/clients`, { ok: a('Client atualizado.') });
     },
