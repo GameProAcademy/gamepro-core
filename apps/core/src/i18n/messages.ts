@@ -18,6 +18,10 @@ const pt_BR = {
   platformDeleting: 'Excluindo',
   platformDeleted: 'Excluída',
   platformActiveLead: 'Você entra nesta plataforma com o seu GamePro ID.',
+  platformDeleteBlocked:
+    'A plataforma não pôde excluir a conta agora (por exemplo, você é dono de um time). Resolva isso lá e tente de novo.',
+  platformConflict:
+    'Já existe nesta plataforma outra conta com o seu e-mail. Fale com o suporte para juntar as contas.',
   platformInactiveLead:
     'Conta inativa: você não entra nesta plataforma até reativar. Seus dados continuam lá.',
   platformDeletedLead:
@@ -241,6 +245,10 @@ const pt_PT: Messages = {
   platformDeleting: 'A eliminar',
   platformDeleted: 'Eliminada',
   platformActiveLead: 'Entra nesta plataforma com o seu GamePro ID.',
+  platformDeleteBlocked:
+    'A plataforma não conseguiu eliminar a conta agora (por exemplo, é dono de uma equipa). Resolva isso lá e tente novamente.',
+  platformConflict:
+    'Já existe nesta plataforma outra conta com o seu e-mail. Contacte o suporte para juntar as contas.',
   platformInactiveLead:
     'Conta inativa: não entra nesta plataforma até reativar. Os seus dados continuam lá.',
   platformDeletedLead:
@@ -432,6 +440,10 @@ const en: Messages = {
   platformDeleting: 'Deleting',
   platformDeleted: 'Deleted',
   platformActiveLead: 'You sign in to this platform with your GamePro ID.',
+  platformDeleteBlocked:
+    'The platform could not delete the account right now (for example, you own a team). Sort that out there and try again.',
+  platformConflict:
+    'This platform already has another account with your e-mail. Contact support to merge them.',
   platformInactiveLead:
     "Inactive account: you can't sign in to this platform until you reactivate it. Your data stays there.",
   platformDeletedLead:
@@ -654,6 +666,10 @@ const es: Messages = {
   platformDeleting: 'Eliminando',
   platformDeleted: 'Eliminada',
   platformActiveLead: 'Entras en esta plataforma con tu GamePro ID.',
+  platformDeleteBlocked:
+    'La plataforma no pudo eliminar la cuenta ahora (por ejemplo, eres dueño de un equipo). Resuélvelo allí e inténtalo de nuevo.',
+  platformConflict:
+    'Esta plataforma ya tiene otra cuenta con tu correo. Contacta con soporte para unirlas.',
   platformInactiveLead:
     'Cuenta inactiva: no entras en esta plataforma hasta reactivarla. Tus datos siguen allí.',
   platformDeletedLead:
@@ -878,6 +894,10 @@ const fr: Messages = {
   platformDeleting: 'Suppression',
   platformDeleted: 'Supprimée',
   platformActiveLead: 'Vous vous connectez à cette plateforme avec votre GamePro ID.',
+  platformDeleteBlocked:
+    'La plateforme n’a pas pu supprimer le compte pour l’instant (par exemple, vous êtes propriétaire d’une équipe). Réglez cela là-bas puis réessayez.',
+  platformConflict:
+    'Cette plateforme a déjà un autre compte avec votre e-mail. Contactez le support pour les fusionner.',
   platformInactiveLead:
     'Compte inactif : vous ne pouvez pas vous connecter à cette plateforme avant de le réactiver. Vos données restent.',
   platformDeletedLead:

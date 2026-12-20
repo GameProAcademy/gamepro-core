@@ -122,7 +122,9 @@ const FINAL_STATUS: Record<EventType, (result: string) => PlatformStatus> = {
   'account.reactivate': (r) =>
     r === 'active' || r === 'created' || r === 'already_linked' ? 'active' : 'provisioning',
   'account.deactivate': () => 'inactive',
-  'account.delete': (r) => (r === 'deleted' || r === 'not_found' ? 'deleted' : 'deleting'),
+  // "blocked": a plataforma recusou excluir (ex.: dono de um time); nada mudou lá.
+  'account.delete': (r) =>
+    r === 'deleted' || r === 'not_found' ? 'deleted' : r === 'blocked' ? 'active' : 'deleting',
 };
 
 /** Entrega os avisos vencidos. Devolve quantos foram entregues. */

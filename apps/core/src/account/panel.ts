@@ -538,7 +538,7 @@ ${hudCard(
         return hudCard(
           r.name,
           `<p data-platform="${escapeHtml(r.app_key)}" data-status="${escapeHtml(st ?? 'none')}">${statusBadge(locale, st)}</p>
-<p class="hint">${tr(st === 'inactive' ? 'platformInactiveLead' : st === 'deleted' ? 'platformDeletedLead' : 'platformActiveLead')}</p>
+<p class="hint">${tr(st === 'inactive' ? 'platformInactiveLead' : st === 'deleted' ? 'platformDeletedLead' : 'platformActiveLead')}</p>${st === 'active' && r.last_result === 'blocked' ? `<p class="alert alert-error" data-delete-blocked>${tr('platformDeleteBlocked')}</p>` : ''}${r.last_result === 'conflict' ? `<p class="alert alert-error">${tr('platformConflict')}</p>` : ''}
 ${actions}`,
           { icon: 'layers', tag: r.app_key.toUpperCase() },
         );

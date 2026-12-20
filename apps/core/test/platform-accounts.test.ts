@@ -23,6 +23,7 @@ let h: Harness;
 let product: Server;
 const received: { type: string; sub: string; aud: string; data: Record<string, unknown> }[] = [];
 let answer = 'created';
+let deleteAnswer = 'deleted';
 
 /** "code" = "<faceitId>|<email>|<verified 1/0>|<nick>". */
 const fake: FaceitClient = {
@@ -80,7 +81,7 @@ beforeAll(async () => {
             data: ev.data,
           });
           res.setHeader('content-type', 'application/json');
-          res.end(JSON.stringify({ result: ev.type === 'account.delete' ? 'deleted' : answer }));
+          res.end(JSON.stringify({ result: ev.type === 'account.delete' ? deleteAnswer : answer }));
         })
         .catch(() => {
           res.statusCode = 400;
@@ -239,6 +240,14 @@ describe('Minhas plataformas', () => {
     );
     expect(received.at(-1)).toMatchObject({ type: 'account.reactivate', sub: id });
     expect((await appAccessFor(h.db, id, 'cs2pro')).allowed).toBe(true);
+    // A plataforma pode recusar excluir (ex.: dono de um time): conta continua ativa, com aviso.
+    deleteAnswer = 'blocked';
+    await post('/account/platforms/cs2pro/delete', 'confirm=yes');
+    expect(await (await b.request('/account/platforms?lang=en')).text()).toContain(
+      'data-delete-blocked',
+    );
+    expect((await appAccessFor(h.db, id, 'cs2pro')).allowed).toBe(true);
+    deleteAnswer = 'deleted';
     // Excluir exige a confirmação.
     expect(location(await post('/account/platforms/cs2pro/delete'))).toContain('done=confirm');
     expect(location(await post('/account/platforms/cs2pro/delete', 'confirm=yes'))).toContain(
