@@ -56,7 +56,7 @@ import {
   termsCheck,
 } from './html.js';
 import { faceitMark } from '../ui/art.js';
-import { clearReturnCookie, returnCookie } from './return-to.js';
+import { clearReturnCookie, returnCookie, returnTargetFor } from './return-to.js';
 import { ACCOUNT_CLIENT_ID } from '../account/panel.js';
 
 type Interaction = Awaited<ReturnType<Provider['interactionDetails']>>;
@@ -156,22 +156,31 @@ export function registerInteractionRoutes(
     email = '',
     country?: string,
   ) => renderForm(uid, locale, appName, mode, error, email, country, Boolean(limits.faceit));
+  /**
+   * Tela de login vencida, já usada ou de outra aba (ex.: segundo clique em "Entrar"). Se o login
+   * começou numa plataforma, volta para ela e recomeça sozinho.
+   */
+  async function expired(req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply> {
+    const locale = resolveLocale(req.headers['accept-language']);
+    return reply
+      .code(400)
+      .type('text/html')
+      .send(
+        statePage({
+          locale,
+          kind: 'info',
+          heading: t(locale, 'errorTitle'),
+          lead: t(locale, 'sessionExpired'),
+          returnTo: await returnTargetFor(db, req),
+        }),
+      );
+  }
+
   async function load(req: FastifyRequest, reply: FastifyReply): Promise<Interaction | null> {
     try {
       return await provider.interactionDetails(req.raw, reply.raw);
     } catch {
-      const locale = resolveLocale(req.headers['accept-language']);
-      reply
-        .code(400)
-        .type('text/html')
-        .send(
-          statePage({
-            locale,
-            kind: 'info',
-            heading: t(locale, 'errorTitle'),
-            lead: t(locale, 'sessionExpired'),
-          }),
-        );
+      await expired(req, reply);
       return null;
     }
   }
@@ -251,7 +260,7 @@ export function registerInteractionRoutes(
     const { uid } = uidParams.parse(req.params);
     const interaction = await load(req, reply);
     if (!interaction) return reply;
-    if (interaction.uid !== uid) return reply.code(400).send();
+    if (interaction.uid !== uid) return expired(req, reply);
     if (interaction.prompt.name === 'consent') {
       return grantFirstPartyConsent(req, reply, interaction);
     }
@@ -283,7 +292,7 @@ export function registerInteractionRoutes(
     const interaction = await load(req, reply);
     if (!interaction) return reply;
     if (interaction.uid !== uid || interaction.prompt.name !== 'login') {
-      return reply.code(400).send();
+      return expired(req, reply);
     }
     const locale = localeOf(req, interaction);
     const parsed = loginSchema.safeParse(req.body);
@@ -496,8 +505,7 @@ export function registerInteractionRoutes(
     const { uid } = uidParams.parse(req.params);
     const interaction = await load(req, reply);
     if (!interaction) return reply;
-    if (interaction.uid !== uid || interaction.prompt.name !== 'login')
-      return reply.code(400).send();
+    if (interaction.uid !== uid || interaction.prompt.name !== 'login') return expired(req, reply);
     return reply.type('text/html').send(linkForm(uid, localeOf(req, interaction)));
   });
 
@@ -509,7 +517,7 @@ export function registerInteractionRoutes(
       const interaction = await load(req, reply);
       if (!interaction) return reply;
       if (interaction.uid !== uid || interaction.prompt.name !== 'login')
-        return reply.code(400).send();
+        return expired(req, reply);
       const locale = localeOf(req, interaction);
       const email = z
         .email()
@@ -637,7 +645,7 @@ export function registerInteractionRoutes(
       const interaction = await load(req, reply);
       if (!interaction) return reply;
       if (interaction.uid !== uid || interaction.prompt.name !== 'login') {
-        return reply.code(400).send();
+        return expired(req, reply);
       }
       const locale = localeOf(req, interaction);
       const parsed = registrationSchema.safeParse(req.body);
@@ -762,7 +770,7 @@ export function registerInteractionRoutes(
       const interaction = await load(req, reply);
       if (!interaction) return reply;
       if (interaction.uid !== uid || interaction.prompt.name !== 'login') {
-        return reply.code(400).send();
+        return expired(req, reply);
       }
       const { state, codeChallenge } = await createFaceitState(db, {
         purpose: 'login',
@@ -781,7 +789,7 @@ export function registerInteractionRoutes(
       const interaction = await load(req, reply);
       if (!interaction) return reply;
       if (interaction.uid !== uid || interaction.prompt.name !== 'login') {
-        return reply.code(400).send();
+        return expired(req, reply);
       }
       const locale = localeOf(req, interaction);
       const ticket = String((req.query as { t?: unknown }).t ?? '');
@@ -920,7 +928,7 @@ export function registerInteractionRoutes(
       const interaction = await load(req, reply);
       if (!interaction) return reply;
       if (interaction.uid !== uid || interaction.prompt.name !== 'login') {
-        return reply.code(400).send();
+        return expired(req, reply);
       }
       const locale = localeOf(req, interaction);
       const pending = await pendingFaceit(db, uid);
