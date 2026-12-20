@@ -31,6 +31,7 @@ import { SecretBox } from './lib/secret-box.js';
 import { migrationFiles, pendingMigrations } from './db/migrate.js';
 import { createProvider, isOidcPath } from './oidc/provider.js';
 import { audit } from './lib/audit.js';
+import { faceitHttpClient, type FaceitClient } from './identity/faceit.js';
 
 export interface CoreApp {
   app: FastifyInstance;
@@ -56,6 +57,8 @@ export interface BuildOptions {
   stripe?: StripeApi;
   /** Verificador de senha herdada (testes injetam um dublê; produção usa LEGACY_ACADEMY_*). */
   legacyVerifier?: LegacyVerifier;
+  /** Testes: cliente FACEIT falso (sem rede). */
+  faceitClient?: FaceitClient;
 }
 
 const versioned = (req: { query: unknown }) =>
@@ -228,7 +231,17 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
 
   const mail: MailConfig = mailConfigFromEnv(env);
   const mfaKey = deriveMfaKey(env.CLIENT_SECRET_ENCRYPTION_KEY);
+  const faceit =
+    opts.faceitClient ??
+    (env.FACEIT_CLIENT_ID && env.FACEIT_CLIENT_SECRET
+      ? faceitHttpClient({
+          clientId: env.FACEIT_CLIENT_ID,
+          clientSecret: env.FACEIT_CLIENT_SECRET,
+          redirectUri: new URL('/auth/faceit/callback', env.ISSUER).toString(),
+        })
+      : undefined);
   registerInteractionRoutes(app, provider, db, {
+    ...(faceit ? { faceit } : {}),
     loginRateLimit: opts.loginRateLimit ?? 10,
     issuer: env.ISSUER,
     mail,
@@ -241,7 +254,13 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
         : undefined),
   });
   await ensureAccountClient(db, env.ISSUER);
-  registerAccountPanel(app, provider, db, { issuer: env.ISSUER, mail, mfaKey, production });
+  registerAccountPanel(app, provider, db, {
+    issuer: env.ISSUER,
+    mail,
+    mfaKey,
+    production,
+    ...(faceit ? { faceit } : {}),
+  });
   const box = new SecretBox(env.CLIENT_SECRET_ENCRYPTION_KEY);
   const livemode = env.STRIPE_MODE === 'live';
   const rt: BillingRuntime = {

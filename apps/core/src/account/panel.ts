@@ -1,3 +1,9 @@
+import {
+  createFaceitState,
+  faceitLinkOf,
+  unlinkFaceit,
+  type FaceitClient,
+} from '../identity/faceit.js';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { LOCALE_COOKIE, safeNext } from '../lib/request-context.js';
 import { registerViewer } from '../admin/viewer.js';
@@ -67,7 +73,14 @@ export function registerAccountPanel(
   app: FastifyInstance,
   provider: Provider,
   db: Db,
-  opts: { issuer: string; mail: MailConfig; mfaKey: Buffer; production: boolean },
+  opts: {
+    issuer: string;
+    mail: MailConfig;
+    mfaKey: Buffer;
+    production: boolean;
+    /** FACEIT ligado ao GamePro ID (só quando configurado). */
+    faceit?: FaceitClient;
+  },
 ): void {
   const issuerOrigin = new URL(opts.issuer).origin;
 
@@ -243,6 +256,7 @@ ${hudCard(
     user: UserRecord,
     locale: Locale,
     notice?: { kind: 'error' | 'success'; key: MessageKey },
+    faceit?: { subject: string; nickname: string | null } | null,
   ): string {
     const tr = (k: MessageKey) => escapeHtml(t(locale, k));
     const action = user.mfa_email_enabled ? 'disable' : 'enable';
@@ -274,6 +288,22 @@ ${hudCard(
   </form>`,
   { icon: 'shield', tag: 'DEFUSE' },
 )}
+${
+  opts.faceit
+    ? hudCard(
+        t(locale, 'faceitTitle'),
+        `<p class="hint">${tr('faceitLead')}</p>
+  ${
+    faceit
+      ? `<p data-faceit-linked>${escapeHtml(t(locale, 'faceitLinkedAs', { nick: faceit.nickname ?? faceit.subject }))}</p>
+  <form method="post" action="/account/faceit/unlink?lang=${encodeURIComponent(locale)}"><button class="btn btn-ghost" type="submit">${tr('faceitUnlink')}</button></form>`
+      : `<p class="hint">${tr('faceitNone')}</p>
+  <a class="btn" href="/account/faceit/link" data-faceit-link>${tr('faceitLink')}</a>`
+  }`,
+        { icon: 'link', tag: 'FACEIT' },
+      )
+    : ''
+}
 ${hudCard(
   t(locale, 'password'),
   `<a class="btn btn-ghost" href="/account/password/forgot?lang=${encodeURIComponent(locale)}">${tr('changePasswordLink')}</a>`,
@@ -441,16 +471,64 @@ ${hudCard(
     },
   );
 
+  const FACEIT_NOTICES: Record<string, { kind: 'error' | 'success'; key: MessageKey }> = {
+    linked: { kind: 'success', key: 'faceitLinkedOk' },
+    already: { kind: 'success', key: 'faceitLinkedOk' },
+    taken: { kind: 'error', key: 'faceitTaken' },
+    other_linked: { kind: 'error', key: 'faceitOtherLinked' },
+    failed: { kind: 'error', key: 'faceitLinkFailed' },
+    unlinked: { kind: 'success', key: 'faceitUnlinkedOk' },
+  };
+
   app.get('/account/security', async (req, reply) => {
     const user = await requireUser(req, reply);
     if (!user) return reply;
     const locale = localeFor(req, user);
+    const code = (req.query as { faceit?: unknown }).faceit;
+    const notice = typeof code === 'string' ? FACEIT_NOTICES[code] : undefined;
+    const link = opts.faceit ? await faceitLinkOf(db, user.id) : null;
     return send(
       reply,
       200,
-      page(locale, 'security', t(locale, 'securityTitle'), security(user, locale)),
+      page(locale, 'security', t(locale, 'securityTitle'), security(user, locale, notice, link)),
     );
   });
+
+  app.get(
+    '/account/faceit/link',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      if (!opts.faceit) return reply.code(404).send();
+      const user = await requireUser(req, reply);
+      if (!user) return reply;
+      const { state, codeChallenge } = await createFaceitState(db, {
+        purpose: 'link',
+        userId: user.id,
+      });
+      return reply.redirect(opts.faceit.authorizeUrl(state, codeChallenge), 303);
+    },
+  );
+
+  app.post(
+    '/account/faceit/unlink',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      if (!opts.faceit) return reply.code(404).send();
+      const user = await requireUser(req, reply);
+      if (!user) return reply;
+      if (!sameOrigin(req)) return reply.code(403).send();
+      const removed = await unlinkFaceit(db, user.id);
+      await audit(db, {
+        actorUserId: user.id,
+        actorType: 'user',
+        action: 'auth.faceit_unlink',
+        outcome: removed ? 'success' : 'failure',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+      });
+      return reply.redirect('/account/security?faceit=unlinked', 303);
+    },
+  );
 
   const actionSchema = z.enum(['enable', 'disable']);
 

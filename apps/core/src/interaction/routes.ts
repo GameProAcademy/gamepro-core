@@ -13,6 +13,16 @@ import {
   registrationSchema,
 } from '../identity/users.js';
 import { audit } from '../lib/audit.js';
+import {
+  consumeFaceitState,
+  consumeFaceitTicket,
+  createFaceitState,
+  faceitAccountOf,
+  linkFaceit,
+  linkPendingFaceit,
+  resolveFaceitState,
+  type FaceitClient,
+} from '../identity/faceit.js';
 import type { LegacyVerifier } from '../identity/legacy-auth.js';
 import { appAccessFor } from '../identity/app-access.js';
 import {
@@ -53,6 +63,7 @@ function renderForm(
   error?: MessageKey,
   email = '',
   country?: string,
+  faceit = false,
 ): string {
   const tr = (k: MessageKey, v?: Record<string, string>) => escapeHtml(t(locale, k, v));
   const err = error ? alertBox('error', t(locale, error)) : '';
@@ -93,6 +104,7 @@ function renderForm(
      <p class="alt"><a href="/account/password/forgot?lang=${encodeURIComponent(locale)}">${tr('forgotLink')}</a> · <a href="${base}/link">${tr('linkRequest')}</a></p>
      <div class="divider">${tr('noAccount')}</div>
      <a class="btn btn-ghost" href="${base}?mode=register">${tr('createAccount')}</a>
+     ${faceit ? `<a class="btn btn-ghost" href="${base}/faceit" data-faceit-login>${tr('faceitSignIn')}</a>` : ''}
      <p class="alt"><a href="${base}/abort">${tr('cancel')}</a></p>`,
   });
 }
@@ -118,8 +130,19 @@ export function registerInteractionRoutes(
     mfaKey: Buffer;
     linkRateLimit: number;
     legacy?: LegacyVerifier;
+    /** Entrar com FACEIT (só quando FACEIT_CLIENT_ID/SECRET existem). */
+    faceit?: FaceitClient;
   },
 ): void {
+  const form = (
+    uid: string,
+    locale: Locale,
+    appName: string,
+    mode: Mode,
+    error?: MessageKey,
+    email = '',
+    country?: string,
+  ) => renderForm(uid, locale, appName, mode, error, email, country, Boolean(limits.faceit));
   async function load(req: FastifyRequest, reply: FastifyReply): Promise<Interaction | null> {
     try {
       return await provider.interactionDetails(req.raw, reply.raw);
@@ -219,7 +242,7 @@ export function registerInteractionRoutes(
     return reply
       .type('text/html')
       .send(
-        renderForm(
+        form(
           uid,
           localeOf(req, interaction),
           await appName(interaction),
@@ -265,8 +288,9 @@ export function registerInteractionRoutes(
       return reply
         .code(401)
         .type('text/html')
-        .send(renderForm(uid, locale, await appName(interaction), 'login', key, email));
+        .send(form(uid, locale, await appName(interaction), 'login', key, email));
     }
+    await linkPendingAfterSignIn(req, uid, result.user.id);
     if (result.user.mfa_email_enabled) {
       const sent = await sendSignInCode(
         result.user.id,
@@ -278,7 +302,7 @@ export function registerInteractionRoutes(
         return reply
           .code(429)
           .type('text/html')
-          .send(renderForm(uid, locale, await appName(interaction), 'login', 'mfaTooMany', email));
+          .send(form(uid, locale, await appName(interaction), 'login', 'mfaTooMany', email));
       }
       return reply.redirect(`/interaction/${encodeURIComponent(uid)}/mfa`, 303);
     }
@@ -607,7 +631,7 @@ export function registerInteractionRoutes(
           .code(422)
           .type('text/html')
           .send(
-            renderForm(
+            form(
               uid,
               locale,
               await appName(interaction),
@@ -657,7 +681,7 @@ export function registerInteractionRoutes(
           .code(422)
           .type('text/html')
           .send(
-            renderForm(
+            form(
               uid,
               locale,
               await appName(interaction),
@@ -667,9 +691,162 @@ export function registerInteractionRoutes(
             ),
           );
       }
+      await linkPendingAfterSignIn(req, uid, result.userId);
       return finish(req, reply, {
         login: { accountId: result.userId, remember: true, amr: ['pwd'] },
       });
+    },
+  );
+
+  /** Liga a conta FACEIT provada nesta mesma interação à conta que acabou de entrar (nunca por e-mail). */
+  async function linkPendingAfterSignIn(req: FastifyRequest, uid: string, userId: string) {
+    if (!limits.faceit) return;
+    const linked = await linkPendingFaceit(db, uid, userId);
+    if (!linked) return;
+    await audit(db, {
+      actorUserId: userId,
+      actorType: 'user',
+      action: 'auth.faceit_link',
+      outcome: linked === 'linked' || linked === 'already' ? 'success' : 'failure',
+      ip: req.ip,
+      userAgent: req.headers['user-agent'] ?? null,
+      metadata: { result: linked, via: 'sign_in' },
+    });
+  }
+
+  app.get(
+    '/interaction/:uid/faceit',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { uid } = uidParams.parse(req.params);
+      if (!limits.faceit) return reply.code(404).send();
+      const interaction = await load(req, reply);
+      if (!interaction) return reply;
+      if (interaction.uid !== uid || interaction.prompt.name !== 'login') {
+        return reply.code(400).send();
+      }
+      const { state, codeChallenge } = await createFaceitState(db, {
+        purpose: 'login',
+        interactionUid: uid,
+      });
+      return reply.redirect(limits.faceit.authorizeUrl(state, codeChallenge), 303);
+    },
+  );
+
+  app.get(
+    '/interaction/:uid/faceit/complete',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { uid } = uidParams.parse(req.params);
+      if (!limits.faceit) return reply.code(404).send();
+      const interaction = await load(req, reply);
+      if (!interaction) return reply;
+      if (interaction.uid !== uid || interaction.prompt.name !== 'login') {
+        return reply.code(400).send();
+      }
+      const locale = localeOf(req, interaction);
+      const ticket = String((req.query as { t?: unknown }).t ?? '');
+      const proven = ticket ? await consumeFaceitTicket(db, uid, ticket) : null;
+      if (!proven) {
+        return reply
+          .code(400)
+          .type('text/html')
+          .send(form(uid, locale, await appName(interaction), 'login', 'faceitFailed'));
+      }
+      const accountId = await faceitAccountOf(db, proven.subject);
+      const user = accountId ? await findUserById(db, accountId) : undefined;
+      await audit(db, {
+        actorUserId: user?.id ?? null,
+        actorType: 'user',
+        action: 'auth.login',
+        targetType: 'oauth_client',
+        targetId: String(interaction.params.client_id),
+        outcome: user && user.status === 'active' ? 'success' : 'failure',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+        metadata: { method: 'faceit', linked: Boolean(user) },
+      });
+      if (!user) {
+        // Conta FACEIT provada, mas ainda sem GamePro ID ligado: a pessoa entra (ou cria a conta) e a
+        // ligação é feita ao final, nesta mesma interação.
+        return reply
+          .type('text/html')
+          .send(form(uid, locale, await appName(interaction), 'login', 'faceitNotLinked'));
+      }
+      if (user.status !== 'active') {
+        return reply
+          .code(403)
+          .type('text/html')
+          .send(form(uid, locale, await appName(interaction), 'login', 'accountUnavailable'));
+      }
+      if (user.mfa_email_enabled) {
+        const sent = await sendSignInCode(user.id, user.email, user.preferred_locale, uid);
+        if (!sent) {
+          return reply
+            .code(429)
+            .type('text/html')
+            .send(form(uid, locale, await appName(interaction), 'login', 'mfaTooMany'));
+        }
+        return reply.redirect(`/interaction/${encodeURIComponent(uid)}/mfa`, 303);
+      }
+      return finish(req, reply, { login: { accountId: user.id, remember: true, amr: ['faceit'] } });
+    },
+  );
+
+  // Volta da FACEIT (endereço registrado no client "GamePro ID" da FACEIT).
+  app.get(
+    '/auth/faceit/callback',
+    { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      if (!limits.faceit) return reply.code(404).send();
+      const q = req.query as { code?: unknown; state?: unknown };
+      const state = typeof q.state === 'string' ? q.state : '';
+      const row = state ? await consumeFaceitState(db, state) : null;
+      if (!row) return reply.redirect('/account/login', 303);
+      const back =
+        row.purpose === 'login'
+          ? `/interaction/${encodeURIComponent(row.interaction_uid ?? '')}`
+          : '/account/security';
+      const code = typeof q.code === 'string' ? q.code : '';
+      let profile;
+      try {
+        if (!code) throw new Error('no code');
+        profile = await limits.faceit.profile(
+          await limits.faceit.exchange(code, row.code_verifier),
+        );
+      } catch {
+        await audit(db, {
+          actorUserId: row.user_id,
+          actorType: 'user',
+          action: 'auth.faceit_callback',
+          outcome: 'failure',
+          ip: req.ip,
+          userAgent: req.headers['user-agent'] ?? null,
+          metadata: { purpose: row.purpose },
+        });
+        return reply.redirect(row.purpose === 'login' ? back : `${back}?faceit=failed`, 303);
+      }
+      if (row.purpose === 'link') {
+        // Ligar pela página Segurança: só a própria sessão que pediu.
+        const ctx = provider.createContext(req.raw, reply.raw);
+        const session = await provider.Session.get(ctx);
+        if (!session.accountId || session.accountId !== row.user_id) {
+          return reply.redirect('/account/security?faceit=failed', 303);
+        }
+        const result = await linkFaceit(db, row.user_id, profile.id, profile.nickname);
+        await audit(db, {
+          actorUserId: row.user_id,
+          actorType: 'user',
+          action: 'auth.faceit_link',
+          outcome: result === 'linked' || result === 'already' ? 'success' : 'failure',
+          ip: req.ip,
+          userAgent: req.headers['user-agent'] ?? null,
+          metadata: { result, via: 'security' },
+        });
+        return reply.redirect(`/account/security?faceit=${result}`, 303);
+      }
+      const ticket = await resolveFaceitState(db, row.id, profile);
+      return reply.redirect(`${back}/faceit/complete?t=${encodeURIComponent(ticket)}`, 303);
     },
   );
 
