@@ -2,6 +2,42 @@ import type { Locale } from '../identity/users.js';
 import { LOCALES } from '../identity/users.js';
 
 const pt_BR = {
+  faceitRegisterTitle: 'Criar conta com FACEIT',
+  faceitRegisterLead:
+    'Sua conta FACEIT tem o e-mail {email} confirmado. Confira o apelido e aceite os Termos para criar o seu GamePro ID: você entra pela FACEIT e pode criar uma senha depois.',
+  faceitEmailExists:
+    'Já existe um GamePro ID com o e-mail desta conta FACEIT. Entre com ele (e-mail e senha) para ligar o FACEIT; depois, é só entrar com FACEIT.',
+  navPlatforms: 'Minhas plataformas',
+  platformsTitle: 'Minhas plataformas',
+  platformsLead:
+    'Com o GamePro ID você tem conta em todas as plataformas GamePro. Aqui você vê cada uma e pode inativar ou excluir as que não quer usar.',
+  platformsNone: 'Nenhuma plataforma disponível.',
+  platformActive: 'Ativa',
+  platformProvisioning: 'Preparando',
+  platformInactive: 'Inativa',
+  platformDeleting: 'Excluindo',
+  platformDeleted: 'Excluída',
+  platformActiveLead: 'Você entra nesta plataforma com o seu GamePro ID.',
+  platformDeleteBlocked:
+    'A plataforma não pôde excluir a conta agora (por exemplo, você é dono de um time). Resolva isso lá e tente de novo.',
+  platformConflict:
+    'Já existe nesta plataforma outra conta com o seu e-mail. Fale com o suporte para juntar as contas.',
+  platformInactiveLead:
+    'Conta inativa: você não entra nesta plataforma até reativar. Seus dados continuam lá.',
+  platformDeletedLead:
+    'Seus dados nesta plataforma foram excluídos. Você pode criar uma conta nova nela quando quiser.',
+  platformDeactivate: 'Inativar',
+  platformReactivate: 'Reativar',
+  platformRecreate: 'Criar conta de novo',
+  platformDelete: 'Excluir minha conta nesta plataforma',
+  platformDeleteLead:
+    'Exclui seus dados nesta plataforma. Não dá para desfazer. Seu GamePro ID e as outras plataformas continuam.',
+  platformDeleteCheck: 'Entendo que a exclusão é definitiva.',
+  platformDeleteButton: 'Excluir definitivamente',
+  platformDeactivatedOk: 'Conta inativada nesta plataforma.',
+  platformReactivatedOk: 'Conta reativada.',
+  platformDeletingOk: 'Exclusão pedida. Pode levar até uma hora para terminar.',
+  platformDeleteConfirm: 'Para excluir, marque a confirmação.',
   faceitSignIn: 'Entrar com FACEIT',
   faceitFailed: 'Não foi possível entrar com FACEIT. Tente de novo.',
   faceitNotLinked:
@@ -193,6 +229,42 @@ type Messages = typeof pt_BR;
 
 const pt_PT: Messages = {
   ...pt_BR,
+  faceitRegisterTitle: 'Criar conta com FACEIT',
+  faceitRegisterLead:
+    'A sua conta FACEIT tem o e-mail {email} confirmado. Confirme a alcunha e aceite os Termos para criar o seu GamePro ID: entra pela FACEIT e pode criar uma palavra-passe depois.',
+  faceitEmailExists:
+    'Já existe um GamePro ID com o e-mail desta conta FACEIT. Inicie sessão com ele (e-mail e palavra-passe) para ligar o FACEIT; depois, basta entrar com FACEIT.',
+  navPlatforms: 'As minhas plataformas',
+  platformsTitle: 'As minhas plataformas',
+  platformsLead:
+    'Com o GamePro ID tem conta em todas as plataformas GamePro. Aqui vê cada uma e pode inativar ou eliminar as que não quer usar.',
+  platformsNone: 'Nenhuma plataforma disponível.',
+  platformActive: 'Ativa',
+  platformProvisioning: 'A preparar',
+  platformInactive: 'Inativa',
+  platformDeleting: 'A eliminar',
+  platformDeleted: 'Eliminada',
+  platformActiveLead: 'Entra nesta plataforma com o seu GamePro ID.',
+  platformDeleteBlocked:
+    'A plataforma não conseguiu eliminar a conta agora (por exemplo, é dono de uma equipa). Resolva isso lá e tente novamente.',
+  platformConflict:
+    'Já existe nesta plataforma outra conta com o seu e-mail. Contacte o suporte para juntar as contas.',
+  platformInactiveLead:
+    'Conta inativa: não entra nesta plataforma até reativar. Os seus dados continuam lá.',
+  platformDeletedLead:
+    'Os seus dados nesta plataforma foram eliminados. Pode criar uma conta nova quando quiser.',
+  platformDeactivate: 'Inativar',
+  platformReactivate: 'Reativar',
+  platformRecreate: 'Criar conta de novo',
+  platformDelete: 'Eliminar a minha conta nesta plataforma',
+  platformDeleteLead:
+    'Elimina os seus dados nesta plataforma. Não é possível desfazer. O seu GamePro ID e as outras plataformas continuam.',
+  platformDeleteCheck: 'Compreendo que a eliminação é definitiva.',
+  platformDeleteButton: 'Eliminar definitivamente',
+  platformDeactivatedOk: 'Conta inativada nesta plataforma.',
+  platformReactivatedOk: 'Conta reativada.',
+  platformDeletingOk: 'Eliminação pedida. Pode demorar até uma hora.',
+  platformDeleteConfirm: 'Para eliminar, marque a confirmação.',
   faceitSignIn: 'Entrar com FACEIT',
   faceitFailed: 'Não foi possível entrar com FACEIT. Tente novamente.',
   faceitNotLinked:
@@ -352,6 +424,42 @@ const pt_PT: Messages = {
 };
 
 const en: Messages = {
+  faceitRegisterTitle: 'Create account with FACEIT',
+  faceitRegisterLead:
+    'Your FACEIT account has the confirmed e-mail {email}. Check your nickname and accept the Terms to create your GamePro ID: you sign in with FACEIT and can set a password later.',
+  faceitEmailExists:
+    "A GamePro ID already uses this FACEIT account's e-mail. Sign in with it (e-mail and password) to link FACEIT; after that, just sign in with FACEIT.",
+  navPlatforms: 'My platforms',
+  platformsTitle: 'My platforms',
+  platformsLead:
+    "With your GamePro ID you have an account on every GamePro platform. See each one here and deactivate or delete the ones you don't want to use.",
+  platformsNone: 'No platforms available.',
+  platformActive: 'Active',
+  platformProvisioning: 'Setting up',
+  platformInactive: 'Inactive',
+  platformDeleting: 'Deleting',
+  platformDeleted: 'Deleted',
+  platformActiveLead: 'You sign in to this platform with your GamePro ID.',
+  platformDeleteBlocked:
+    'The platform could not delete the account right now (for example, you own a team). Sort that out there and try again.',
+  platformConflict:
+    'This platform already has another account with your e-mail. Contact support to merge them.',
+  platformInactiveLead:
+    "Inactive account: you can't sign in to this platform until you reactivate it. Your data stays there.",
+  platformDeletedLead:
+    'Your data on this platform was deleted. You can create a new account on it any time.',
+  platformDeactivate: 'Deactivate',
+  platformReactivate: 'Reactivate',
+  platformRecreate: 'Create account again',
+  platformDelete: 'Delete my account on this platform',
+  platformDeleteLead:
+    'Deletes your data on this platform. This cannot be undone. Your GamePro ID and the other platforms stay.',
+  platformDeleteCheck: 'I understand the deletion is permanent.',
+  platformDeleteButton: 'Delete permanently',
+  platformDeactivatedOk: 'Account deactivated on this platform.',
+  platformReactivatedOk: 'Account reactivated.',
+  platformDeletingOk: 'Deletion requested. It can take up to an hour to finish.',
+  platformDeleteConfirm: 'To delete, tick the confirmation.',
   faceitSignIn: 'Sign in with FACEIT',
   faceitFailed: 'Could not sign in with FACEIT. Please try again.',
   faceitNotLinked:
@@ -542,6 +650,42 @@ const en: Messages = {
 };
 
 const es: Messages = {
+  faceitRegisterTitle: 'Crear cuenta con FACEIT',
+  faceitRegisterLead:
+    'Tu cuenta de FACEIT tiene el correo {email} confirmado. Revisa tu apodo y acepta los Términos para crear tu GamePro ID: entras con FACEIT y puedes crear una contraseña después.',
+  faceitEmailExists:
+    'Ya existe un GamePro ID con el correo de esta cuenta de FACEIT. Entra con él (correo y contraseña) para vincular FACEIT; después, solo entra con FACEIT.',
+  navPlatforms: 'Mis plataformas',
+  platformsTitle: 'Mis plataformas',
+  platformsLead:
+    'Con tu GamePro ID tienes cuenta en todas las plataformas GamePro. Aquí ves cada una y puedes desactivar o eliminar las que no quieras usar.',
+  platformsNone: 'Ninguna plataforma disponible.',
+  platformActive: 'Activa',
+  platformProvisioning: 'Preparando',
+  platformInactive: 'Inactiva',
+  platformDeleting: 'Eliminando',
+  platformDeleted: 'Eliminada',
+  platformActiveLead: 'Entras en esta plataforma con tu GamePro ID.',
+  platformDeleteBlocked:
+    'La plataforma no pudo eliminar la cuenta ahora (por ejemplo, eres dueño de un equipo). Resuélvelo allí e inténtalo de nuevo.',
+  platformConflict:
+    'Esta plataforma ya tiene otra cuenta con tu correo. Contacta con soporte para unirlas.',
+  platformInactiveLead:
+    'Cuenta inactiva: no entras en esta plataforma hasta reactivarla. Tus datos siguen allí.',
+  platformDeletedLead:
+    'Tus datos en esta plataforma se eliminaron. Puedes crear una cuenta nueva cuando quieras.',
+  platformDeactivate: 'Desactivar',
+  platformReactivate: 'Reactivar',
+  platformRecreate: 'Crear cuenta de nuevo',
+  platformDelete: 'Eliminar mi cuenta en esta plataforma',
+  platformDeleteLead:
+    'Elimina tus datos en esta plataforma. No se puede deshacer. Tu GamePro ID y las demás plataformas siguen.',
+  platformDeleteCheck: 'Entiendo que la eliminación es definitiva.',
+  platformDeleteButton: 'Eliminar definitivamente',
+  platformDeactivatedOk: 'Cuenta desactivada en esta plataforma.',
+  platformReactivatedOk: 'Cuenta reactivada.',
+  platformDeletingOk: 'Eliminación solicitada. Puede tardar hasta una hora.',
+  platformDeleteConfirm: 'Para eliminar, marca la confirmación.',
   faceitSignIn: 'Entrar con FACEIT',
   faceitFailed: 'No se pudo entrar con FACEIT. Inténtalo de nuevo.',
   faceitNotLinked:
@@ -734,6 +878,42 @@ const es: Messages = {
 };
 
 const fr: Messages = {
+  faceitRegisterTitle: 'Créer un compte avec FACEIT',
+  faceitRegisterLead:
+    "Votre compte FACEIT a l'e-mail confirmé {email}. Vérifiez votre pseudo et acceptez les Conditions pour créer votre GamePro ID : vous vous connectez avec FACEIT et pourrez définir un mot de passe plus tard.",
+  faceitEmailExists:
+    "Un GamePro ID utilise déjà l'e-mail de ce compte FACEIT. Connectez-vous avec lui (e-mail et mot de passe) pour lier FACEIT ; ensuite, il suffit de se connecter avec FACEIT.",
+  navPlatforms: 'Mes plateformes',
+  platformsTitle: 'Mes plateformes',
+  platformsLead:
+    "Avec votre GamePro ID, vous avez un compte sur toutes les plateformes GamePro. Retrouvez-les ici et désactivez ou supprimez celles que vous n'utilisez pas.",
+  platformsNone: 'Aucune plateforme disponible.',
+  platformActive: 'Active',
+  platformProvisioning: 'Préparation',
+  platformInactive: 'Inactive',
+  platformDeleting: 'Suppression',
+  platformDeleted: 'Supprimée',
+  platformActiveLead: 'Vous vous connectez à cette plateforme avec votre GamePro ID.',
+  platformDeleteBlocked:
+    'La plateforme n’a pas pu supprimer le compte pour l’instant (par exemple, vous êtes propriétaire d’une équipe). Réglez cela là-bas puis réessayez.',
+  platformConflict:
+    'Cette plateforme a déjà un autre compte avec votre e-mail. Contactez le support pour les fusionner.',
+  platformInactiveLead:
+    'Compte inactif : vous ne pouvez pas vous connecter à cette plateforme avant de le réactiver. Vos données restent.',
+  platformDeletedLead:
+    'Vos données sur cette plateforme ont été supprimées. Vous pouvez y créer un nouveau compte quand vous voulez.',
+  platformDeactivate: 'Désactiver',
+  platformReactivate: 'Réactiver',
+  platformRecreate: 'Recréer le compte',
+  platformDelete: 'Supprimer mon compte sur cette plateforme',
+  platformDeleteLead:
+    "Supprime vos données sur cette plateforme. C'est irréversible. Votre GamePro ID et les autres plateformes restent.",
+  platformDeleteCheck: 'Je comprends que la suppression est définitive.',
+  platformDeleteButton: 'Supprimer définitivement',
+  platformDeactivatedOk: 'Compte désactivé sur cette plateforme.',
+  platformReactivatedOk: 'Compte réactivé.',
+  platformDeletingOk: "Suppression demandée. Cela peut prendre jusqu'à une heure.",
+  platformDeleteConfirm: 'Pour supprimer, cochez la confirmation.',
   faceitSignIn: 'Se connecter avec FACEIT',
   faceitFailed: 'Impossible de se connecter avec FACEIT. Réessayez.',
   faceitNotLinked:

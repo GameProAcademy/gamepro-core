@@ -273,6 +273,7 @@ export function accountPage(opts: {
     <span class="eyebrow nav-group">${tr(opts.locale, 'accountTitle')}</span>
     ${item('overview', '/account', tr(opts.locale, 'navOverview'), 'target')}
     ${item('security', '/account/security', tr(opts.locale, 'navSecurity'), 'shield')}
+    ${item('platforms', '/account/platforms', tr(opts.locale, 'navPlatforms'), 'layers')}
     ${item('subscription', '/account/subscription', escapeHtml(bt(opts.locale, 'nav')), 'card')}
     ${staff}
     <a class="nav-item nav-exit" href="${escapeHtml(opts.signOutHref)}">${icon('power')}<span>${tr(opts.locale, 'signOut')}</span></a>

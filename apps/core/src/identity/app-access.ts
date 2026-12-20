@@ -1,3 +1,4 @@
+import { platformBlocked } from './platform-accounts.js';
 import type { Db } from '../db/db.js';
 
 /**
@@ -11,7 +12,7 @@ export const ACCOUNT_APP = 'gamepro-account';
 
 export type LaunchStatus = 'enabled' | 'reserved' | 'disabled';
 export type AccessSource =
-  'account_app' | 'unknown_app' | 'global_disabled' | 'override' | 'default';
+  'account_app' | 'unknown_app' | 'global_disabled' | 'override' | 'default' | 'user_disabled';
 
 export interface AppAccess {
   appKey: string;
@@ -59,7 +60,12 @@ export async function appAccessFor(db: Db, userId: string, appKey: string): Prom
     [userId, appKey],
   );
   if (!row) return { appKey, allowed: false, source: 'unknown_app' };
-  return { appKey, ...decide(row.launch_status, row.default_access, row.allowed) };
+  const decision = decide(row.launch_status, row.default_access, row.allowed);
+  // A própria pessoa inativou ou excluiu a conta desta plataforma no painel: não entra até reativar.
+  if (decision.allowed && (await platformBlocked(db, userId, appKey))) {
+    return { appKey, allowed: false, source: 'user_disabled' };
+  }
+  return { appKey, ...decision };
 }
 
 /** Todos os produtos, com a exceção individual (se houver) e a decisão final. */

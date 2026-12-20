@@ -1730,4 +1730,10 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     es: 'Editar cierre de sesión',
     fr: 'Modifier la déconnexion',
   },
+  'Eventos de conta (https)': {
+    en: 'Account events (https)',
+    es: 'Eventos de cuenta (https)',
+    fr: 'Événements de compte (https)',
+  },
+  'Eventos:': { en: 'Events:', es: 'Eventos:', fr: 'Événements :' },
 };
