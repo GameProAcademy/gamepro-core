@@ -44,6 +44,8 @@ export interface CoreApp {
   provider: Provider;
   /** Entrega os avisos vencidos às plataformas (o servidor chama a cada 30 s). */
   deliverPlatformEvents: () => Promise<number>;
+  /** Relê as origens dos clients para o CSP form-action (o servidor faz sozinho a cada minuto). */
+  refreshClientOrigins: () => Promise<void>;
 }
 
 const BASE_SECURITY_HEADERS: Record<string, string> = {
@@ -174,6 +176,36 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       }),
   });
 
+  // CSP form-action: o Chrome aplica form-action também aos redirecionamentos depois do envio de um
+  // formulário. O login termina num redirecionamento para a plataforma (Supabase da Academy, do
+  // CS2 INSIGHTS…); com só 'self', o Chrome parava em silêncio na tela de login (achado em
+  // 20/12/2026). Lista: origens HTTPS registradas nos clients ativos (redirect, logout e início de
+  // login), relida a cada minuto.
+  let clientOrigins: string[] = [];
+  const loadClientOrigins = async (): Promise<void> => {
+    const rows = await db.query<{ uri: string }>(
+      `select distinct u as uri from oauth_clients c,
+              unnest(c.redirect_uris || c.post_logout_redirect_uris
+                     || coalesce(array[c.initiate_login_uri], '{}')) as u
+        where c.status = 'active' and u is not null`,
+    );
+    const origins = new Set<string>();
+    for (const r of rows) {
+      try {
+        const u = new URL(r.uri);
+        if (u.protocol === 'https:' || !production) origins.add(u.origin);
+      } catch {
+        /* URI inválida no cadastro: ignorada */
+      }
+    }
+    origins.delete(new URL(env.ISSUER).origin);
+    clientOrigins = [...origins].sort();
+  };
+  await loadClientOrigins().catch(() => undefined);
+  const originsTimer = setInterval(() => void loadClientOrigins().catch(() => undefined), 60_000);
+  originsTimer.unref();
+  app.addHook('onClose', async () => clearInterval(originsTimer));
+
   await app.register(helmet, {
     contentSecurityPolicy: {
       directives: {
@@ -185,7 +217,12 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
         connectSrc: ["'self'"],
         fontSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
-        formAction: ["'self'", ...(production ? [] : ['http:'])],
+        formAction: [
+          "'self'",
+          ...(production ? [] : ['http:']),
+          // Função: o helmet chama a cada resposta, então vale a lista mais recente.
+          () => clientOrigins.join(' ') || "'self'",
+        ],
         frameAncestors: ["'none'"],
         baseUri: ["'none'"],
       },
@@ -333,6 +370,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
   return {
     app,
     provider,
+    refreshClientOrigins: () => loadClientOrigins(),
     deliverPlatformEvents: async () => {
       await recheckDeleting(db);
       return deliverPlatformEvents();

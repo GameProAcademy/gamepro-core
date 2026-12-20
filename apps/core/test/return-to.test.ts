@@ -122,6 +122,20 @@ describe('volta para a plataforma', () => {
     expect(html).toContain('Back to CS2 INSIGHTS');
   });
 
+  it('CSP form-action deixa o login terminar na plataforma (o Chrome bloqueia redirecionamento após formulário)', async () => {
+    await h.core.refreshClientOrigins();
+    const b = new Browser(h.base);
+    const res = await b.request(
+      authorizeUrl({ client_id: 'cs2pro-web', code_challenge: pkcePair().challenge, state: 'x' }),
+    );
+    const page = await b.request(location(res));
+    const csp = page.headers.get('content-security-policy') ?? '';
+    const formAction = /form-action ([^;]+)/.exec(csp)?.[1] ?? '';
+    expect(formAction).toContain("'self'");
+    expect(formAction).toContain('https://insights.test');
+    expect(formAction).not.toContain('evil');
+  });
+
   it('endereço de volta só sai do cadastro do client: cookie forjado não leva a lugar nenhum', async () => {
     const b = new Browser(h.base);
     b.jar.set('gp_return', 'https%3A%2F%2Fevil.example');
