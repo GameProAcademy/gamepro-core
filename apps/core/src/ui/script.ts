@@ -74,6 +74,16 @@ export const ID_JS = String.raw`(() => {
         if (!window.confirm(form.getAttribute('data-confirm') || '')) e.preventDefault();
       });
     }
+    // Um clique só: o segundo envio do mesmo formulário (duplo clique em "Entrar") chegaria depois de o
+    // primeiro já ter concluído o login e cairia em "tela expirada".
+    for (const form of $$('form[method="post"]', root)) {
+      form.addEventListener('submit', (e) => {
+        if (e.defaultPrevented) return;
+        if (form.dataset.submitting === '1') { e.preventDefault(); return; }
+        form.dataset.submitting = '1';
+        setTimeout(() => { delete form.dataset.submitting; }, 8000);
+      });
+    }
 
     // País com bandeiras e busca
     for (const select of $$('select[data-flag-select]', root)) {

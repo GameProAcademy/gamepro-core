@@ -90,6 +90,15 @@ describe('volta para a plataforma', () => {
     ).text();
     expect(err).toContain('data-return-to-app');
     expect(err).toContain(`<meta http-equiv="refresh" content="3;url=${BACK}">`);
+    // Tela de login já usada ou vencida (ex.: segundo clique em "Entrar"): também volta.
+    const stale = await b.post('/interaction/nao-existe/login', {
+      email: 'back@example.com',
+      password: PASSWORD,
+    });
+    expect(stale.status).toBe(400);
+    const staleHtml = await stale.text();
+    expect(staleHtml).toContain('data-return-to-app');
+    expect(staleHtml).toContain(`<meta http-equiv="refresh" content="3;url=${BACK}">`);
     // Sem ter vindo de uma plataforma: o botão de sempre, sem voltar sozinho.
     const plain = await (
       await new Browser(h.base).request('/oauth/authorize?client_id=nao-existe&response_type=code')
