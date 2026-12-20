@@ -12,6 +12,9 @@ import type { Db } from '../db/db.js';
 export interface FaceitProfile {
   id: string;
   nickname: string | null;
+  /** E-mail informado pela FACEIT; só vale para criar conta quando `emailVerified` é true. */
+  email?: string | null;
+  emailVerified?: boolean;
 }
 
 export interface FaceitClient {
@@ -96,9 +99,14 @@ export function faceitHttpClient(opts: {
       const id = resolveFaceitId(body);
       if (!id) throw new Error('faceit_no_id');
       const nick = body['nickname'] ?? body['preferred_username'];
+      const rawEmail = typeof body['email'] === 'string' ? body['email'].trim().toLowerCase() : '';
+      const email = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,63}$/.test(rawEmail) ? rawEmail : null;
       return {
         id,
         nickname: typeof nick === 'string' && nick.trim() ? nick.trim().slice(0, 64) : null,
+        email,
+        // Só confia no e-mail quando a FACEIT diz, com booleano, que ele foi confirmado.
+        emailVerified: email !== null && body['email_verified'] === true,
       };
     },
   };
@@ -156,9 +164,16 @@ export async function resolveFaceitState(
   const ticket = random();
   await db.query(
     `update external_auth_states set resolved_subject = $2, resolved_nickname = $3, ticket_hash = $4,
-            code_verifier = ''
+            code_verifier = '', resolved_email = $5, resolved_email_verified = $6
       where id = $1`,
-    [stateId, profile.id, profile.nickname, sha(ticket)],
+    [
+      stateId,
+      profile.id,
+      profile.nickname,
+      sha(ticket),
+      profile.email ?? null,
+      profile.emailVerified === true,
+    ],
   );
   return ticket;
 }
@@ -256,4 +271,36 @@ export async function linkPendingFaceit(
   );
   if (!row) return null;
   return linkFaceit(db, userId, row.resolved_subject, row.resolved_nickname);
+}
+
+export interface PendingFaceit {
+  subject: string;
+  nickname: string | null;
+  email: string | null;
+  emailVerified: boolean;
+}
+
+/** Conta FACEIT provada nesta interação e ainda não ligada (para criar conta com ela). */
+export async function pendingFaceit(db: Db, interactionUid: string): Promise<PendingFaceit | null> {
+  const [row] = await db.query<{
+    resolved_subject: string;
+    resolved_nickname: string | null;
+    resolved_email: string | null;
+    resolved_email_verified: boolean;
+  }>(
+    `select resolved_subject, resolved_nickname, resolved_email, resolved_email_verified
+       from external_auth_states
+      where interaction_uid = $1 and purpose = 'login' and resolved_subject is not null
+        and linked_at is null and expires_at > now()
+      order by created_at desc limit 1`,
+    [interactionUid],
+  );
+  return row
+    ? {
+        subject: row.resolved_subject,
+        nickname: row.resolved_nickname,
+        email: row.resolved_email,
+        emailVerified: row.resolved_email_verified,
+      }
+    : null;
 }

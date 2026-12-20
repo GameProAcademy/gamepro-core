@@ -1,0 +1,238 @@
+/**
+ * Contas nas plataformas (decisão do dono, 20/12/2026).
+ *  - Toda conta do GamePro ID ganha conta em cada plataforma já no cadastro: o GamePro ID manda um aviso
+ *    assinado (JWT RS256 com a chave de assinatura do próprio GamePro ID) ao endereço de eventos do produto.
+ *  - A pessoa pode inativar, reativar ou excluir a conta de cada plataforma no painel. Enquanto estiver
+ *    inativa ou excluída, o GamePro ID não deixa entrar naquela plataforma.
+ *  - Avisos ficam numa fila com novas tentativas; nenhum envia e-mail.
+ */
+import { randomUUID } from 'node:crypto';
+import { importJWK, SignJWT, type JWK } from 'jose';
+import type { Db } from '../db/db.js';
+
+export type EventType =
+  'account.provision' | 'account.deactivate' | 'account.reactivate' | 'account.delete';
+export type PlatformStatus = 'provisioning' | 'active' | 'inactive' | 'deleting' | 'deleted';
+
+/** Plataformas com conta: as que têm client OIDC ativo com endereço de eventos. */
+export async function platformTargets(
+  db: Db,
+  appKey?: string,
+): Promise<{ client_id: string; app_key: string; events_uri: string }[]> {
+  return db.query(
+    `select client_id, application_key as app_key, events_uri from oauth_clients
+      where events_uri is not null and status = 'active'
+        and ($1::text is null or application_key = $1)
+      order by application_key, client_id`,
+    [appKey ?? null],
+  );
+}
+
+async function accountData(db: Db, userId: string): Promise<Record<string, unknown> | null> {
+  const [u] = await db.query<{
+    public_id: string;
+    email: string;
+    email_verified: boolean;
+    display_name: string;
+    preferred_locale: string;
+    country: string | null;
+  }>(
+    `select u.public_id, e.email, (e.verified_at is not null) as email_verified, p.display_name,
+            p.preferred_locale, p.country
+       from users u join user_profiles p on p.user_id = u.id
+       join user_emails e on e.user_id = u.id and e.is_primary
+      where u.id = $1`,
+    [userId],
+  );
+  if (!u) return null;
+  return {
+    gamepro_id: u.public_id,
+    email: u.email,
+    email_verified: u.email_verified,
+    name: u.display_name,
+    locale: u.preferred_locale,
+    country: u.country,
+  };
+}
+
+/** Enfileira o aviso para cada plataforma (ou só uma) e marca o estado esperado da conta. */
+export async function enqueueAccountEvent(
+  db: Db,
+  userId: string,
+  type: EventType,
+  appKey?: string,
+): Promise<number> {
+  const targets = await platformTargets(db, appKey);
+  if (!targets.length) return 0;
+  const data = type === 'account.provision' ? await accountData(db, userId) : {};
+  if (!data) return 0;
+  const next: PlatformStatus =
+    type === 'account.provision' || type === 'account.reactivate'
+      ? 'provisioning'
+      : type === 'account.deactivate'
+        ? 'inactive'
+        : 'deleting';
+  for (const t of targets) {
+    await db.query(
+      `insert into product_events (client_id, app_key, user_id, type, data) values ($1, $2, $3, $4, $5)`,
+      [t.client_id, t.app_key, userId, type, JSON.stringify(data)],
+    );
+    await db.query(
+      `insert into user_product_accounts (user_id, app_key, status) values ($1, $2, $3)
+       on conflict (user_id, app_key) do update set status = excluded.status, status_changed_at = now()`,
+      [userId, t.app_key, next],
+    );
+  }
+  return targets.length;
+}
+
+export interface EventSigner {
+  sign(clientId: string, claims: Record<string, unknown>): Promise<string>;
+}
+
+/** Assina com a chave RS256 do GamePro ID (a mesma publicada em /oauth/jwks). */
+export async function jwksSigner(issuer: string, privateJwks: string): Promise<EventSigner> {
+  const { keys } = JSON.parse(privateJwks) as { keys: (JWK & { kid?: string })[] };
+  const jwk = keys.find((k) => k.kty === 'RSA' && (k.use ?? 'sig') === 'sig' && k.d);
+  if (!jwk) throw new Error('sem chave RSA de assinatura');
+  const key = await importJWK({ ...jwk, alg: 'RS256' }, 'RS256');
+  return {
+    sign: (clientId, claims) =>
+      new SignJWT(claims)
+        .setProtectedHeader({
+          alg: 'RS256',
+          typ: 'gamepro-event+jwt',
+          ...(jwk.kid ? { kid: jwk.kid } : {}),
+        })
+        .setIssuer(issuer)
+        .setAudience(clientId)
+        .setIssuedAt()
+        .setExpirationTime('5m')
+        .setJti(randomUUID())
+        .sign(key),
+  };
+}
+
+const BACKOFF_MIN = [1, 5, 15, 60, 180, 720];
+const MAX_ATTEMPTS = 12;
+
+const FINAL_STATUS: Record<EventType, (result: string) => PlatformStatus> = {
+  'account.provision': (r) =>
+    r === 'created' || r === 'already_linked' ? 'active' : 'provisioning',
+  'account.reactivate': (r) =>
+    r === 'active' || r === 'created' || r === 'already_linked' ? 'active' : 'provisioning',
+  'account.deactivate': () => 'inactive',
+  'account.delete': (r) => (r === 'deleted' || r === 'not_found' ? 'deleted' : 'deleting'),
+};
+
+/** Entrega os avisos vencidos. Devolve quantos foram entregues. */
+export async function deliverDueEvents(
+  db: Db,
+  signer: EventSigner,
+  opts: { fetchImpl?: typeof fetch; limit?: number; userId?: string } = {},
+): Promise<number> {
+  const f = opts.fetchImpl ?? fetch;
+  const due = await db.query<{
+    id: string;
+    client_id: string;
+    app_key: string;
+    user_id: string | null;
+    type: EventType;
+    data: Record<string, unknown>;
+    attempts: number;
+    events_uri: string | null;
+  }>(
+    `select e.id, e.client_id, e.app_key, e.user_id, e.type, e.data, e.attempts, c.events_uri
+       from product_events e join oauth_clients c using (client_id)
+      where e.status = 'pending' and e.next_attempt_at <= now()
+        and ($2::uuid is null or e.user_id = $2)
+      order by e.id limit $1`,
+    [opts.limit ?? 50, opts.userId ?? null],
+  );
+  let delivered = 0;
+  for (const ev of due) {
+    if (!ev.user_id || !ev.events_uri) {
+      await db.query(
+        `update product_events set status = 'dead', last_error = 'sem destino' where id = $1`,
+        [ev.id],
+      );
+      continue;
+    }
+    let result = '';
+    let error: string | null = null;
+    try {
+      const token = await signer.sign(ev.client_id, {
+        sub: ev.user_id,
+        event: { type: ev.type, data: ev.data },
+      });
+      const res = await f(ev.events_uri, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          accept: 'application/json',
+        },
+        body: new URLSearchParams({ event_token: token }).toString(),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) throw new Error(`http_${res.status}`);
+      const body = (await res.json().catch(() => ({}))) as { result?: unknown };
+      result = typeof body.result === 'string' ? body.result.slice(0, 80) : 'ok';
+    } catch (e) {
+      error = (e instanceof Error ? e.message : 'erro').slice(0, 200);
+    }
+    if (error) {
+      const attempts = ev.attempts + 1;
+      const wait = BACKOFF_MIN[Math.min(attempts - 1, BACKOFF_MIN.length - 1)] ?? 720;
+      await db.query(
+        `update product_events set attempts = $2::int, last_error = $3,
+                status = case when $2::int >= $4::int then 'dead' else 'pending' end,
+                next_attempt_at = now() + make_interval(mins => $5::int)
+          where id = $1`,
+        [ev.id, attempts, error, MAX_ATTEMPTS, wait],
+      );
+      continue;
+    }
+    delivered++;
+    await db.query(
+      `update product_events set status = 'delivered', delivered_at = now(), attempts = attempts + 1,
+              last_error = null where id = $1`,
+      [ev.id],
+    );
+    await db.query(
+      `update user_product_accounts set status = $3, last_result = $4, status_changed_at = now()
+        where user_id = $1 and app_key = $2`,
+      [ev.user_id, ev.app_key, FINAL_STATUS[ev.type](result), result],
+    );
+  }
+  return delivered;
+}
+
+export interface PlatformAccount {
+  app_key: string;
+  name: string;
+  status: PlatformStatus | null;
+  last_result: string | null;
+  status_changed_at: string | null;
+}
+
+/** Plataformas (com client de eventos) e o estado da conta da pessoa em cada uma. */
+export async function listPlatformAccounts(db: Db, userId: string): Promise<PlatformAccount[]> {
+  return db.query<PlatformAccount>(
+    `select a.app_key, a.name, pa.status, pa.last_result, pa.status_changed_at
+       from billing_applications a
+       left join user_product_accounts pa on pa.app_key = a.app_key and pa.user_id = $1
+      where exists (select 1 from oauth_clients c where c.application_key = a.app_key
+                     and c.events_uri is not null and c.status = 'active')
+      order by a.sort_order, a.app_key`,
+    [userId],
+  );
+}
+
+/** Conta da pessoa inativada ou excluída por ela nesta plataforma: o GamePro ID não deixa entrar. */
+export async function platformBlocked(db: Db, userId: string, appKey: string): Promise<boolean> {
+  const [row] = await db.query<{ status: PlatformStatus }>(
+    `select status from user_product_accounts where user_id = $1 and app_key = $2`,
+    [userId, appKey],
+  );
+  return row ? ['inactive', 'deleting', 'deleted'].includes(row.status) : false;
+}

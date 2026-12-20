@@ -251,6 +251,10 @@ const ACCOUNT = `
 .badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font:700 11px/1.4 var(--font-display);letter-spacing:.12em;text-transform:uppercase;border:1px solid}
 .badge-ok{color:var(--success);border-color:oklch(0.72 0.15 155 / 45%);background:oklch(0.72 0.15 155 / 12%)}
 .badge-warn{color:var(--warning);border-color:oklch(0.75 0.16 52 / 45%);background:oklch(0.75 0.16 52 / 12%)}
+.badge-err{color:oklch(0.78 0.14 25);border-color:oklch(0.65 0.19 25 / 45%);background:oklch(0.65 0.19 25 / 12%)}
+.danger-zone{margin-top:12px}
+.danger-zone>summary{cursor:pointer;color:oklch(0.78 0.14 25);font-weight:600}
+.danger-zone form{display:grid;gap:10px;margin-top:10px}
 .card-block{border:1px solid var(--border);border-radius:var(--radius-sm);padding:18px;display:flex;flex-direction:column;gap:12px;background:oklch(0.17 0.013 252 / 70%);max-width:720px}
 .card-block .btn{width:auto;align-self:flex-start}
 .code-input{font:700 24px/1 var(--font-mono);letter-spacing:.4em;text-align:center}

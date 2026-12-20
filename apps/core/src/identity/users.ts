@@ -132,6 +132,48 @@ export async function registerUser(
   });
 }
 
+/**
+ * Conta criada com FACEIT (e-mail confirmado pela FACEIT, Termos aceitos na tela curta): sem senha — a
+ * pessoa entra pela FACEIT e pode criar uma senha depois em "Esqueci a senha". Nunca une contas: se o
+ * e-mail já existe, não cria.
+ */
+export async function registerFaceitUser(
+  db: Db,
+  input: {
+    email: string;
+    displayName: string;
+    locale: Locale;
+    country?: string | undefined;
+    marketing: boolean;
+  },
+): Promise<RegisterResult> {
+  const email = input.email.trim();
+  const normalized = normalizeEmail(email);
+  return db.transaction(async (tx) => {
+    const existing = await one(tx, 'select 1 from user_emails where email_normalized = $1', [
+      normalized,
+    ]);
+    if (existing) return { ok: false, reason: 'unavailable' } as const;
+    const user = await one<{ id: string }>(tx, 'insert into users default values returning id');
+    if (!user) throw new Error('Falha ao criar usuário');
+    await tx.query(
+      'insert into user_profiles (user_id, display_name, preferred_locale, country) values ($1, $2, $3, $4)',
+      [user.id, input.displayName, input.locale, input.country ?? null],
+    );
+    await tx.query(
+      `insert into user_emails (user_id, email, email_normalized, is_primary, verified_at)
+       values ($1, $2, $3, true, now())`,
+      [user.id, email, normalized],
+    );
+    await tx.query(
+      `insert into user_consents (user_id, kind, version, granted, source) values
+         ($1, 'terms', $2, true, 'register'), ($1, 'marketing', $3, $4, 'register')`,
+      [user.id, TERMS_VERSION, MARKETING_CONSENT_VERSION, input.marketing],
+    );
+    return { ok: true, userId: user.id } as const;
+  });
+}
+
 export type AuthResult =
   | { ok: true; user: UserRecord }
   | { ok: false; reason: 'invalid_credentials' | 'account_unavailable' };

@@ -32,10 +32,13 @@ import { migrationFiles, pendingMigrations } from './db/migrate.js';
 import { createProvider, isOidcPath } from './oidc/provider.js';
 import { audit } from './lib/audit.js';
 import { faceitHttpClient, type FaceitClient } from './identity/faceit.js';
+import { deliverDueEvents, enqueueAccountEvent, jwksSigner } from './identity/platform-accounts.js';
 
 export interface CoreApp {
   app: FastifyInstance;
   provider: Provider;
+  /** Entrega os avisos vencidos às plataformas (o servidor chama a cada 30 s). */
+  deliverPlatformEvents: () => Promise<number>;
 }
 
 const BASE_SECURITY_HEADERS: Record<string, string> = {
@@ -57,6 +60,8 @@ export interface BuildOptions {
   stripe?: StripeApi;
   /** Verificador de senha herdada (testes injetam um dublê; produção usa LEGACY_ACADEMY_*). */
   legacyVerifier?: LegacyVerifier;
+  /** Testes: fetch dos avisos às plataformas. */
+  eventsFetch?: typeof fetch;
   /** Testes: cliente FACEIT falso (sem rede). */
   faceitClient?: FaceitClient;
 }
@@ -66,6 +71,22 @@ const versioned = (req: { query: unknown }) =>
 
 export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promise<CoreApp> {
   const provider = createProvider(env, db, new SecretBox(env.CLIENT_SECRET_ENCRYPTION_KEY));
+  const eventSigner = await jwksSigner(env.ISSUER, env.OIDC_JWKS);
+  const deliverPlatformEvents = (userId?: string) =>
+    deliverDueEvents(db, eventSigner, {
+      ...(opts.eventsFetch ? { fetchImpl: opts.eventsFetch } : {}),
+      ...(userId ? { userId } : {}),
+    });
+  /** Pede a mudança e tenta entregar na hora; o que falhar fica na fila para o servidor reenviar. */
+  const platformEvent = async (
+    userId: string,
+    type: 'account.provision' | 'account.deactivate' | 'account.reactivate' | 'account.delete',
+    appKey?: string,
+  ) => {
+    if (await enqueueAccountEvent(db, userId, type, appKey)) {
+      await deliverPlatformEvents(userId).catch(() => 0);
+    }
+  };
   // Saída iniciada por um produto (/oauth/logout): cada aviso de back-channel fica na auditoria.
   const auditBackchannel = (
     outcome: 'success' | 'failure',
@@ -242,6 +263,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       : undefined);
   registerInteractionRoutes(app, provider, db, {
     ...(faceit ? { faceit } : {}),
+    platformEvent,
     loginRateLimit: opts.loginRateLimit ?? 10,
     issuer: env.ISSUER,
     mail,
@@ -260,6 +282,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     mfaKey,
     production,
     ...(faceit ? { faceit } : {}),
+    platformEvent,
   });
   const box = new SecretBox(env.CLIENT_SECRET_ENCRYPTION_KEY);
   const livemode = env.STRIPE_MODE === 'live';
@@ -301,5 +324,5 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     forgotRateLimit: opts.forgotRateLimit ?? 5,
     provider,
   });
-  return { app, provider };
+  return { app, provider, deliverPlatformEvents: () => deliverPlatformEvents() };
 }

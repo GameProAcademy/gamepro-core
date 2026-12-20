@@ -14,7 +14,7 @@ import type { BillingContext } from './billing/notify.js';
 
 const env = loadEnv();
 const db = createPgDb(env.DATABASE_URL, sslFromEnv(env));
-const { app } = await buildApp(env, db);
+const { app, deliverPlatformEvents } = await buildApp(env, db);
 
 // Worker de e-mail no mesmo processo (ADR-0001): só ativo com MAIL_TRANSPORT=smtp.
 const sender = createSender(mailConfigFromEnv(env));
@@ -49,7 +49,13 @@ const reconcileTimer = stripeApi
     }, 6 * 3_600_000)
   : undefined;
 
+// Avisos às plataformas (criar, inativar, reativar e excluir contas): reenvio do que ficou na fila.
+const platformTimer = setInterval(() => {
+  deliverPlatformEvents().catch((err: unknown) => app.log.error({ err }, 'platform events'));
+}, 30_000);
+
 const shutdown = async () => {
+  clearInterval(platformTimer);
   if (mailTimer) clearInterval(mailTimer);
   clearInterval(billingTimer);
   if (reconcileTimer) clearInterval(reconcileTimer);

@@ -9,6 +9,8 @@ import {
   findUserByEmail,
   findUserById,
   maskEmail,
+  LOCALES,
+  registerFaceitUser,
   registerUser,
   registrationSchema,
 } from '../identity/users.js';
@@ -18,6 +20,7 @@ import {
   consumeFaceitTicket,
   createFaceitState,
   faceitAccountOf,
+  pendingFaceit,
   linkFaceit,
   linkPendingFaceit,
   resolveFaceitState,
@@ -132,6 +135,8 @@ export function registerInteractionRoutes(
     legacy?: LegacyVerifier;
     /** Entrar com FACEIT (só quando FACEIT_CLIENT_ID/SECRET existem). */
     faceit?: FaceitClient;
+    /** Avisos às plataformas (cria a conta em cada uma no cadastro). */
+    platformEvent?: (userId: string, type: 'account.provision') => Promise<void>;
   },
 ): void {
   const form = (
@@ -692,6 +697,8 @@ export function registerInteractionRoutes(
           );
       }
       await linkPendingAfterSignIn(req, uid, result.userId);
+      // Conta nas plataformas já no cadastro (Insights, Academy…), sem e-mail.
+      await limits.platformEvent?.(result.userId, 'account.provision').catch(() => undefined);
       return finish(req, reply, {
         login: { accountId: result.userId, remember: true, amr: ['pwd'] },
       });
@@ -767,11 +774,28 @@ export function registerInteractionRoutes(
         metadata: { method: 'faceit', linked: Boolean(user) },
       });
       if (!user) {
-        // Conta FACEIT provada, mas ainda sem GamePro ID ligado: a pessoa entra (ou cria a conta) e a
-        // ligação é feita ao final, nesta mesma interação.
+        // Conta FACEIT provada, mas ainda sem GamePro ID ligado.
+        const pending = await pendingFaceit(db, uid);
+        const emailTaken = pending?.email
+          ? Boolean(await findUserByEmail(db, pending.email))
+          : false;
+        if (pending?.email && pending.emailVerified && !emailTaken) {
+          // E-mail confirmado pela FACEIT e livre: tela curta "Criar conta com FACEIT".
+          return reply.type('text/html').send(faceitRegisterForm(uid, locale, pending, req));
+        }
+        // E-mail já usado por um GamePro ID (nunca une por e-mail) ou não confirmado: a pessoa entra
+        // (ou cria a conta pelo formulário) e a ligação é feita no final, nesta mesma interação.
         return reply
           .type('text/html')
-          .send(form(uid, locale, await appName(interaction), 'login', 'faceitNotLinked'));
+          .send(
+            form(
+              uid,
+              locale,
+              await appName(interaction),
+              'login',
+              emailTaken ? 'faceitEmailExists' : 'faceitNotLinked',
+            ),
+          );
       }
       if (user.status !== 'active') {
         return reply
@@ -790,6 +814,113 @@ export function registerInteractionRoutes(
         return reply.redirect(`/interaction/${encodeURIComponent(uid)}/mfa`, 303);
       }
       return finish(req, reply, { login: { accountId: user.id, remember: true, amr: ['faceit'] } });
+    },
+  );
+
+  function faceitRegisterForm(
+    uid: string,
+    locale: Locale,
+    pending: { nickname: string | null; email: string | null },
+    req: FastifyRequest,
+    error?: MessageKey,
+  ): string {
+    const tr = (k: MessageKey, v?: Record<string, string>) => escapeHtml(t(locale, k, v));
+    const base = `/interaction/${encodeURIComponent(uid)}`;
+    return authPage({
+      locale,
+      title: t(locale, 'faceitRegisterTitle'),
+      panel: `<div class="panel-head"><span class="eyebrow">GamePro ID · FACEIT</span><h2>${tr('faceitRegisterTitle')}</h2>
+       <p>${tr('faceitRegisterLead', { email: maskEmail(pending.email ?? '') })}</p></div>${error ? alertBox('error', t(locale, error)) : ''}
+       <form method="post" action="${base}/faceit/register" novalidate data-faceit-register>
+         <div class="field"><label for="displayName">${tr('displayName')}</label>
+         <input id="displayName" name="displayName" autocomplete="nickname" required maxlength="80" value="${escapeHtml(pending.nickname ?? '')}"></div>
+         <input type="hidden" name="locale" value="${escapeHtml(locale)}">
+         ${countryField(locale, suggestedCountry(req))}
+         <label class="check"><input type="checkbox" name="marketing" value="on" checked> <span>${tr('marketingOptIn')}</span></label>
+         <label class="check"><input type="checkbox" name="terms" value="on" checked required> <span>${tr('termsAgree')} (<a href="https://gamepro.network/terms" target="_blank" rel="noopener">${tr('termsLink')}</a> · <a href="https://gamepro.network/privacy" target="_blank" rel="noopener">${tr('privacyLink')}</a>)</span></label>
+         ${primaryButton(t(locale, 'createAccount'))}
+       </form>
+       <p class="alt">${tr('haveAccount')} <a href="${base}">${tr('signIn')}</a></p>`,
+    });
+  }
+
+  const faceitRegisterSchema = z.object({
+    displayName: z.string().trim().min(1).max(80),
+    locale: z.enum(LOCALES),
+    country: z.preprocess(
+      (v) => (v === '' || v === null ? undefined : v),
+      z
+        .string()
+        .regex(/^[A-Z]{2}$/)
+        .optional(),
+    ),
+    terms: z.literal('on'),
+    marketing: z.literal('on').optional(),
+  });
+
+  app.post(
+    '/interaction/:uid/faceit/register',
+    { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const { uid } = uidParams.parse(req.params);
+      if (!limits.faceit) return reply.code(404).send();
+      const interaction = await load(req, reply);
+      if (!interaction) return reply;
+      if (interaction.uid !== uid || interaction.prompt.name !== 'login') {
+        return reply.code(400).send();
+      }
+      const locale = localeOf(req, interaction);
+      const pending = await pendingFaceit(db, uid);
+      if (!pending?.email || !pending.emailVerified) {
+        return reply
+          .code(400)
+          .type('text/html')
+          .send(form(uid, locale, await appName(interaction), 'login', 'faceitFailed'));
+      }
+      const parsed = faceitRegisterSchema.safeParse(req.body);
+      if (!parsed.success) {
+        const termsMissing = (req.body as { terms?: unknown } | undefined)?.terms !== 'on';
+        return reply
+          .code(422)
+          .type('text/html')
+          .send(
+            faceitRegisterForm(
+              uid,
+              locale,
+              pending,
+              req,
+              termsMissing ? 'termsRequired' : 'invalidForm',
+            ),
+          );
+      }
+      const result = await registerFaceitUser(db, {
+        email: pending.email,
+        displayName: parsed.data.displayName,
+        locale: parsed.data.locale,
+        country: isCountry(parsed.data.country) ? parsed.data.country : undefined,
+        marketing: parsed.data.marketing === 'on',
+      });
+      await audit(db, {
+        actorUserId: result.ok ? result.userId : null,
+        actorType: 'user',
+        action: 'auth.register',
+        outcome: result.ok ? 'success' : 'failure',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+        metadata: { method: 'faceit' },
+      });
+      if (!result.ok) {
+        // O e-mail passou a ser de outro GamePro ID neste meio-tempo: nunca une; pede para entrar.
+        return reply
+          .code(409)
+          .type('text/html')
+          .send(form(uid, locale, await appName(interaction), 'login', 'faceitEmailExists'));
+      }
+      await linkPendingAfterSignIn(req, uid, result.userId);
+      await limits.platformEvent?.(result.userId, 'account.provision').catch(() => undefined);
+      return finish(req, reply, {
+        login: { accountId: result.userId, remember: true, amr: ['faceit'] },
+      });
     },
   );
 

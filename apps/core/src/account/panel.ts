@@ -1,3 +1,9 @@
+import { productLogout } from '../identity/global-logout.js';
+import {
+  listPlatformAccounts,
+  type PlatformAccount,
+  type PlatformStatus,
+} from '../identity/platform-accounts.js';
 import {
   createFaceitState,
   faceitLinkOf,
@@ -80,6 +86,12 @@ export function registerAccountPanel(
     production: boolean;
     /** FACEIT ligado ao GamePro ID (só quando configurado). */
     faceit?: FaceitClient;
+    /** Avisos às plataformas (inativar, reativar, excluir a conta em cada uma). */
+    platformEvent?: (
+      userId: string,
+      type: 'account.provision' | 'account.deactivate' | 'account.reactivate' | 'account.delete',
+      appKey?: string,
+    ) => Promise<void>;
   },
 ): void {
   const issuerOrigin = new URL(opts.issuer).origin;
@@ -311,7 +323,12 @@ ${hudCard(
 )}`;
   }
 
-  function page(locale: Locale, active: 'overview' | 'security', title: string, content: string) {
+  function page(
+    locale: Locale,
+    active: 'overview' | 'security' | 'platforms',
+    title: string,
+    content: string,
+  ) {
     return accountPage({
       locale,
       active,
@@ -468,6 +485,136 @@ ${hudCard(
           overview(fresh, locale, alertBox('success', t(locale, 'countrySaved'))),
         ),
       );
+    },
+  );
+
+  // ───────────────────────── Minhas plataformas ─────────────────────────
+  const PLATFORM_NOTICES: Record<string, { kind: 'error' | 'success'; key: MessageKey }> = {
+    deactivated: { kind: 'success', key: 'platformDeactivatedOk' },
+    reactivated: { kind: 'success', key: 'platformReactivatedOk' },
+    deleting: { kind: 'success', key: 'platformDeletingOk' },
+    confirm: { kind: 'error', key: 'platformDeleteConfirm' },
+  };
+  const statusBadge = (locale: Locale, status: PlatformStatus | null) => {
+    const map: Record<string, [string, MessageKey]> = {
+      active: ['badge-ok', 'platformActive'],
+      provisioning: ['badge-warn', 'platformProvisioning'],
+      inactive: ['badge-warn', 'platformInactive'],
+      deleting: ['badge-warn', 'platformDeleting'],
+      deleted: ['badge-err', 'platformDeleted'],
+    };
+    const [cls, key] = map[status ?? 'provisioning'] ?? ['badge-warn', 'platformProvisioning'];
+    return `<span class="badge ${cls}">${escapeHtml(t(locale, key))}</span>`;
+  };
+
+  function platforms(
+    locale: Locale,
+    rows: PlatformAccount[],
+    notice?: { kind: 'error' | 'success'; key: MessageKey },
+  ): string {
+    const tr = (k: MessageKey) => escapeHtml(t(locale, k));
+    const q = `?lang=${encodeURIComponent(locale)}`;
+    const cards = rows
+      .map((r) => {
+        const st = r.status;
+        const actions =
+          st === 'active' || st === 'provisioning'
+            ? `<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/deactivate${q}"><button class="btn btn-ghost" type="submit">${tr('platformDeactivate')}</button></form>
+<details class="danger-zone"><summary>${tr('platformDelete')}</summary>
+<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/delete${q}">
+<p class="hint">${tr('platformDeleteLead')}</p>
+<label class="check"><input type="checkbox" name="confirm" value="yes" required> <span>${tr('platformDeleteCheck')}</span></label>
+<button class="btn btn-danger" type="submit">${tr('platformDeleteButton')}</button></form></details>`
+            : st === 'inactive'
+              ? `<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/reactivate${q}"><button class="btn" type="submit">${tr('platformReactivate')}</button></form>
+<details class="danger-zone"><summary>${tr('platformDelete')}</summary>
+<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/delete${q}">
+<p class="hint">${tr('platformDeleteLead')}</p>
+<label class="check"><input type="checkbox" name="confirm" value="yes" required> <span>${tr('platformDeleteCheck')}</span></label>
+<button class="btn btn-danger" type="submit">${tr('platformDeleteButton')}</button></form></details>`
+              : st === 'deleted'
+                ? `<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/reactivate${q}"><button class="btn btn-ghost" type="submit">${tr('platformRecreate')}</button></form>`
+                : '';
+        return hudCard(
+          r.name,
+          `<p data-platform="${escapeHtml(r.app_key)}" data-status="${escapeHtml(st ?? 'none')}">${statusBadge(locale, st)}</p>
+<p class="hint">${tr(st === 'inactive' ? 'platformInactiveLead' : st === 'deleted' ? 'platformDeletedLead' : 'platformActiveLead')}</p>
+${actions}`,
+          { icon: 'layers', tag: r.app_key.toUpperCase() },
+        );
+      })
+      .join('\n');
+    return `${hudHead('GamePro ID // ' + t(locale, 'navPlatforms'), t(locale, 'platformsTitle'), undefined, 'MAP POOL')}
+${notice ? alertBox(notice.kind, t(locale, notice.key)) : ''}
+<p class="hint">${tr('platformsLead')}</p>
+${cards || `<p class="empty-state">${tr('platformsNone')}</p>`}`;
+  }
+
+  app.get('/account/platforms', async (req, reply) => {
+    const user = await requireUser(req, reply);
+    if (!user) return reply;
+    const locale = localeFor(req, user);
+    const code = (req.query as { done?: unknown }).done;
+    const notice = typeof code === 'string' ? PLATFORM_NOTICES[code] : undefined;
+    const rows = await listPlatformAccounts(db, user.id);
+    return send(
+      reply,
+      200,
+      page(locale, 'platforms', t(locale, 'platformsTitle'), platforms(locale, rows, notice)),
+    );
+  });
+
+  const platformAction = z.enum(['deactivate', 'reactivate', 'delete']);
+  app.post(
+    '/account/platforms/:app/:action',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const user = await requireUser(req, reply);
+      if (!user) return reply;
+      if (!sameOrigin(req)) return reply.code(403).send();
+      const params = req.params as { app?: string; action?: string };
+      const action = platformAction.safeParse(params.action);
+      const appKey = String(params.app ?? '');
+      const rows = await listPlatformAccounts(db, user.id);
+      const current = rows.find((r) => r.app_key === appKey);
+      if (!action.success || !current || !opts.platformEvent) return reply.code(404).send();
+      const lang = `lang=${encodeURIComponent(localeFor(req, user))}`;
+      if (
+        action.data === 'delete' &&
+        (req.body as { confirm?: unknown } | undefined)?.confirm !== 'yes'
+      ) {
+        return reply.redirect(`/account/platforms?done=confirm&${lang}`, 303);
+      }
+      const type =
+        action.data === 'deactivate'
+          ? 'account.deactivate'
+          : action.data === 'delete'
+            ? 'account.delete'
+            : current.status === 'deleted'
+              ? 'account.provision'
+              : 'account.reactivate';
+      await opts.platformEvent(user.id, type, appKey);
+      if (action.data !== 'reactivate') {
+        // Sai daquela plataforma agora (as outras continuam).
+        await productLogout(provider, db, user.id, appKey).catch(() => undefined);
+      }
+      await audit(db, {
+        actorUserId: user.id,
+        actorType: 'user',
+        action: `account.platform_${action.data}`,
+        targetType: 'application',
+        targetId: appKey,
+        outcome: 'success',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+      });
+      const done =
+        action.data === 'deactivate'
+          ? 'deactivated'
+          : action.data === 'delete'
+            ? 'deleting'
+            : 'reactivated';
+      return reply.redirect(`/account/platforms?done=${done}&${lang}`, 303);
     },
   );
 
