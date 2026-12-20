@@ -72,13 +72,12 @@ describe('volta para a plataforma', () => {
   it('login da plataforma concluído apaga o cookie: entrar depois no GamePro ID vai para o painel', async () => {
     const b = new Browser(h.base);
     const uid = await startFromPlatform(b);
-    let res = await b.post(`/interaction/${uid}/login`, {
+    const res = await b.post(`/interaction/${uid}/login`, {
       email: 'back@example.com',
       password: PASSWORD,
     });
     let loc = location(res);
-    for (let i = 0; i < 8 && !loc.startsWith(REDIRECT); i++)
-      loc = location((res = await b.request(loc)));
+    for (let i = 0; i < 8 && !loc.startsWith(REDIRECT); i++) loc = location(await b.request(loc));
     expect(loc.startsWith(REDIRECT)).toBe(true);
     expect(b.jar.has('gp_return')).toBe(false);
   });
