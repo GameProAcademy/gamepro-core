@@ -268,6 +268,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       : undefined);
   registerInteractionRoutes(app, provider, db, {
     ...(faceit ? { faceit } : {}),
+    production,
     platformEvent,
     loginRateLimit: opts.loginRateLimit ?? 10,
     issuer: env.ISSUER,

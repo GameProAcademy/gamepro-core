@@ -35,7 +35,13 @@ function tr(locale: Locale, key: MessageKey, vars?: Record<string, string>): str
   return escapeHtml(t(locale, key, vars));
 }
 
-function document(title: string, lang: string, content: string, variant?: 'app'): string {
+function document(
+  title: string,
+  lang: string,
+  content: string,
+  variant?: 'app',
+  refreshTo?: string,
+): string {
   return `<!doctype html>
 <html lang="${escapeHtml(lang)}">
 <head>
@@ -44,6 +50,7 @@ function document(title: string, lang: string, content: string, variant?: 'app')
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0f14">
+${refreshTo ? `<meta http-equiv="refresh" content="3;url=${escapeHtml(refreshTo)}">` : ''}
 <title>${escapeHtml(title === 'GamePro ID' ? title : `${title} · GamePro ID`)}</title>
 <link rel="preload" href="/assets/fonts/chakra-petch-700-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/id.css?v=${CSS_VERSION}">
@@ -193,11 +200,16 @@ export function statePage(opts: {
   lead?: string;
   detail?: string;
   actions?: string;
+  /** Volta sozinha para a plataforma de origem em 3 s (também há o botão). */
+  returnTo?: { name: string; url: string } | null;
 }): string {
   const detail = opts.detail ? `<p class="hint"><code>${escapeHtml(opts.detail)}</code></p>` : '';
   const lead = opts.lead ? `<p class="hero-lead">${escapeHtml(opts.lead)}</p>` : '';
   // Sem ação definida (erro, sessão expirada, saída concluída): botão para entrar de novo pela página inicial.
-  const actions = opts.actions ?? signInAgainButton(opts.locale);
+  const back = opts.returnTo
+    ? `<p class="hint" role="status">${tr(opts.locale, 'returningToApp', { app: opts.returnTo.name })}</p><div class="state-actions"><a class="btn" href="${escapeHtml(opts.returnTo.url)}" data-return-to-app>${tr(opts.locale, 'backToAppNamed', { app: opts.returnTo.name })}${icon('arrow', 'arrow')}</a></div>`
+    : '';
+  const actions = back || (opts.actions ?? signInAgainButton(opts.locale));
   return document(
     opts.heading,
     opts.locale,
@@ -207,6 +219,8 @@ export function statePage(opts: {
   ${hero(opts.locale)}
 </main>
 ${footer(opts.locale)}`,
+    undefined,
+    opts.returnTo?.url,
   );
 }
 

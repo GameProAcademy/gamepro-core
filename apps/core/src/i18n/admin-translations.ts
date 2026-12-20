@@ -1736,4 +1736,10 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     fr: 'Événements de compte (https)',
   },
   'Eventos:': { en: 'Events:', es: 'Eventos:', fr: 'Événements :' },
+  'Voltar para:': { en: 'Return to:', es: 'Volver a:', fr: 'Retour vers :' },
+  'Início do login na plataforma (https)': {
+    en: 'Platform login start (https)',
+    es: 'Inicio del login en la plataforma (https)',
+    fr: 'Début de connexion de la plateforme (https)',
+  },
 };

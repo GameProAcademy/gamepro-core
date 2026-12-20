@@ -12,6 +12,7 @@ import { avatarEtag, avatarUrl } from '../identity/avatar.js';
 import type { SecretBox } from '../lib/secret-box.js';
 import { createAdapterClass } from './adapter.js';
 import { escapeHtml, statePage } from '../interaction/html.js';
+import { readReturnCookie, returnTargetOf } from '../interaction/return-to.js';
 import { resolveLocale, t } from '../i18n/messages.js';
 
 export const OIDC_ROUTES = {
@@ -190,14 +191,19 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
       };
     },
     // O código técnico (ex.: invalid_request) não aparece na tela.
-    renderError(ctx) {
+    async renderError(ctx) {
       const locale = resolveLocale(ctx.get('accept-language'));
+      // Sessão de login expirada num login começado por uma plataforma: volta para ela e recomeça.
+      const returnTo = await returnTargetOf(db, readReturnCookie(ctx.get('cookie'))).catch(
+        () => null,
+      );
       ctx.type = 'html';
       ctx.body = statePage({
         locale,
         kind: 'error',
         heading: t(locale, 'errorTitle'),
         lead: t(locale, 'sessionExpired'),
+        returnTo,
       });
     },
   };

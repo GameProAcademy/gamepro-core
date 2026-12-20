@@ -38,6 +38,7 @@ import {
 } from '../interaction/html.js';
 import { audit } from '../lib/audit.js';
 import { hexAvatar } from '../ui/art.js';
+import { clearReturnCookie, returnTargetFor } from '../interaction/return-to.js';
 import {
   AVATAR_MAX_BYTES,
   avatarByPublicId,
@@ -198,6 +199,16 @@ export function registerAccountPanel(
       `${STATE_COOKIE}=; Path=/account; Max-Age=0; HttpOnly; SameSite=Lax`,
     );
     if (!ok || q.error) return reply.redirect('/account/login', 303);
+    // Um login começado numa plataforma (Academy, CS2 INSIGHTS…) que se perdeu e terminou aqui: volta
+    // para a plataforma, que entra sozinha com esta sessão.
+    const target = await returnTargetFor(db, req);
+    if (target) {
+      reply.header('set-cookie', [
+        `${STATE_COOKIE}=; Path=/account; Max-Age=0; HttpOnly; SameSite=Lax`,
+        clearReturnCookie(opts.production),
+      ]);
+      return reply.redirect(target.url, 303);
+    }
     // A sessão SSO já foi criada pelo login; o code não é usado pelo painel e expira em 60 s.
     return reply.redirect('/account', 303);
   });
