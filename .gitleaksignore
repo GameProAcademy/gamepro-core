@@ -2,3 +2,6 @@
 f9351e0ff4b72536fb0cfa05337196e245b6990c:apps/core/test/legacy-academy.test.ts:generic-api-key:109
 f9351e0ff4b72536fb0cfa05337196e245b6990c:apps/core/test/legacy-academy.test.ts:generic-api-key:120
 f9351e0ff4b72536fb0cfa05337196e245b6990c:apps/core/test/legacy-academy.test.ts:generic-api-key:125
+# Falso positivo: senha fictícia de teste no commit 7702a35 (PR #72); trocada no commit seguinte.
+7702a3571eae07eb3a7ad4a86f83d176b6dcc401:apps/core/test/return-to.test.ts:generic-api-key:108
+7702a3571eae07eb3a7ad4a86f83d176b6dcc401:apps/core/test/return-to.test.ts:generic-api-key:109

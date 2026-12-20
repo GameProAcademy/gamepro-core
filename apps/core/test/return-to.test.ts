@@ -104,8 +104,8 @@ describe('volta para a plataforma', () => {
     const token = /token=([A-Za-z0-9_-]{43})/.exec(mail?.text_body ?? '')?.[1] ?? '';
     const done = await b.post('/account/password/reset?lang=en', {
       token,
-      password: 'Nova-senha-123',
-      passwordConfirm: 'Nova-senha-123',
+      password: `${PASSWORD} 2`,
+      passwordConfirm: `${PASSWORD} 2`,
     });
     expect(done.status).toBe(200);
     const html = await done.text();
