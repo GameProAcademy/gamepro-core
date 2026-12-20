@@ -152,6 +152,7 @@ describe('Identificador GamePro (6 caracteres) e país', () => {
     const reg = await b.post(`/interaction/${uid}/register`, {
       terms: 'on',
       displayName: 'Ana',
+      gameNick: 'Nick01',
       email: 'pais@example.com',
       password: 'correct horse battery',
       locale: 'pt-PT',
@@ -267,6 +268,7 @@ describe('cadastro: idioma do topo, país pela geolocalização, senha dupla com
     const bad = await b.post(`/interaction/${uid}/register`, {
       terms: 'on',
       displayName: 'Lu',
+      gameNick: 'Nick01',
       email: 'senha8@example.com',
       password: 'abcdefgh',
       passwordConfirm: 'abcdefgX',
@@ -278,6 +280,7 @@ describe('cadastro: idioma do topo, país pela geolocalização, senha dupla com
     const ok = await b.post(`/interaction/${uid}/register`, {
       terms: 'on',
       displayName: 'Lu',
+      gameNick: 'Nick01',
       email: 'senha8@example.com',
       password: 'abcdefgh',
       passwordConfirm: 'abcdefgh',

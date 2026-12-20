@@ -129,7 +129,9 @@ export type Icon =
   | 'server'
   | 'refresh'
   | 'layers'
-  | 'chevron';
+  | 'chevron'
+  | 'eye'
+  | 'eyeOff';
 
 const ICON_PATHS: Record<Icon, string> = {
   shield:
@@ -174,7 +176,18 @@ const ICON_PATHS: Record<Icon, string> = {
     '<path d="M20 11a8 8 0 00-14.3-4.9L3 9"/><path d="M3 4v5h5M4 13a8 8 0 0014.3 4.9L21 15"/><path d="M21 20v-5h-5"/>',
   layers: '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',
   chevron: '<path d="M6 9l6 6 6-6"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:
+    '<path d="M10.6 5.1A10.6 10.6 0 0112 5c6.4 0 10 7 10 7a17.6 17.6 0 01-2.7 3.6M6.6 6.6A17.4 17.4 0 002 12s3.6 7 10 7a9.8 9.8 0 005.4-1.6"/><path d="M9.9 9.9a3 3 0 004.2 4.2M3 3l18 18"/>',
 };
+
+/**
+ * Marca da FACEIT, só para identificar o provedor no próprio botão ("Entrar com FACEIT"). Desenho de
+ * Simple Icons (CC0), o mesmo usado no CS2 INSIGHTS; cor segue o texto do botão; forma nunca alterada.
+ */
+export function faceitMark(cls = 'brand-mark'): string {
+  return `<svg class="${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" data-brand="faceit"><path d="M23.999 2.705a.167.167 0 00-.312-.1 1141.27 1141.27 0 00-6.053 9.375H.218c-.221 0-.301.282-.11.352 7.227 2.73 17.667 6.836 23.5 9.134.15.06.39-.08.39-.18z"/></svg>`;
+}
 
 export function icon(name: Icon, cls = ''): string {
   return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICON_PATHS[name]}</svg>`;

@@ -173,6 +173,23 @@ export const ID_JS = String.raw`(() => {
       render();
     }
 
+    // Senha: mostrar/ocultar
+    for (const btn of $$('[data-reveal]', root)) {
+      const input = document.getElementById(btn.dataset.reveal);
+      if (!input) continue;
+      btn.hidden = false;
+      btn.addEventListener('click', () => {
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.setAttribute('aria-pressed', String(show));
+        btn.setAttribute('aria-label', show ? btn.dataset.hide : btn.dataset.show);
+        input.focus();
+      });
+      // Ao enviar, volta a esconder (o navegador não guarda a senha visível no histórico do campo).
+      const form = input.closest('form');
+      if (form) form.addEventListener('submit', () => { input.type = 'password'; });
+    }
+
     // Senha: força + confirmação
     for (const box of $$('[data-password-meter]', root)) {
       const form = box.closest('form');
@@ -185,25 +202,30 @@ export const ID_JS = String.raw`(() => {
       const rules = $$('[data-rule]', box);
       const mismatch = form.querySelector('[data-mismatch]');
       const labels = JSON.parse(box.getAttribute('data-labels') || '[]');
+      const list = box.querySelector('[data-rules]');
       const tests = {
         length: (v) => v.length >= 8,
         case: (v) => /[a-z]/.test(v) && /[A-Z]/.test(v),
         digit: (v) => /[0-9]/.test(v),
         symbol: (v) => /[^A-Za-z0-9]/.test(v),
-        long: (v) => v.length >= 12,
       };
       const update = () => {
         const v = pw.value;
         let score = 0;
+        let missing = 0;
         for (const r of rules) {
           const ok = tests[r.dataset.rule](v);
-          r.classList.toggle('ok', ok);
+          // Só aparece o que ainda falta.
+          r.hidden = ok;
           if (ok) score++;
+          else missing++;
         }
+        if (v.length >= 12) score++;
+        if (list) list.hidden = !v || missing === 0;
         const minOk = tests.length(v);
         const level = !v ? 0 : !minOk ? 1 : score <= 2 ? 2 : score <= 3 ? 3 : 4;
         box.dataset.level = String(level);
-        bar.style.width = (v ? Math.max(score, 1) / rules.length * 100 : 0) + '%';
+        bar.style.width = (v ? Math.max(score, 1) / (rules.length + 1) * 100 : 0) + '%';
         status.textContent = labels[level] || '';
         if (confirm && mismatch) {
           const bad = confirm.value !== '' && confirm.value !== v;

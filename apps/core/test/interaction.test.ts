@@ -103,6 +103,7 @@ describe('telas de interação', () => {
     const res = await browser.post(`/interaction/${uid}/register`, {
       terms: 'on',
       displayName: 'Nueva',
+      gameNick: 'Nick01',
       email: 'Nueva@Example.com',
       password: 'una-clave-larga-y-segura',
       locale: 'es',
@@ -120,6 +121,7 @@ describe('telas de interação', () => {
     await no.browser.request(`${no.loc}?mode=register`);
     const refused = await no.browser.post(`/interaction/${no.uid}/register`, {
       displayName: 'Sem Termos',
+      gameNick: 'Nick01',
       email: 'noterms@example.com',
       password: 'uma-senha-bem-longa-1',
       locale: 'pt-BR',
@@ -144,6 +146,7 @@ describe('telas de interação', () => {
         terms: 'on',
         ...(marketing ? { marketing: 'on' } : {}),
         displayName: 'Consent',
+        gameNick: 'Nick01',
         email,
         password: 'uma-senha-bem-longa-2',
         locale: 'pt-BR',
@@ -167,6 +170,7 @@ describe('telas de interação', () => {
     const r1 = await short.browser.post(`/interaction/${short.uid}/register`, {
       terms: 'on',
       displayName: 'X',
+      gameNick: 'Nick01',
       email: 'short@example.com',
       password: 'curta',
       locale: 'pt-BR',
@@ -178,6 +182,7 @@ describe('telas de interação', () => {
     const r2 = await dup.browser.post(`/interaction/${dup.uid}/register`, {
       terms: 'on',
       displayName: 'Dup',
+      gameNick: 'Nick01',
       email: 'KNOWN@example.com',
       password: 'outra-senha-bem-longa',
       locale: 'pt-BR',

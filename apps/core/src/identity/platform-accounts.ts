@@ -34,11 +34,12 @@ async function accountData(db: Db, userId: string): Promise<Record<string, unkno
     email: string;
     email_verified: boolean;
     display_name: string;
+    game_nick: string | null;
     preferred_locale: string;
     country: string | null;
   }>(
     `select u.public_id, e.email, (e.verified_at is not null) as email_verified, p.display_name,
-            p.preferred_locale, p.country
+            p.game_nick, p.preferred_locale, p.country
        from users u join user_profiles p on p.user_id = u.id
        join user_emails e on e.user_id = u.id and e.is_primary
       where u.id = $1`,
@@ -50,6 +51,7 @@ async function accountData(db: Db, userId: string): Promise<Record<string, unkno
     email: u.email,
     email_verified: u.email_verified,
     name: u.display_name,
+    nickname: u.game_nick,
     locale: u.preferred_locale,
     country: u.country,
   };

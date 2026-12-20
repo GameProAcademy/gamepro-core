@@ -71,7 +71,7 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
       // `gamepro_id`: identificador público de 6 caracteres (padrão do ecossistema); `sub` segue o UUID.
       openid: ['sub', 'amr', 'gamepro_id'],
       email: ['email', 'email_verified'],
-      profile: ['name', 'locale', 'country', 'picture'],
+      profile: ['name', 'nickname', 'locale', 'country', 'picture'],
     },
     extraClientMetadata: {
       properties: ['gamepro_first_party', 'gamepro_application'],
@@ -183,6 +183,8 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
           email: user.email,
           email_verified: user.email_verified,
           name: user.display_name,
+          // Nick no jogo (OIDC `nickname`): Insights, Academy…
+          nickname: user.game_nick ?? undefined,
           locale: user.preferred_locale,
         }),
       };

@@ -68,6 +68,7 @@ describe('verificação de e-mail', () => {
     const reg = await b.post(`/interaction/${uid}/register`, {
       terms: 'on',
       displayName: 'Verifier',
+      gameNick: 'Nick01',
       email: 'verify@example.com',
       password: 'uma-senha-bem-longa',
       locale: 'fr',

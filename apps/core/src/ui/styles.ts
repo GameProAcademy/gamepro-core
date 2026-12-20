@@ -138,8 +138,19 @@ const SHELL = `
 @media (max-width:560px){.pw-rules{grid-template-columns:1fr}}
 .pw-rules li{display:flex;align-items:center;gap:6px}
 .rule-dot{width:8px;height:8px;border-radius:999px;background:var(--muted);flex:none;transition:background-color .2s}
-.pw-rules li.ok{color:var(--foreground)}
-.pw-rules li.ok .rule-dot{background:var(--success)}`;
+.pw-rules[hidden],.pw-rules li[hidden]{display:none}
+.pw-rules li .rule-dot{background:var(--warning)}
+.pw-wrap{position:relative}
+.pw-wrap input{padding-right:46px;width:100%}
+.pw-reveal{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:var(--radius-sm);background:transparent;color:var(--muted-foreground);cursor:pointer}
+.pw-reveal[hidden]{display:none}
+.pw-reveal:hover{color:var(--foreground)}
+.pw-reveal:focus-visible{outline:2px solid var(--ring,var(--primary));outline-offset:1px}
+.pw-reveal svg{width:18px;height:18px}
+.pw-reveal .eye-off,.pw-reveal[aria-pressed="true"] .eye-on{display:none}
+.pw-reveal[aria-pressed="true"] .eye-off{display:block}
+.btn-brand{display:inline-flex;align-items:center;justify-content:center;gap:10px}
+.btn-brand .brand-mark{width:20px;height:20px;flex:none}`;
 
 const HERO = `
 .hero{position:relative;overflow:hidden;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--gradient-surface);box-shadow:var(--shadow-card);padding:clamp(22px,3vw,40px);display:flex;flex-direction:column;justify-content:space-between;gap:28px;min-height:620px;isolation:isolate}

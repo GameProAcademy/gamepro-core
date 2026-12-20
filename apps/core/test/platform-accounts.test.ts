@@ -118,12 +118,14 @@ describe('Criar conta com FACEIT', () => {
     // Sem os Termos: recusa e não cria nada.
     const refused = await b.post(`/interaction/${uid}/faceit/register`, {
       displayName: 'Fragger',
+      gameNick: 'Nick01',
       locale: 'en',
     });
     expect(refused.status).toBe(422);
     expect(await userIdOf('new@faceit.test')).toBe('');
     const ok = await b.post(`/interaction/${uid}/faceit/register`, {
       displayName: 'Fragger',
+      gameNick: 'Nick01',
       locale: 'en',
       terms: 'on',
     });
@@ -164,7 +166,7 @@ describe('Criar conta com FACEIT', () => {
     expect(pa?.status).toBe('active');
   });
 
-  it('e-mail de um GamePro ID existente: não cria nem une; pede para entrar', async () => {
+  it('e-mail confirmado de um GamePro ID existente: liga a FACEIT a essa conta e entra (senha continua valendo)', async () => {
     const b = new Browser(h.base);
     const uid = await openLogin(b);
     const page = await faceit(
@@ -172,11 +174,48 @@ describe('Criar conta com FACEIT', () => {
       uid,
       '22222222-2222-4333-8444-555555555555|player@example.com|1|X',
     );
-    expect(await page.text()).toContain('already uses this FACEIT');
-    const none = await h.db.query(
-      `select 1 from user_external_identities where subject = '22222222-2222-4333-8444-555555555555'`,
+    expect(page.status).toBe(303);
+    expect(new URL(await follow(b, page)).searchParams.get('code')).toBeTruthy();
+    const id = await userIdOf('player@example.com');
+    const [link] = await h.db.query<{ user_id: string }>(
+      `select user_id from user_external_identities where subject = '22222222-2222-4333-8444-555555555555'`,
     );
-    expect(none).toHaveLength(0);
+    expect(link?.user_id).toBe(id);
+    const [cred] = await h.db.query<{ n: number }>(
+      'select count(*)::int as n from credentials where user_id = $1',
+      [id],
+    );
+    expect(cred?.n).toBe(1);
+    const [a] = await h.db.query<{ metadata: { via: string } }>(
+      `select metadata from audit_logs where action = 'auth.faceit_link' and actor_user_id = $1 order by occurred_at desc limit 1`,
+      [id],
+    );
+    expect(a?.metadata.via).toBe('verified_email');
+  });
+
+  it('não une sozinho: conta da equipe, conta com duas etapas, ou e-mail não confirmado pela FACEIT', async () => {
+    const staff = await seedUser(h, 'staff@example.com');
+    await h.db.query(`insert into admin_role_assignments (user_id, role) values ($1, 'auditor')`, [
+      staff,
+    ]);
+    const mfa = await seedUser(h, 'mfa@example.com');
+    await h.db.query('update users set mfa_email_enabled = true where id = $1', [mfa]);
+    await seedUser(h, 'plain@example.com');
+    const cases: [string, string][] = [
+      ['33333333-0000-4333-8444-000000000001', 'staff@example.com|1'],
+      ['33333333-0000-4333-8444-000000000002', 'mfa@example.com|1'],
+      ['33333333-0000-4333-8444-000000000003', 'plain@example.com|0'],
+    ];
+    for (const [sub, rest] of cases) {
+      const b = new Browser(h.base);
+      const uid = await openLogin(b);
+      const page = await faceit(b, uid, `${sub}|${rest}|X`);
+      expect(page.status).toBe(200);
+      const none = await h.db.query('select 1 from user_external_identities where subject = $1', [
+        sub,
+      ]);
+      expect(none).toHaveLength(0);
+    }
   });
 
   it('e-mail não confirmado pela FACEIT: não oferece criar conta', async () => {
@@ -188,6 +227,7 @@ describe('Criar conta com FACEIT', () => {
     expect(html).toContain('not linked to a GamePro ID yet');
     const post = await b.post(`/interaction/${uid}/faceit/register`, {
       displayName: 'X',
+      gameNick: 'Nick01',
       locale: 'en',
       terms: 'on',
     });
@@ -203,6 +243,7 @@ describe('Cadastro normal também cria a conta nas plataformas', () => {
     const res = await b.post(`/interaction/${uid}/register`, {
       terms: 'on',
       displayName: 'Novo',
+      gameNick: 'Nick01',
       email: 'novo@example.com',
       password: 'uma-senha-bem-longa-9',
       locale: 'pt-BR',

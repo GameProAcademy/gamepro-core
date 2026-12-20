@@ -386,6 +386,7 @@ describe('amr no ID token de cada caminho de login', () => {
     const res = await b.post(`/interaction/${uid}/register`, {
       terms: 'on',
       displayName: 'Amr Reg',
+      gameNick: 'Nick01',
       email: 'amr-register@example.com',
       password: PASSWORD,
       locale: 'pt-BR',
