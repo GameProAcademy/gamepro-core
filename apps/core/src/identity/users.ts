@@ -21,6 +21,8 @@ export interface UserRecord {
   email: string;
   email_verified: boolean;
   display_name: string;
+  /** Nick no jogo (opcional para contas antigas). */
+  game_nick: string | null;
   preferred_locale: Locale;
   mfa_email_enabled: boolean;
   created_at: string;
@@ -28,10 +30,19 @@ export interface UserRecord {
   country: string | null;
 }
 
+/** Nick no jogo: 2 a 32 caracteres, sem caracteres de controle. */
+export const GAME_NICK = z
+  .string()
+  .trim()
+  .min(2)
+  .max(32)
+  .refine((v) => !/[\p{Cc}]/u.test(v));
+
 export const registrationSchema = z.object({
   email: z.email().max(254),
   password: z.string().min(PASSWORD_MIN).max(PASSWORD_MAX),
   displayName: z.string().trim().min(1).max(80),
+  gameNick: GAME_NICK,
   locale: z.enum(LOCALES),
   country: z.preprocess(
     (v) => (v === '' || v === null ? undefined : v),
@@ -60,7 +71,7 @@ export function normalizeEmail(email: string): string {
 
 const SELECT_USER = `
   select u.id, u.public_id, u.status, e.email, (e.verified_at is not null) as email_verified,
-         p.display_name, p.preferred_locale, u.mfa_email_enabled, u.created_at, p.country
+         p.display_name, p.game_nick, p.preferred_locale, u.mfa_email_enabled, u.created_at, p.country
     from users u
     join user_emails e on e.user_id = u.id and e.is_primary
     join user_profiles p on p.user_id = u.id`;
@@ -110,8 +121,8 @@ export async function registerUser(
     const user = await one<{ id: string }>(tx, 'insert into users default values returning id');
     if (!user) throw new Error('Falha ao criar usuário');
     await tx.query(
-      'insert into user_profiles (user_id, display_name, preferred_locale, country) values ($1, $2, $3, $4)',
-      [user.id, input.displayName, input.locale, input.country ?? null],
+      'insert into user_profiles (user_id, display_name, game_nick, preferred_locale, country) values ($1, $2, $3, $4, $5)',
+      [user.id, input.displayName, input.gameNick, input.locale, input.country ?? null],
     );
     await tx.query(
       `insert into user_emails (user_id, email, email_normalized, is_primary) values ($1, $2, $3, true)`,
@@ -142,6 +153,7 @@ export async function registerFaceitUser(
   input: {
     email: string;
     displayName: string;
+    gameNick: string;
     locale: Locale;
     country?: string | undefined;
     marketing: boolean;
@@ -157,8 +169,8 @@ export async function registerFaceitUser(
     const user = await one<{ id: string }>(tx, 'insert into users default values returning id');
     if (!user) throw new Error('Falha ao criar usuário');
     await tx.query(
-      'insert into user_profiles (user_id, display_name, preferred_locale, country) values ($1, $2, $3, $4)',
-      [user.id, input.displayName, input.locale, input.country ?? null],
+      'insert into user_profiles (user_id, display_name, game_nick, preferred_locale, country) values ($1, $2, $3, $4, $5)',
+      [user.id, input.displayName, input.gameNick, input.locale, input.country ?? null],
     );
     await tx.query(
       `insert into user_emails (user_id, email, email_normalized, is_primary, verified_at)

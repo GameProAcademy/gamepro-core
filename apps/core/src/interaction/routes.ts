@@ -8,6 +8,7 @@ import {
   authenticate,
   findUserByEmail,
   findUserById,
+  GAME_NICK,
   maskEmail,
   LOCALES,
   registerFaceitUser,
@@ -47,10 +48,14 @@ import {
   authPage,
   countryField,
   escapeHtml,
+  nameFields,
   passwordFields,
+  passwordInput,
   primaryButton,
   statePage,
+  termsCheck,
 } from './html.js';
+import { faceitMark } from '../ui/art.js';
 
 type Interaction = Awaited<ReturnType<Provider['interactionDetails']>>;
 type Mode = 'login' | 'register';
@@ -80,14 +85,13 @@ function renderForm(
       panel: `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h2>${tr('registerTitle')}</h2>
        <p>${tr('signInLead', { app: appName })}</p></div>${err}
        <form method="post" action="${base}/register" novalidate>
-         <div class="field"><label for="displayName">${tr('displayName')}</label>
-         <input id="displayName" name="displayName" autocomplete="nickname" required maxlength="80"></div>
+         ${nameFields(locale)}
          ${emailField}
          ${passwordFields(locale)}
          <input type="hidden" name="locale" value="${escapeHtml(locale)}">
          ${countryField(locale, country)}
          <label class="check"><input type="checkbox" name="marketing" value="on" checked> <span>${tr('marketingOptIn')}</span></label>
-         <label class="check"><input type="checkbox" name="terms" value="on" checked required> <span>${tr('termsAgree')} (<a href="https://gamepro.network/terms" target="_blank" rel="noopener">${tr('termsLink')}</a> · <a href="https://gamepro.network/privacy" target="_blank" rel="noopener">${tr('privacyLink')}</a>)</span></label>
+         ${termsCheck(locale)}
          ${primaryButton(t(locale, 'createAccount'))}
        </form>
        <p class="alt">${tr('haveAccount')} <a href="${base}">${tr('signIn')}</a></p>`,
@@ -101,13 +105,13 @@ function renderForm(
      <form method="post" action="${base}/login" novalidate>
        ${emailField}
        <div class="field"><label for="password">${tr('password')}</label>
-       <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256"></div>
+       ${passwordInput(locale, { id: 'password', name: 'password', autocomplete: 'current-password', maxlength: 256 })}</div>
        ${primaryButton(t(locale, 'signIn'))}
      </form>
      <p class="alt"><a href="/account/password/forgot?lang=${encodeURIComponent(locale)}">${tr('forgotLink')}</a> · <a href="${base}/link">${tr('linkRequest')}</a></p>
      <div class="divider">${tr('noAccount')}</div>
      <a class="btn btn-ghost" href="${base}?mode=register">${tr('createAccount')}</a>
-     ${faceit ? `<a class="btn btn-ghost" href="${base}/faceit" data-faceit-login>${tr('faceitSignIn')}</a>` : ''}
+     ${faceit ? `<a class="btn btn-ghost btn-brand" href="${base}/faceit" data-faceit-login>${faceitMark()}<span>${tr('faceitSignIn')}</span></a>` : ''}
      <p class="alt"><a href="${base}/abort">${tr('cancel')}</a></p>`,
   });
 }
@@ -705,7 +709,22 @@ export function registerInteractionRoutes(
     },
   );
 
-  /** Liga a conta FACEIT provada nesta mesma interação à conta que acabou de entrar (nunca por e-mail). */
+  /** Pode unir a FACEIT (e-mail confirmado) a esta conta sem pedir a senha? Ver salvaguardas acima. */
+  async function faceitMergeAllowed(user: {
+    id: string;
+    status: string;
+    mfa_email_enabled: boolean;
+  }) {
+    if (user.status !== 'active' || user.mfa_email_enabled) return false;
+    const [row] = await db.query<{ staff: boolean; faceit: boolean }>(
+      `select exists (select 1 from admin_role_assignments r where r.user_id = $1 and r.revoked_at is null) as staff,
+              exists (select 1 from user_external_identities x where x.user_id = $1 and x.provider = 'faceit') as faceit`,
+      [user.id],
+    );
+    return !row?.staff && !row?.faceit;
+  }
+
+  /** Liga a conta FACEIT provada nesta mesma interação à conta que acabou de entrar. */
   async function linkPendingAfterSignIn(req: FastifyRequest, uid: string, userId: string) {
     if (!limits.faceit) return;
     const linked = await linkPendingFaceit(db, uid, userId);
@@ -776,9 +795,30 @@ export function registerInteractionRoutes(
       if (!user) {
         // Conta FACEIT provada, mas ainda sem GamePro ID ligado.
         const pending = await pendingFaceit(db, uid);
-        const emailTaken = pending?.email
-          ? Boolean(await findUserByEmail(db, pending.email))
-          : false;
+        const existing = pending?.email ? await findUserByEmail(db, pending.email) : undefined;
+        const emailTaken = Boolean(existing);
+        // Decisão do dono (20/12/2026): e-mail CONFIRMADO pela FACEIT igual ao de um GamePro ID → a FACEIT
+        // é ligada a essa conta e a pessoa entra; continua podendo entrar com senha ou FACEIT.
+        // Salvaguardas: não une conta da equipe (admin), conta com verificação em duas etapas, conta
+        // inativa ou que já tem outra FACEIT — nesses casos a pessoa entra com a senha e a ligação é
+        // feita no final, como antes.
+        if (pending?.emailVerified && existing && (await faceitMergeAllowed(existing))) {
+          const linked = await linkPendingFaceit(db, uid, existing.id);
+          await audit(db, {
+            actorUserId: existing.id,
+            actorType: 'user',
+            action: 'auth.faceit_link',
+            outcome: linked === 'linked' ? 'success' : 'failure',
+            ip: req.ip,
+            userAgent: req.headers['user-agent'] ?? null,
+            metadata: { result: linked, via: 'verified_email', faceit: pending.subject },
+          });
+          if (linked === 'linked') {
+            return finish(req, reply, {
+              login: { accountId: existing.id, remember: true, amr: ['faceit'] },
+            });
+          }
+        }
         if (pending?.email && pending.emailVerified && !emailTaken) {
           // E-mail confirmado pela FACEIT e livre: tela curta "Criar conta com FACEIT".
           return reply.type('text/html').send(faceitRegisterForm(uid, locale, pending, req));
@@ -832,12 +872,11 @@ export function registerInteractionRoutes(
       panel: `<div class="panel-head"><span class="eyebrow">GamePro ID · FACEIT</span><h2>${tr('faceitRegisterTitle')}</h2>
        <p>${tr('faceitRegisterLead', { email: maskEmail(pending.email ?? '') })}</p></div>${error ? alertBox('error', t(locale, error)) : ''}
        <form method="post" action="${base}/faceit/register" novalidate data-faceit-register>
-         <div class="field"><label for="displayName">${tr('displayName')}</label>
-         <input id="displayName" name="displayName" autocomplete="nickname" required maxlength="80" value="${escapeHtml(pending.nickname ?? '')}"></div>
+         ${nameFields(locale, { nick: pending.nickname })}
          <input type="hidden" name="locale" value="${escapeHtml(locale)}">
          ${countryField(locale, suggestedCountry(req))}
          <label class="check"><input type="checkbox" name="marketing" value="on" checked> <span>${tr('marketingOptIn')}</span></label>
-         <label class="check"><input type="checkbox" name="terms" value="on" checked required> <span>${tr('termsAgree')} (<a href="https://gamepro.network/terms" target="_blank" rel="noopener">${tr('termsLink')}</a> · <a href="https://gamepro.network/privacy" target="_blank" rel="noopener">${tr('privacyLink')}</a>)</span></label>
+         ${termsCheck(locale)}
          ${primaryButton(t(locale, 'createAccount'))}
        </form>
        <p class="alt">${tr('haveAccount')} <a href="${base}">${tr('signIn')}</a></p>`,
@@ -846,6 +885,7 @@ export function registerInteractionRoutes(
 
   const faceitRegisterSchema = z.object({
     displayName: z.string().trim().min(1).max(80),
+    gameNick: GAME_NICK,
     locale: z.enum(LOCALES),
     country: z.preprocess(
       (v) => (v === '' || v === null ? undefined : v),
@@ -896,6 +936,7 @@ export function registerInteractionRoutes(
       const result = await registerFaceitUser(db, {
         email: pending.email,
         displayName: parsed.data.displayName,
+        gameNick: parsed.data.gameNick,
         locale: parsed.data.locale,
         country: isCountry(parsed.data.country) ? parsed.data.country : undefined,
         marketing: parsed.data.marketing === 'on',

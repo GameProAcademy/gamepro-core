@@ -20,7 +20,7 @@ import { z } from 'zod';
 import type { Db } from '../db/db.js';
 import { createMfaChallenge, MFA_CODE_TTL_MINUTES, verifyMfaChallenge } from '../identity/mfa.js';
 import type { Locale, UserRecord } from '../identity/users.js';
-import { findUserById, LOCALES, maskEmail } from '../identity/users.js';
+import { findUserById, GAME_NICK, LOCALES, maskEmail } from '../identity/users.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { pageLocale } from '../i18n/page-locale.js';
 import { t } from '../i18n/messages.js';
@@ -32,6 +32,7 @@ import {
   escapeHtml,
   hudCard,
   hudHead,
+  nameFields,
   primaryButton,
   statTiles,
 } from '../interaction/html.js';
@@ -247,6 +248,14 @@ ${hudCard(
   { icon: 'id', tag: 'CT SPAWN' },
 )}
 ${hudCard(
+  t(locale, 'profileNamesTitle'),
+  `<form class="names-form" method="post" action="/account/profile/names?lang=${encodeURIComponent(locale)}" data-profile-names>
+    ${nameFields(locale, { name: user.display_name, nick: user.game_nick })}
+    <button class="btn btn-ghost" type="submit">${tr('profileNamesSave')}</button>
+  </form>`,
+  { icon: 'users', tag: 'LOADOUT' },
+)}
+${hudCard(
   t(locale, 'avatarTitle'),
   `<div class="avatar-edit">${hexAvatar(user.display_name, 'lg', photo)}<div class="avatar-actions"><p class="hint">${tr('avatarHint')}</p>
   <label class="btn btn-ghost avatar-pick">${tr('avatarChoose')}<input type="file" accept="image/jpeg,image/png,image/webp" data-avatar-upload="/account/avatar" data-err-invalid="${tr('avatarInvalid')}" data-err-large="${tr('avatarTooLarge')}" data-max="${AVATAR_MAX_BYTES}" hidden></label>
@@ -449,6 +458,58 @@ ${hudCard(
       .header('etag', `"${found.etag}"`)
       .send(found.content);
   });
+
+  const namesSchema = z.object({
+    displayName: z.string().trim().min(1).max(80),
+    gameNick: GAME_NICK,
+  });
+  app.post(
+    '/account/profile/names',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const user = await requireUser(req, reply);
+      if (!user) return reply;
+      if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
+      const locale = localeFor(req, user);
+      const parsed = namesSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return send(
+          reply,
+          422,
+          page(
+            locale,
+            'overview',
+            t(locale, 'accountTitle'),
+            overview(user, locale, alertBox('error', t(locale, 'invalidForm'))),
+          ),
+        );
+      }
+      await db.query(
+        'update user_profiles set display_name = $2, game_nick = $3 where user_id = $1',
+        [user.id, parsed.data.displayName, parsed.data.gameNick],
+      );
+      await audit(db, {
+        actorUserId: user.id,
+        actorType: 'user',
+        action: 'account.profile.names',
+        targetType: 'user',
+        targetId: user.id,
+        outcome: 'success',
+        ip: req.ip,
+      });
+      const fresh = (await findUserById(db, user.id)) ?? user;
+      return send(
+        reply,
+        200,
+        page(
+          locale,
+          'overview',
+          t(locale, 'accountTitle'),
+          overview(fresh, locale, alertBox('success', t(locale, 'profileNamesSaved'))),
+        ),
+      );
+    },
+  );
 
   app.post(
     '/account/profile/country',

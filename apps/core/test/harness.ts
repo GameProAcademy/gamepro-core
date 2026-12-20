@@ -111,6 +111,7 @@ export async function seedUser(h: Harness, email = 'player@example.com') {
     email,
     password: PASSWORD,
     displayName: 'Player One',
+    gameNick: 'PlayerOne',
     locale: 'pt-BR',
   });
   if (!r.ok) throw new Error('seed failed');

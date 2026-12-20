@@ -305,8 +305,27 @@ export function primaryButton(label: string): string {
 }
 
 /**
- * Senha + repetir senha lado a lado, com barra de força e requisitos (preenchidos ao vivo por /assets/id.js;
- * sem JS, a barra fica oculta e o servidor valida). Requisito mínimo: 8 caracteres.
+ * Campo de senha com botão de mostrar/ocultar (o botão só aparece com JS; sem JS é um campo comum).
+ */
+export function passwordInput(
+  locale: Locale,
+  attrs: {
+    id: string;
+    name: string;
+    autocomplete: string;
+    minlength?: number;
+    maxlength: number;
+    describedby?: string;
+  },
+): string {
+  return `<div class="pw-wrap"><input id="${attrs.id}" name="${attrs.name}" type="password" autocomplete="${attrs.autocomplete}" required${attrs.minlength ? ` minlength="${attrs.minlength}"` : ''} maxlength="${attrs.maxlength}"${attrs.describedby ? ` aria-describedby="${attrs.describedby}"` : ''}>
+  <button class="pw-reveal" type="button" data-reveal="${attrs.id}" aria-controls="${attrs.id}" aria-pressed="false" aria-label="${tr(locale, 'showPassword')}" data-show="${tr(locale, 'showPassword')}" data-hide="${tr(locale, 'hidePassword')}" hidden>${icon('eye', 'eye-on')}${icon('eyeOff', 'eye-off')}</button></div>`;
+}
+
+/**
+ * Senha + repetir senha lado a lado, com barra de força (preenchida ao vivo por /assets/id.js; sem JS,
+ * a barra fica oculta e o servidor valida). Abaixo da barra aparecem só os requisitos que ainda faltam.
+ * Requisito mínimo: 8 caracteres.
  */
 export function passwordFields(locale: Locale, labelKey: MessageKey = 'password'): string {
   const levels = JSON.stringify([
@@ -320,17 +339,39 @@ export function passwordFields(locale: Locale, labelKey: MessageKey = 'password'
     `<li data-rule="${key}"><span class="rule-dot" aria-hidden="true"></span>${tr(locale, label)}</li>`;
   return `<div class="pw-grid">
   <div class="field"><label for="password">${tr(locale, labelKey)}</label>
-  <input id="password" name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" aria-describedby="pw-hint"></div>
+  ${passwordInput(locale, { id: 'password', name: 'password', autocomplete: 'new-password', minlength: 8, maxlength: 128, describedby: 'pw-hint' })}</div>
   <div class="field"><label for="passwordConfirm">${tr(locale, 'passwordConfirm')}</label>
-  <input id="passwordConfirm" name="passwordConfirm" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></div>
+  ${passwordInput(locale, { id: 'passwordConfirm', name: 'passwordConfirm', autocomplete: 'new-password', minlength: 8, maxlength: 128 })}</div>
 </div>
 <p class="hint pw-mismatch" data-mismatch hidden role="alert">${tr(locale, 'passwordMismatch')}</p>
 <div class="pw-meter" data-password-meter data-level="0" data-labels="${escapeHtml(levels)}" hidden>
   <div class="meter-track"><div class="meter-fill"></div></div>
   <span class="meter-label" aria-live="polite"></span>
-  <ul class="pw-rules">${rule('length', 'pwRuleLength')}${rule('case', 'pwRuleCase')}${rule('digit', 'pwRuleDigit')}${rule('symbol', 'pwRuleSymbol')}${rule('long', 'pwRuleLong')}</ul>
+  <ul class="pw-rules" data-rules hidden>${rule('length', 'pwRuleLength')}${rule('case', 'pwRuleCase')}${rule('digit', 'pwRuleDigit')}${rule('symbol', 'pwRuleSymbol')}</ul>
 </div>
 <span class="hint" id="pw-hint">${tr(locale, 'passwordHint')}</span>`;
+}
+
+/** Nome completo (vai para todas as plataformas) + Nick no jogo (usado no Insights, Academy…). */
+export function nameFields(
+  locale: Locale,
+  values: { name?: string | null; nick?: string | null } = {},
+): string {
+  return `<div class="field"><label for="displayName">${tr(locale, 'fullName')}</label>
+  <input id="displayName" name="displayName" autocomplete="name" required maxlength="80" value="${escapeHtml(values.name ?? '')}"></div>
+  <div class="field"><label for="gameNick">${tr(locale, 'gameNick')}</label>
+  <input id="gameNick" name="gameNick" autocomplete="nickname" required minlength="2" maxlength="32" spellcheck="false" value="${escapeHtml(values.nick ?? '')}" aria-describedby="nick-hint">
+  <span class="hint" id="nick-hint">${tr(locale, 'gameNickHint')}</span></div>`;
+}
+
+/** "Concordo com os Termos de Uso e Privacidade", com link em "Termos de Uso" e em "Privacidade". */
+export function termsCheck(locale: Locale): string {
+  const link = (href: string, key: MessageKey) =>
+    `<a href="${href}" target="_blank" rel="noopener">${tr(locale, key)}</a>`;
+  const sentence = tr(locale, 'termsSentence')
+    .replace('{terms}', link('https://gamepro.network/terms', 'termsWord'))
+    .replace('{privacy}', link('https://gamepro.network/privacy', 'privacyWord'));
+  return `<label class="check"><input type="checkbox" name="terms" value="on" checked required> <span>${sentence}</span></label>`;
 }
 
 /** Campo de país: `<select>` nativo (funciona sem JS) que /assets/id.js troca por busca com bandeiras. */
