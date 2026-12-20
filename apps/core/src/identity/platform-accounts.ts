@@ -238,3 +238,19 @@ export async function platformBlocked(db: Db, userId: string, appKey: string): P
   );
   return row ? ['inactive', 'deleting', 'deleted'].includes(row.status) : false;
 }
+
+/**
+ * Exclusões em andamento: a plataforma só responde "deleted" quando o trabalho dela termina. Uma vez
+ * por hora pergunta de novo (o aviso de excluir é idempotente lá).
+ */
+export async function recheckDeleting(db: Db): Promise<number> {
+  const rows = await db.query<{ user_id: string; app_key: string }>(
+    `select pa.user_id, pa.app_key from user_product_accounts pa
+      where pa.status = 'deleting' and pa.status_changed_at < now() - interval '1 hour'
+        and not exists (select 1 from product_events e where e.user_id = pa.user_id
+                         and e.app_key = pa.app_key and e.status = 'pending')
+      limit 50`,
+  );
+  for (const r of rows) await enqueueAccountEvent(db, r.user_id, 'account.delete', r.app_key);
+  return rows.length;
+}

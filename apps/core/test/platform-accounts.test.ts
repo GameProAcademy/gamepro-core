@@ -288,4 +288,23 @@ describe('Minhas plataformas', () => {
     );
     expect(ev).toEqual({ status: 'pending', attempts: 1 });
   });
+
+  it('exclusão em andamento: pergunta de novo depois de uma hora até a plataforma terminar', async () => {
+    await h.db.query(`update oauth_clients set events_uri = $1 where client_id = 'cs2pro-web'`, [
+      `http://127.0.0.1:${(product.address() as AddressInfo).port}/events`,
+    ]);
+    const id = await seedUser(h, 'slowdelete@example.com');
+    await h.db.query(
+      `insert into user_product_accounts (user_id, app_key, status, status_changed_at)
+       values ($1, 'cs2pro', 'deleting', now() - interval '2 hours')`,
+      [id],
+    );
+    deleteAnswer = 'deleted';
+    await h.core.deliverPlatformEvents();
+    const [pa] = await h.db.query<{ status: string }>(
+      `select status from user_product_accounts where user_id = $1 and app_key = 'cs2pro'`,
+      [id],
+    );
+    expect(pa?.status).toBe('deleted');
+  });
 });

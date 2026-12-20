@@ -32,7 +32,12 @@ import { migrationFiles, pendingMigrations } from './db/migrate.js';
 import { createProvider, isOidcPath } from './oidc/provider.js';
 import { audit } from './lib/audit.js';
 import { faceitHttpClient, type FaceitClient } from './identity/faceit.js';
-import { deliverDueEvents, enqueueAccountEvent, jwksSigner } from './identity/platform-accounts.js';
+import {
+  deliverDueEvents,
+  enqueueAccountEvent,
+  jwksSigner,
+  recheckDeleting,
+} from './identity/platform-accounts.js';
 
 export interface CoreApp {
   app: FastifyInstance;
@@ -324,5 +329,12 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     forgotRateLimit: opts.forgotRateLimit ?? 5,
     provider,
   });
-  return { app, provider, deliverPlatformEvents: () => deliverPlatformEvents() };
+  return {
+    app,
+    provider,
+    deliverPlatformEvents: async () => {
+      await recheckDeleting(db);
+      return deliverPlatformEvents();
+    },
+  };
 }
