@@ -64,6 +64,9 @@ const schema = z.object({
    */
   LEGACY_ACADEMY_AUTH_URL: z.url().startsWith('https://').optional(),
   LEGACY_ACADEMY_ANON_KEY: z.string().min(20).optional(),
+  /** Entrar com FACEIT no GamePro ID: client "GamePro ID" da FACEIT (redirect = ISSUER/auth/faceit/callback). */
+  FACEIT_CLIENT_ID: z.string().min(8).optional(),
+  FACEIT_CLIENT_SECRET: z.string().min(16).optional(),
 });
 
 export function legacyHosts(env: Pick<Env, 'LEGACY_HOSTS'>): string[] {

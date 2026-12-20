@@ -2,6 +2,22 @@ import type { Locale } from '../identity/users.js';
 import { LOCALES } from '../identity/users.js';
 
 const pt_BR = {
+  faceitSignIn: 'Entrar com FACEIT',
+  faceitFailed: 'Não foi possível entrar com FACEIT. Tente de novo.',
+  faceitNotLinked:
+    'Esta conta FACEIT ainda não está ligada a um GamePro ID. Entre com seu e-mail e senha (ou crie sua conta) para ligá-la; depois, é só entrar com FACEIT.',
+  faceitTitle: 'FACEIT',
+  faceitLead:
+    'Ligue sua conta FACEIT ao GamePro ID para entrar com ela em todas as plataformas GamePro.',
+  faceitLinkedAs: 'Conta FACEIT ligada: {nick}',
+  faceitNone: 'Nenhuma conta FACEIT ligada.',
+  faceitLink: 'Ligar conta FACEIT',
+  faceitUnlink: 'Desligar FACEIT',
+  faceitLinkedOk: 'Conta FACEIT ligada.',
+  faceitTaken: 'Essa conta FACEIT já está ligada a outro GamePro ID.',
+  faceitOtherLinked: 'Já existe outra conta FACEIT ligada a este GamePro ID. Desligue-a primeiro.',
+  faceitUnlinkedOk: 'Conta FACEIT desligada.',
+  faceitLinkFailed: 'Não foi possível ligar a conta FACEIT. Tente de novo.',
   marketingOptIn: 'Receber as novidades por e-mail.',
   termsAgree: 'Concordo com os Termos de Uso',
   termsRequired: 'Para criar a conta, é preciso concordar com os Termos de Uso.',
@@ -177,6 +193,22 @@ type Messages = typeof pt_BR;
 
 const pt_PT: Messages = {
   ...pt_BR,
+  faceitSignIn: 'Entrar com FACEIT',
+  faceitFailed: 'Não foi possível entrar com FACEIT. Tente novamente.',
+  faceitNotLinked:
+    'Esta conta FACEIT ainda não está ligada a um GamePro ID. Inicie sessão com o seu e-mail e palavra-passe (ou crie a sua conta) para a ligar; depois, basta entrar com FACEIT.',
+  faceitTitle: 'FACEIT',
+  faceitLead:
+    'Ligue a sua conta FACEIT ao GamePro ID para entrar com ela em todas as plataformas GamePro.',
+  faceitLinkedAs: 'Conta FACEIT ligada: {nick}',
+  faceitNone: 'Nenhuma conta FACEIT ligada.',
+  faceitLink: 'Ligar conta FACEIT',
+  faceitUnlink: 'Desligar FACEIT',
+  faceitLinkedOk: 'Conta FACEIT ligada.',
+  faceitTaken: 'Essa conta FACEIT já está ligada a outro GamePro ID.',
+  faceitOtherLinked: 'Já existe outra conta FACEIT ligada a este GamePro ID. Desligue-a primeiro.',
+  faceitUnlinkedOk: 'Conta FACEIT desligada.',
+  faceitLinkFailed: 'Não foi possível ligar a conta FACEIT. Tente novamente.',
   marketingOptIn: 'Receber as novidades por e-mail.',
   termsAgree: 'Concordo com os Termos de Utilização',
   termsRequired: 'Para criar a conta, é preciso concordar com os Termos de Utilização.',
@@ -320,6 +352,23 @@ const pt_PT: Messages = {
 };
 
 const en: Messages = {
+  faceitSignIn: 'Sign in with FACEIT',
+  faceitFailed: 'Could not sign in with FACEIT. Please try again.',
+  faceitNotLinked:
+    'This FACEIT account is not linked to a GamePro ID yet. Sign in with your e-mail and password (or create your account) to link it; after that, just sign in with FACEIT.',
+  faceitTitle: 'FACEIT',
+  faceitLead:
+    'Link your FACEIT account to your GamePro ID to sign in with it on every GamePro platform.',
+  faceitLinkedAs: 'FACEIT account linked: {nick}',
+  faceitNone: 'No FACEIT account linked.',
+  faceitLink: 'Link FACEIT account',
+  faceitUnlink: 'Unlink FACEIT',
+  faceitLinkedOk: 'FACEIT account linked.',
+  faceitTaken: 'This FACEIT account is already linked to another GamePro ID.',
+  faceitOtherLinked:
+    'Another FACEIT account is already linked to this GamePro ID. Unlink it first.',
+  faceitUnlinkedOk: 'FACEIT account unlinked.',
+  faceitLinkFailed: 'Could not link the FACEIT account. Please try again.',
   marketingOptIn: 'Receive the news by e-mail.',
   termsAgree: 'I agree to the Terms of Use',
   termsRequired: 'To create the account, you need to agree to the Terms of Use.',
@@ -493,6 +542,23 @@ const en: Messages = {
 };
 
 const es: Messages = {
+  faceitSignIn: 'Entrar con FACEIT',
+  faceitFailed: 'No se pudo entrar con FACEIT. Inténtalo de nuevo.',
+  faceitNotLinked:
+    'Esta cuenta de FACEIT aún no está vinculada a un GamePro ID. Entra con tu correo y contraseña (o crea tu cuenta) para vincularla; después, solo entra con FACEIT.',
+  faceitTitle: 'FACEIT',
+  faceitLead:
+    'Vincula tu cuenta de FACEIT a tu GamePro ID para entrar con ella en todas las plataformas GamePro.',
+  faceitLinkedAs: 'Cuenta de FACEIT vinculada: {nick}',
+  faceitNone: 'Ninguna cuenta de FACEIT vinculada.',
+  faceitLink: 'Vincular cuenta de FACEIT',
+  faceitUnlink: 'Desvincular FACEIT',
+  faceitLinkedOk: 'Cuenta de FACEIT vinculada.',
+  faceitTaken: 'Esta cuenta de FACEIT ya está vinculada a otro GamePro ID.',
+  faceitOtherLinked:
+    'Ya hay otra cuenta de FACEIT vinculada a este GamePro ID. Desvincúlala primero.',
+  faceitUnlinkedOk: 'Cuenta de FACEIT desvinculada.',
+  faceitLinkFailed: 'No se pudo vincular la cuenta de FACEIT. Inténtalo de nuevo.',
   marketingOptIn: 'Recibir las novedades por e-mail.',
   termsAgree: 'Acepto los Términos de Uso',
   termsRequired: 'Para crear la cuenta, debes aceptar los Términos de Uso.',
@@ -668,6 +734,22 @@ const es: Messages = {
 };
 
 const fr: Messages = {
+  faceitSignIn: 'Se connecter avec FACEIT',
+  faceitFailed: 'Impossible de se connecter avec FACEIT. Réessayez.',
+  faceitNotLinked:
+    "Ce compte FACEIT n'est pas encore lié à un GamePro ID. Connectez-vous avec votre e-mail et votre mot de passe (ou créez votre compte) pour le lier ; ensuite, il suffit de se connecter avec FACEIT.",
+  faceitTitle: 'FACEIT',
+  faceitLead:
+    'Liez votre compte FACEIT à votre GamePro ID pour vous connecter avec lui sur toutes les plateformes GamePro.',
+  faceitLinkedAs: 'Compte FACEIT lié : {nick}',
+  faceitNone: 'Aucun compte FACEIT lié.',
+  faceitLink: 'Lier le compte FACEIT',
+  faceitUnlink: 'Délier FACEIT',
+  faceitLinkedOk: 'Compte FACEIT lié.',
+  faceitTaken: 'Ce compte FACEIT est déjà lié à un autre GamePro ID.',
+  faceitOtherLinked: "Un autre compte FACEIT est déjà lié à ce GamePro ID. Déliez-le d'abord.",
+  faceitUnlinkedOk: 'Compte FACEIT délié.',
+  faceitLinkFailed: 'Impossible de lier le compte FACEIT. Réessayez.',
   marketingOptIn: 'Recevoir les nouveautés par e-mail.',
   termsAgree: "J'accepte les Conditions d'utilisation",
   termsRequired: "Pour créer le compte, tu dois accepter les Conditions d'utilisation.",

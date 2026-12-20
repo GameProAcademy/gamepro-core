@@ -1,3 +1,4 @@
+import type { FaceitClient } from '../src/identity/faceit.js';
 import { randomBytes, createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { buildApp, type CoreApp } from '../src/app.js';
@@ -37,6 +38,7 @@ export async function startHarness(
     legacyImport?: boolean;
     legacyHosts?: string;
     legacyVerifier?: LegacyVerifier;
+    faceitClient?: FaceitClient;
   } = {},
 ): Promise<Harness> {
   const db = await createTestDb();
