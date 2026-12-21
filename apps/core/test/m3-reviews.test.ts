@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_MODE_PASS_PRODUCT } from '../src/billing/catalog.js';
-import { billingNotice } from '../src/billing/billing-notice.js';
+import { billingNotice, subscriptionSummary } from '../src/billing/billing-notice.js';
 import { checkoutDoneState, maskEmail } from '../src/billing/checkout-done.js';
 import { effectiveEntitlements, syncSubscriptionGrants } from '../src/billing/entitlements.js';
 import { planMigration } from '../src/billing/migration.js';
@@ -432,5 +432,33 @@ describe('webhook do Core', () => {
     const sent = posts[0]?.params.enabled_events as string[];
     expect(sent).toContain('invoice.paid');
     expect(new Set(sent)).toEqual(new Set(HANDLED_EVENTS));
+  });
+});
+
+describe('resumo da assinatura (card Seu Passe)', () => {
+  it('plano, valor, ciclo, renovação e faturas vêm do Core; excluída não aparece', async () => {
+    const user = await linkedSub('sub_summary', 'cus_summary', 'summary@example.com');
+    await h.db.query(
+      `insert into billing_invoices (stripe_invoice_id, customer_id, livemode, stripe_subscription_id, status,
+          currency, amount_due, amount_paid, last_event_created)
+       values ('in_summary1', (select id from billing_customers where stripe_customer_id = 'cus_summary'), false,
+               'sub_summary', 'paid', 'brl', 1990, 1990, 1)`,
+    );
+    const s = await subscriptionSummary(h.db, user);
+    expect(s).toMatchObject({
+      plan: 'Passe GamePro',
+      status: 'active',
+      amount: 1990,
+      currency: 'brl',
+      interval: 'month',
+      cancel_at_period_end: false,
+    });
+    expect(s?.invoices).toEqual([expect.objectContaining({ amount: 1990, status: 'paid' })]);
+    expect(JSON.stringify(s)).not.toMatch(/https?:/);
+    await h.db.query(
+      `insert into billing_migration_exclusions (stripe_subscription_id, livemode, reason)
+       values ('sub_summary', false, 'teste: assinatura excluída pelo dono')`,
+    );
+    expect(await subscriptionSummary(h.db, user)).toBeNull();
   });
 });

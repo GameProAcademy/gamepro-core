@@ -7,7 +7,7 @@
 import type { Db } from '../db/db.js';
 import { platformTargets } from '../identity/platform-accounts.js';
 import { effectiveEntitlements } from './entitlements.js';
-import { billingNotice } from './billing-notice.js';
+import { billingNotice, subscriptionSummary } from './billing-notice.js';
 
 export async function enqueueEntitlementsEvent(
   db: Db,
@@ -28,6 +28,7 @@ export async function enqueueEntitlementsEvent(
   );
   // O mesmo aviso de cobrança vale para todas as plataformas (regra única, decidida no Core).
   const billing = targets.length ? await billingNotice(db, userId) : null;
+  const subscription = targets.length ? await subscriptionSummary(db, userId) : null;
   for (const t of targets) {
     const entitlements = await effectiveEntitlements(db, userId, t.app_key);
     await db.query(
@@ -42,6 +43,7 @@ export async function enqueueEntitlementsEvent(
           version: clock?.v ?? '0',
           entitlements,
           billing,
+          subscription,
         }),
       ],
     );
