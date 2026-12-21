@@ -76,6 +76,8 @@ const ptBR = {
   stCanceling: 'Cancelamento agendado',
   guestLead: 'Assine com seu e-mail. Se ainda não tiver GamePro ID, criamos um após o pagamento.',
   signInToSubscribe: 'Já tenho GamePro ID — entrar',
+  priceForRegion: 'Preço para a sua região',
+  otherMarkets: 'Outros países e moedas',
 };
 type BillingMessages = typeof ptBR;
 export type BillingKey = keyof BillingMessages;
@@ -123,6 +125,8 @@ const ptPT: BillingMessages = {
   guestLead:
     'Subscreva com o seu e-mail. Se ainda não tiver GamePro ID, criamos um após o pagamento.',
   signInToSubscribe: 'Já tenho GamePro ID — iniciar sessão',
+  priceForRegion: 'Preço para a sua região',
+  otherMarkets: 'Outros países e moedas',
 };
 
 const en: BillingMessages = {
@@ -202,6 +206,8 @@ const en: BillingMessages = {
   guestLead:
     'Subscribe with your email. If you do not have a GamePro ID yet, we create one after payment.',
   signInToSubscribe: 'I already have a GamePro ID — sign in',
+  priceForRegion: 'Price for your region',
+  otherMarkets: 'Other countries and currencies',
 };
 
 const es: BillingMessages = {
@@ -282,6 +288,8 @@ const es: BillingMessages = {
   stCanceling: 'Cancelación programada',
   guestLead: 'Suscríbete con tu correo. Si aún no tienes GamePro ID, creamos uno después del pago.',
   signInToSubscribe: 'Ya tengo GamePro ID — iniciar sesión',
+  priceForRegion: 'Precio para tu región',
+  otherMarkets: 'Otros países y monedas',
 };
 
 const fr: BillingMessages = {
@@ -364,6 +372,8 @@ const fr: BillingMessages = {
   guestLead:
     'Abonnez-vous avec votre e-mail. Si vous n’avez pas encore de GamePro ID, nous en créons un après le paiement.',
   signInToSubscribe: 'J’ai déjà un GamePro ID — se connecter',
+  priceForRegion: 'Prix pour votre région',
+  otherMarkets: 'Autres pays et devises',
 };
 
 const ALL: Record<Locale, BillingMessages> = { 'pt-BR': ptBR, 'pt-PT': ptPT, en, es, fr };

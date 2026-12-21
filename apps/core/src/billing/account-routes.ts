@@ -13,6 +13,8 @@ import { sameOriginRequest } from '../lib/same-origin.js';
 import { formatMoney } from '../mail/billing-templates.js';
 import { formatDate } from '../mail/templates.js';
 import { sellablePrices } from './catalog.js';
+import { marketForCountry, referenceCountry, type Market } from './region.js';
+import { visitorCountry } from '../i18n/geo-locale.js';
 import {
   createCheckout,
   createPortal,
@@ -86,7 +88,26 @@ export function registerSubscriptionAccountRoutes(
     });
   const tr = (l: Locale, k: BillingKey) => escapeHtml(bt(l, k));
 
-  async function plansHtml(locale: Locale, action: string): Promise<string> {
+  /** Mercado escolhido pelo servidor: país de cobrança/perfil → país do IP → EUA (region.ts). */
+  async function marketFor(req: FastifyRequest, user?: UserRecord | null): Promise<Market> {
+    let billingCountry: string | null = null;
+    if (user) {
+      const [c] = await db.query<{ country: string | null }>(
+        `select country from billing_customers where user_id = $1 and link_status = 'linked'
+            and livemode = $2 and country is not null order by created_at desc limit 1`,
+        [user.id, rt.livemode],
+      );
+      billingCountry = c?.country ?? null;
+    }
+    const ref = referenceCountry({
+      billingCountry,
+      profileCountry: user?.country ?? null,
+      ipCountry: visitorCountry(req.raw) ?? null,
+    });
+    return marketForCountry(ref.country);
+  }
+
+  async function plansHtml(locale: Locale, action: string, region: Market): Promise<string> {
     const prices = await sellablePrices(db, rt.livemode);
     if (!prices.length) return `<p class="hint">${tr(locale, 'unavailable')}</p>`;
     // Economia do anual frente a 12 mensalidades do mesmo mercado (mesma moeda e mesmo rótulo na Stripe).
@@ -116,16 +137,23 @@ export function registerSubscriptionAccountRoutes(
       const pct = Math.round((1 - p.unit_amount / (m * 12)) * 100);
       return pct > 0 ? `<span class="save">${tr(locale, 'save')} ${pct}%</span>` : '';
     };
-    const rows = prices
-      .map(
-        (
-          p,
-        ) => `<tr><td>${escapeHtml(p.product_name)}</td><td>${escapeHtml(p.nickname ?? p.currency.toUpperCase())}</td>
+    const row = (p: (typeof prices)[number]) =>
+      `<tr><td>${escapeHtml(p.plan_name)}</td><td>${escapeHtml(p.nickname ?? p.currency.toUpperCase())}</td>
 <td>${escapeHtml(formatMoney(p.unit_amount, p.currency, locale))} · ${tr(locale, p.recurring_interval === 'year' ? 'yearly' : 'monthly')}${saving(p)}</td>
-<td><form method="post" action="${action}?lang=${encodeURIComponent(locale)}"><input type="hidden" name="price" value="${escapeHtml(p.stripe_price_id)}"><button class="btn" type="submit">${tr(locale, 'subscribe')}</button></form></td></tr>`,
-      )
-      .join('\n');
-    return `<div class="table-wrap"><table class="data"><thead><tr><th>${tr(locale, 'plans')}</th><th>${tr(locale, 'market')}</th><th>${tr(locale, 'amount')}</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+<td><form method="post" action="${action}?lang=${encodeURIComponent(locale)}"><input type="hidden" name="price" value="${escapeHtml(p.stripe_price_id)}"><button class="btn" type="submit">${tr(locale, 'subscribe')}</button></form></td></tr>`;
+    const head = `<thead><tr><th>${tr(locale, 'plans')}</th><th>${tr(locale, 'market')}</th><th>${tr(locale, 'amount')}</th><th></th></tr></thead>`;
+    const table = (list: typeof prices) =>
+      `<div class="table-wrap"><table class="data">${head}<tbody>${list.map(row).join('\n')}</tbody></table></div>`;
+    // O servidor mostra primeiro o preço do mercado da pessoa; os demais ficam recolhidos (a Stripe confirma
+    // o país no endereço de cobrança). Sem preço no mercado, mostra todos.
+    const mine = prices.filter((p) => p.market === region);
+    if (!mine.length) return table(prices);
+    const others = prices.filter((p) => p.market !== region);
+    return `<div data-market="${escapeHtml(region)}"><h3 class="sub-title">${tr(locale, 'priceForRegion')}</h3>${table(mine)}</div>${
+      others.length
+        ? `<details class="other-markets"><summary>${tr(locale, 'otherMarkets')}</summary>${table(others)}</details>`
+        : ''
+    }`;
   }
 
   const postButton = (
@@ -141,7 +169,12 @@ export function registerSubscriptionAccountRoutes(
       .map(([k, v]) => `<input type="hidden" name="${k}" value="${escapeHtml(v)}">`)
       .join('')}<button class="${cls}" type="submit">${tr(locale, label)}</button></form>`;
 
-  async function overview(user: UserRecord, locale: Locale, notice?: string): Promise<string> {
+  async function overview(
+    user: UserRecord,
+    locale: Locale,
+    notice: string | undefined,
+    region: Market,
+  ): Promise<string> {
     const subs = await db.query<{
       id: string;
       stripe_status: string;
@@ -337,7 +370,7 @@ ${subsHtml}
 ${manage}
 <section class="card-block"><h2>${tr(locale, 'access')}</h2>${entsHtml}</section>
 ${invHtml ? `<section class="card-block"><h2>${tr(locale, 'invoices')}</h2>${invHtml}</section>` : ''}
-${anyLive ? '' : `<section class="card-block"><h2>${tr(locale, 'plans')}</h2>${await plansHtml(locale, '/account/subscription/checkout')}</section>`}
+${anyLive ? '' : `<section class="card-block"><h2>${tr(locale, 'plans')}</h2>${await plansHtml(locale, '/account/subscription/checkout', region)}</section>`}
 ${faq}`;
   }
 
@@ -354,7 +387,11 @@ ${faq}`;
           : q === 'canceled'
             ? alertBox('error', bt(locale, 'checkoutCanceled'))
             : undefined;
-    return send(reply, 200, page(locale, await overview(s.user, locale, notice)));
+    return send(
+      reply,
+      200,
+      page(locale, await overview(s.user, locale, notice, await marketFor(req, s.user))),
+    );
   });
 
   app.post(
@@ -385,7 +422,15 @@ ${faq}`;
       return send(
         reply,
         result.reason === 'invalid_price' ? 400 : 409,
-        page(locale, await overview(s.user, locale, alertBox('error', bt(locale, key)))),
+        page(
+          locale,
+          await overview(
+            s.user,
+            locale,
+            alertBox('error', bt(locale, key)),
+            await marketFor(req, s.user),
+          ),
+        ),
       );
     },
   );
@@ -411,7 +456,15 @@ ${faq}`;
         send(
           reply,
           code,
-          page(locale, await overview(s.user, locale, alertBox('error', bt(locale, key)))),
+          page(
+            locale,
+            await overview(
+              s.user,
+              locale,
+              alertBox('error', bt(locale, key)),
+              await marketFor(req, s.user),
+            ),
+          ),
         );
       if (!body.success) return fail(400, 'actionFailed');
       const { flow, subscription } = body.data;
@@ -465,7 +518,15 @@ ${faq}`;
       return send(
         reply,
         result === 'not_found' ? 404 : 409,
-        page(locale, await overview(s.user, locale, alertBox('error', bt(locale, 'actionFailed')))),
+        page(
+          locale,
+          await overview(
+            s.user,
+            locale,
+            alertBox('error', bt(locale, 'actionFailed')),
+            await marketFor(req, s.user),
+          ),
+        ),
       );
     },
   );
@@ -544,7 +605,15 @@ ${faq}`;
     return send(
       reply,
       200,
-      page(locale, await overview(s.user, locale, alertBox('success', bt(locale, 'claimDone')))),
+      page(
+        locale,
+        await overview(
+          s.user,
+          locale,
+          alertBox('success', bt(locale, 'claimDone')),
+          await marketFor(req, s.user),
+        ),
+      ),
     );
   });
 
@@ -556,7 +625,7 @@ ${faq}`;
     if (s) return reply.redirect(`/account/subscription?lang=${encodeURIComponent(locale)}`, 303);
     const body = `<div class="panel-head"><span class="eyebrow">GamePro</span><h1>${tr(locale, 'plans')}</h1></div>
 <p class="hint">${tr(locale, 'guestLead')}</p>
-${await plansHtml(locale, '/subscribe')}
+${await plansHtml(locale, '/subscribe', await marketFor(req, null))}
 <a class="btn btn-ghost" href="/account/login?lang=${encodeURIComponent(locale)}">${tr(locale, 'signInToSubscribe')}</a>`;
     return send(reply, 200, page(locale, body));
   });

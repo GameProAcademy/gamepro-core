@@ -403,6 +403,63 @@ export async function applySubscription(
  * 2. sem referência e e-mail sem conta → cria GamePro ID sem senha e envia link para definir a senha;
  * 3. sem referência e e-mail que já tem conta → `pending` e link de reivindicação para esse e-mail.
  */
+const customerSchema = z.object({
+  id: z.string().regex(/^cus_[A-Za-z0-9]+$/),
+  email: z.string().nullable().optional(),
+  address: z.object({ country: z.string().nullable().optional() }).nullable().optional(),
+  preferred_locales: z.array(z.string()).nullable().optional(),
+  deleted: z.boolean().optional(),
+});
+
+/** Idioma preferido na Stripe → idioma do GamePro (só os cinco suportados). */
+export function localeFromStripe(list: string[] | null | undefined): string | null {
+  for (const raw of list ?? []) {
+    const v = raw.toLowerCase();
+    if (v === 'pt-br') return 'pt-BR';
+    if (v === 'pt-pt' || v === 'pt') return 'pt-PT';
+    if (v.startsWith('en')) return 'en';
+    if (v.startsWith('es')) return 'es';
+    if (v.startsWith('fr')) return 'fr';
+  }
+  return null;
+}
+
+/**
+ * `customer.created` / `customer.updated`: copia e-mail, país e idioma para o espelho. Nunca vincula conta
+ * (o e-mail não prova controle da conta). Evento mais antigo que o último aplicado é ignorado.
+ */
+async function applyCustomer(tx: Db, event: EventInfo, raw: unknown): Promise<void> {
+  const c = customerSchema.parse(raw);
+  const row = await ensureCustomer(tx, c.id, event.livemode);
+  const email = c.email?.trim() ? normalizeEmail(c.email) : null;
+  await tx.query(
+    `update billing_customers
+        set email_normalized = coalesce($2, email_normalized), country = coalesce($3, country),
+            preferred_locale = coalesce($4, preferred_locale), last_customer_event = $5, updated_at = now()
+      where id = $1 and last_customer_event <= $5`,
+    [
+      row.id,
+      email,
+      normalizeCountry(c.address?.country) ?? null,
+      localeFromStripe(c.preferred_locales),
+      event.created,
+    ],
+  );
+}
+
+/** Pagamento assíncrono (boleto, débito) recusado: nada é concedido; fica registrado para o suporte. */
+async function applyCheckoutFailed(tx: Db, event: EventInfo, raw: unknown): Promise<void> {
+  const cs = checkoutSchema.parse(raw);
+  await audit(tx, {
+    actorType: 'system',
+    action: 'billing.checkout.async_payment_failed',
+    targetType: 'stripe_checkout_session',
+    targetId: cs.id,
+    outcome: 'failure',
+    metadata: { event: event.id, livemode: event.livemode, customer: cs.customer ?? null },
+  });
+}
+
 async function applyCheckout(
   tx: Db,
   event: EventInfo,
@@ -792,6 +849,13 @@ export async function applyEvent(
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
       await applyCheckout(tx, event, obj, opts);
+      return 'processed';
+    case 'checkout.session.async_payment_failed':
+      await applyCheckoutFailed(tx, event, obj);
+      return 'processed';
+    case 'customer.created':
+    case 'customer.updated':
+      await applyCustomer(tx, event, obj);
       return 'processed';
     case 'invoice.created':
     case 'invoice.finalized':

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Db } from '../db/db.js';
 import { listAll, type StripeApi } from './stripe-api.js';
+import { marketFromNickname, type Market } from './region.js';
 
 /**
  * Espelho de teste do Passe CS2 PRO (Stripe Test Mode, criado em 15/12/2026 com os mesmos 7 grupos de
@@ -117,6 +118,20 @@ export async function syncCatalog(
         where pr.recurring_interval is not null
        on conflict do nothing`,
     );
+    // Mercado regional pelo rótulo do preço na Stripe (preço sem rótulo conhecido fica sem mercado).
+    const unmarked = await tx.query<{ stripe_price_id: string; nickname: string | null }>(
+      `select pp.stripe_price_id, pr.nickname from gamepro_plan_prices pp
+         join billing_prices pr on pr.stripe_price_id = pp.stripe_price_id
+        where pp.market is null`,
+    );
+    for (const u of unmarked) {
+      const market = marketFromNickname(u.nickname);
+      if (market)
+        await tx.query(`update gamepro_plan_prices set market = $2 where stripe_price_id = $1`, [
+          u.stripe_price_id,
+          market,
+        ]);
+    }
   });
   return { products: products.length, prices: prices.length };
 }
@@ -133,6 +148,8 @@ export interface SellablePrice {
   /** Plano GamePro a que o preço pertence. */
   plan_slug: string;
   plan_name: string;
+  /** Mercado regional explícito do preço; null = sem mercado (só aparece em "outros mercados"). */
+  market: Market | null;
 }
 
 /**
@@ -142,7 +159,7 @@ export interface SellablePrice {
 export async function sellablePrices(db: Db, livemode: boolean): Promise<SellablePrice[]> {
   const rows = await db.query<SellablePrice & { unit_amount: string }>(
     `select pr.stripe_price_id, pr.stripe_product_id, p.name as product_name, pr.currency,
-            pr.unit_amount, pr.recurring_interval, pr.nickname, pl.slug as plan_slug, pl.name as plan_name
+            pr.unit_amount, pr.recurring_interval, pr.nickname, pl.slug as plan_slug, pl.name as plan_name, pp.market
        from billing_prices pr join billing_products p using (stripe_product_id)
        join gamepro_plan_prices pp on pp.stripe_price_id = pr.stripe_price_id and pp.livemode = pr.livemode
        join gamepro_plans pl on pl.id = pp.plan_id and pl.status = 'active'
