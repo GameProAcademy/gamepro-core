@@ -234,11 +234,28 @@ export async function summarizeStripeByEmail(
   return summary;
 }
 
-export type LegacyDecision = 'granted' | 'granted_temporary' | 'denied' | 'revoked';
+export type LegacyDecision =
+  'granted' | 'granted_temporary' | 'denied' | 'revoked' | 'paused' | 'resumed';
+
+/** Ciclo da liberação manual escolhido pelo admin. */
+export type ManualCycle = 'week' | 'month' | 'year' | 'unlimited';
+export const MANUAL_CYCLES: readonly ManualCycle[] = ['week', 'month', 'year', 'unlimited'];
+
+/** Fim do ciclo a partir de agora (sem limite → null). */
+export function cycleEnd(cycle: ManualCycle, from: Date = new Date()): Date | null {
+  if (cycle === 'unlimited') return null;
+  const d = new Date(from.getTime());
+  if (cycle === 'week') d.setUTCDate(d.getUTCDate() + 7);
+  else if (cycle === 'month') d.setUTCMonth(d.getUTCMonth() + 1);
+  else d.setUTCFullYear(d.getUTCFullYear() + 1);
+  return d;
+}
 
 /**
- * Decisão individual sobre uma conta em revisão. Conceder cria direitos `legacy_review` em todas as
- * plataformas do plano Passe; revogar encerra só esses direitos. Nada é enviado à Stripe.
+ * Decisão individual sobre uma conta com liberação manual (antiga "revisão de acesso legado"). Conceder cria
+ * direitos `legacy_review` em todas as plataformas do plano Passe pelo ciclo escolhido (ou até uma data);
+ * pausar suspende esses direitos sem apagá-los; retomar os reativa; revogar os encerra. Essas contas não
+ * seguem as regras de pagamento e nada é enviado à Stripe.
  */
 export async function decideLegacyAccess(
   tx: Db,
@@ -248,10 +265,15 @@ export async function decideLegacyAccess(
     reason: string;
     until: Date | null;
     actor: string;
+    cycle?: ManualCycle;
   },
 ): Promise<{ ok: boolean; error?: string; userId?: string }> {
-  const [rev] = await tx.query<{ user_id: string; decision: string }>(
-    `select user_id, decision from billing_access_reviews where id = $1 for update`,
+  const [rev] = await tx.query<{
+    user_id: string;
+    decision: string;
+    decision_until: string | null;
+  }>(
+    `select user_id, decision, decision_until from billing_access_reviews where id = $1 for update`,
     [input.reviewId],
   );
   if (!rev) return { ok: false, error: 'not_found' };
@@ -263,28 +285,38 @@ export async function decideLegacyAccess(
       where e.active and e.recurring_interval is null`,
   );
   const touched = new Set<string>();
-  const endGrants = async (to: 'revoked') => {
-    const ended = await tx.query<{ id: string; app_key: string; status: string }>(
-      `update entitlement_grants set status = $3, updated_at = now()
-        where source_type = 'legacy_review' and source_id = $1 and user_id = $2 and status in ('active', 'grace')
-        returning id, app_key, 'active' as status`,
-      [sourceId, rev.user_id, to],
+  const why = `legacy_review:${input.actor}: ${input.reason}`;
+  const moveGrants = async (from: string[], to: 'revoked' | 'suspended' | 'active') => {
+    const moved = await tx.query<{ id: string; app_key: string; prev: string }>(
+      `update entitlement_grants g set status = $3, updated_at = now()
+         from (select id, status as prev from entitlement_grants
+                where source_type = 'legacy_review' and source_id = $1 and user_id = $2
+                  and status = any($4::text[]) for update) o
+        where g.id = o.id
+        returning g.id, g.app_key, o.prev`,
+      [sourceId, rev.user_id, to, from],
     );
-    for (const g of ended) {
+    for (const g of moved) {
       touched.add(g.app_key);
       await tx.query(
-        `insert into entitlement_history (grant_id, from_status, to_status, reason) values ($1, 'active', $2, $3)`,
-        [g.id, to, `legacy_review:${input.actor}: ${input.reason}`],
+        `insert into entitlement_history (grant_id, from_status, to_status, reason) values ($1, $2, $3, $4)`,
+        [g.id, g.prev, to, why],
       );
     }
-    return ended.length;
+    return moved.length;
   };
+  let decision: string = input.decision;
+  let until: Date | null = null;
+  let cycle: ManualCycle | null = null;
   if (input.decision === 'granted' || input.decision === 'granted_temporary') {
-    if (
-      input.decision === 'granted_temporary' &&
-      (!input.until || input.until.getTime() <= Date.now())
-    )
-      return { ok: false, error: 'invalid_until' };
+    if (input.decision === 'granted_temporary') {
+      if (!input.until || input.until.getTime() <= Date.now())
+        return { ok: false, error: 'invalid_until' };
+      until = input.until;
+    } else {
+      cycle = input.cycle ?? 'unlimited';
+      until = cycleEnd(cycle);
+    }
     if (!apps.length) return { ok: false, error: 'no_plan_apps' };
     for (const { app_key } of apps) {
       const [g] = await tx.query<{ id: string }>(
@@ -293,34 +325,49 @@ export async function decideLegacyAccess(
          on conflict (source_type, source_id, app_key, entitlement_key) do update
            set status = 'active', ends_at = excluded.ends_at, updated_at = now()
          returning id`,
-        [rev.user_id, app_key, sourceId, input.decision === 'granted' ? null : input.until],
+        [rev.user_id, app_key, sourceId, until],
       );
       touched.add(app_key);
       await tx.query(
         `insert into entitlement_history (grant_id, from_status, to_status, reason) values ($1, null, 'active', $2)`,
-        [g?.id ?? '', `legacy_review:${input.actor}: ${input.reason}`],
+        [g?.id ?? '', why],
       );
     }
+  } else if (input.decision === 'paused') {
+    if ((await moveGrants(['active', 'grace'], 'suspended')) === 0)
+      return { ok: false, error: 'nothing_to_pause' };
+    until = rev.decision_until ? new Date(rev.decision_until) : null;
+  } else if (input.decision === 'resumed') {
+    if (rev.decision !== 'paused') return { ok: false, error: 'not_paused' };
+    if ((await moveGrants(['suspended'], 'active')) === 0)
+      return { ok: false, error: 'not_paused' };
+    decision = rev.decision_until ? 'granted_temporary' : 'granted';
+    until = rev.decision_until ? new Date(rev.decision_until) : null;
   } else if (input.decision === 'revoked') {
-    if ((await endGrants('revoked')) === 0) return { ok: false, error: 'nothing_to_revoke' };
-  } else if (rev.decision === 'granted' || rev.decision === 'granted_temporary') {
+    if ((await moveGrants(['active', 'grace', 'suspended'], 'revoked')) === 0)
+      return { ok: false, error: 'nothing_to_revoke' };
+  } else if (['granted', 'granted_temporary', 'paused'].includes(rev.decision)) {
     // "Não conceder" depois de uma concessão equivale a revogar a concessão.
-    await endGrants('revoked');
+    await moveGrants(['active', 'grace', 'suspended'], 'revoked');
   }
   await tx.query(
-    `update billing_access_reviews set decision = $2, decision_until = $3, decided_by = $4, decided_at = now(),
-            updated_at = now() where id = $1`,
-    [
-      input.reviewId,
-      input.decision,
-      input.decision === 'granted_temporary' ? input.until : null,
-      input.actor,
-    ],
+    `update billing_access_reviews
+        set decision = $2, decision_until = $3, decided_by = $4, decided_at = now(),
+            cycle = case when $2 in ('granted', 'granted_temporary', 'paused') then coalesce($5, cycle) else null end,
+            updated_at = now()
+      where id = $1`,
+    [input.reviewId, decision, until, input.actor, cycle],
   );
   await tx.query(
     `insert into billing_access_review_history (review_id, action, reason, until, actor_user_id)
      values ($1, $2, $3, $4, $5)`,
-    [input.reviewId, input.decision, input.reason, input.until, input.actor],
+    [
+      input.reviewId,
+      input.decision,
+      cycle ? `${input.reason} [ciclo: ${cycle}]` : input.reason,
+      until,
+      input.actor,
+    ],
   );
   if (touched.size) await enqueueEntitlementsEvent(tx, rev.user_id, [...touched]);
   return { ok: true, userId: rev.user_id };
@@ -412,13 +459,13 @@ export async function expireTimedGrants(db: Db, now: Date = new Date()): Promise
       if (r.source_type === 'legacy_review' && r.source_id.startsWith('review:')) {
         await tx.query(
           `insert into billing_access_review_history (review_id, action, reason)
-           select id, 'revoked', 'expirou na data final da concessão temporária' from billing_access_reviews
-            where id = $1::uuid and decision = 'granted_temporary'`,
+           select id, 'revoked', 'expirou no fim do ciclo da liberação manual' from billing_access_reviews
+            where id = $1::uuid and decision in ('granted', 'granted_temporary')`,
           [r.source_id.slice('review:'.length)],
         );
         await tx.query(
           `update billing_access_reviews set decision = 'revoked', updated_at = now()
-            where id = $1::uuid and decision = 'granted_temporary'`,
+            where id = $1::uuid and decision in ('granted', 'granted_temporary')`,
           [r.source_id.slice('review:'.length)],
         );
       }
