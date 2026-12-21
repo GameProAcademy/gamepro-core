@@ -76,6 +76,9 @@ export async function createCheckout(
   const meta = {
     gamepro_origin: 'core',
     gamepro_locale: input.locale,
+    // Identificadores internos, sem dado pessoal: plano GamePro e mercado regional do preço escolhido.
+    gamepro_plan: price.plan_slug,
+    ...(price.market ? { gamepro_market: price.market } : {}),
     ...(input.userId ? { gamepro_user_id: input.userId } : {}),
   };
   const params = {

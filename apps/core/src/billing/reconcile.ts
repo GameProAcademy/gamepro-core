@@ -1,6 +1,8 @@
 import type { Db } from '../db/db.js';
-import { applySubscription, subscriptionSchema } from './processor.js';
+import { applySubscription, localeFromStripe, subscriptionSchema } from './processor.js';
 import { listAll, type StripeApi } from './stripe-api.js';
+import { normalizeEmail } from '../identity/users.js';
+import { normalizeCountry } from './country-locale.js';
 
 export interface ReconcileResult {
   runId: number;
@@ -99,6 +101,34 @@ export async function reconcileSubscriptions(
           raw,
           { graceDays: opts.graceDays, now },
         ),
+      );
+    }
+    // Dados do cliente que o espelho ainda não tem (e-mail, país, idioma). Só preenche vazios: o evento
+    // `customer.updated` continua sendo a fonte das mudanças. Nunca vincula conta.
+    const customers = await listAll(api, '/v1/customers');
+    for (const raw of customers) {
+      const c = raw as {
+        id?: unknown;
+        email?: unknown;
+        address?: { country?: unknown } | null;
+        preferred_locales?: unknown;
+      };
+      if (typeof c.id !== 'string') continue;
+      const email = typeof c.email === 'string' && c.email.trim() ? normalizeEmail(c.email) : null;
+      const country = normalizeCountry(
+        typeof c.address?.country === 'string' ? c.address.country : null,
+      );
+      const locale = localeFromStripe(
+        Array.isArray(c.preferred_locales)
+          ? c.preferred_locales.filter((v): v is string => typeof v === 'string')
+          : null,
+      );
+      await db.query(
+        `update billing_customers set email_normalized = coalesce(email_normalized, $2),
+            country = coalesce(country, $3), preferred_locale = coalesce(preferred_locale, $4), updated_at = now()
+          where stripe_customer_id = $1 and livemode = $5
+            and (email_normalized is null or country is null or preferred_locale is null)`,
+        [c.id, email, country ?? null, locale, api.livemode],
       );
     }
     const drift = new Set(details.map((d) => d.subscription)).size;
