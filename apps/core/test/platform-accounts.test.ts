@@ -330,6 +330,37 @@ describe('Minhas plataformas', () => {
     expect(ev).toEqual({ status: 'pending', attempts: 1 });
   });
 
+  it('mudar nome ou país no GamePro ID avisa as plataformas sem mudar o estado da conta', async () => {
+    await h.db.query(`update oauth_clients set events_uri = $1 where client_id = 'cs2pro-web'`, [
+      `http://127.0.0.1:${(product.address() as AddressInfo).port}/events`,
+    ]);
+    const id = await seedUser(h, 'update@example.com');
+    const b = new Browser(h.base);
+    await loginAndGetCode(h, b, { challenge: pkcePair().challenge, email: 'update@example.com' });
+    // Inativa no CS2 INSIGHTS (depois de entrar, para a sessão existir).
+    await h.db.query(
+      `insert into user_product_accounts (user_id, app_key, status) values ($1, 'cs2pro', 'inactive')
+       on conflict (user_id, app_key) do update set status = 'inactive'`,
+      [id],
+    );
+    const res = await b.request('/account/profile/names', {
+      method: 'POST',
+      headers: { origin: h.base, 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'displayName=Nome+Novo&gameNick=NickNovo',
+    });
+    expect(res.status).toBe(200);
+    const ev = received.filter((r) => r.sub === id).at(-1);
+    expect(ev).toMatchObject({
+      type: 'account.update',
+      data: { name: 'Nome Novo', nickname: 'NickNovo' },
+    });
+    const [pa] = await h.db.query<{ status: string }>(
+      `select status from user_product_accounts where user_id = $1 and app_key = 'cs2pro'`,
+      [id],
+    );
+    expect(pa?.status).toBe('inactive');
+  });
+
   it('exclusão em andamento: pergunta de novo depois de uma hora até a plataforma terminar', async () => {
     await h.db.query(`update oauth_clients set events_uri = $1 where client_id = 'cs2pro-web'`, [
       `http://127.0.0.1:${(product.address() as AddressInfo).port}/events`,

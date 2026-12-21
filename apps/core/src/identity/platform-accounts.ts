@@ -11,7 +11,11 @@ import { importJWK, SignJWT, type JWK } from 'jose';
 import type { Db } from '../db/db.js';
 
 export type EventType =
-  'account.provision' | 'account.deactivate' | 'account.reactivate' | 'account.delete';
+  | 'account.provision'
+  | 'account.update'
+  | 'account.deactivate'
+  | 'account.reactivate'
+  | 'account.delete';
 export type PlatformStatus = 'provisioning' | 'active' | 'inactive' | 'deleting' | 'deleted';
 
 /** Plataformas com conta: as que têm client OIDC ativo com endereço de eventos. */
@@ -64,10 +68,30 @@ export async function enqueueAccountEvent(
   type: EventType,
   appKey?: string,
 ): Promise<number> {
-  const targets = await platformTargets(db, appKey);
+  let targets = await platformTargets(db, appKey);
+  // Atualização de dados (nome, país, nick…): só onde a pessoa tem conta; não mexe no estado dela.
+  if (type === 'account.update') {
+    const have = await db.query<{ app_key: string }>(
+      `select app_key from user_product_accounts
+        where user_id = $1 and status in ('provisioning', 'active', 'inactive')`,
+      [userId],
+    );
+    const keys = new Set(have.map((r) => r.app_key));
+    targets = targets.filter((t) => keys.has(t.app_key));
+  }
   if (!targets.length) return 0;
-  const data = type === 'account.provision' ? await accountData(db, userId) : {};
+  const data =
+    type === 'account.provision' || type === 'account.update' ? await accountData(db, userId) : {};
   if (!data) return 0;
+  if (type === 'account.update') {
+    for (const t of targets) {
+      await db.query(
+        `insert into product_events (client_id, app_key, user_id, type, data) values ($1, $2, $3, $4, $5)`,
+        [t.client_id, t.app_key, userId, type, JSON.stringify(data)],
+      );
+    }
+    return targets.length;
+  }
   const next: PlatformStatus =
     type === 'account.provision' || type === 'account.reactivate'
       ? 'provisioning'
@@ -118,7 +142,9 @@ export async function jwksSigner(issuer: string, privateJwks: string): Promise<E
 const BACKOFF_MIN = [1, 5, 15, 60, 180, 720];
 const MAX_ATTEMPTS = 12;
 
-const FINAL_STATUS: Record<EventType, (result: string) => PlatformStatus> = {
+/** Estado da conta depois da resposta; null = não muda (atualização de dados). */
+const FINAL_STATUS: Record<EventType, (result: string) => PlatformStatus | null> = {
+  'account.update': () => null,
   'account.provision': (r) =>
     r === 'created' || r === 'already_linked' ? 'active' : 'provisioning',
   'account.reactivate': (r) =>
@@ -203,7 +229,9 @@ export async function deliverDueEvents(
       [ev.id],
     );
     await db.query(
-      `update user_product_accounts set status = $3, last_result = $4, status_changed_at = now()
+      `update user_product_accounts
+          set status = coalesce($3, status), last_result = $4,
+              status_changed_at = case when $3::text is null then status_changed_at else now() end
         where user_id = $1 and app_key = $2`,
       [ev.user_id, ev.app_key, FINAL_STATUS[ev.type](result), result],
     );
