@@ -452,8 +452,28 @@ describe('catálogo, checkout, portal e conta automática', () => {
     );
     expect(link?.method).toBe('auto_created');
     const mail = await lastMail('Nuevo@Example.com', 'billing_account_created');
-    expect(mail?.subject).toContain('GamePro ID');
-    const token = /token=([A-Za-z0-9_-]{43})/.exec(mail?.text_body ?? '')?.[1] ?? '';
+    expect(mail?.subject).toContain('GamePro');
+    // Boas-vindas: link de acesso de uso único (/welcome) + link para definir a senha.
+    const welcome = /\/welcome\?token=([A-Za-z0-9_-]{43})/.exec(mail?.text_body ?? '')?.[1] ?? '';
+    const token =
+      /\/account\/password\/reset\?token=([A-Za-z0-9_-]{43})/.exec(mail?.text_body ?? '')?.[1] ??
+      '';
+    expect(welcome).not.toBe('');
+    expect(mail?.text_body).toContain('CS2 INSIGHTS');
+    // GET não consome (scanners de e-mail): abre duas vezes e o link continua valendo.
+    const wb = new Browser(h.base);
+    expect((await wb.request(`/welcome?token=${welcome}`)).status).toBe(200);
+    expect((await wb.request(`/welcome?token=${welcome}`)).status).toBe(200);
+    let res = await wb.post('/welcome', { token: welcome });
+    expect(res.status).toBe(303);
+    for (let i = 0; i < 10 && res.status >= 300 && res.status < 400; i++)
+      res = await wb.request(location(res));
+    const panel = await (await wb.request('/account/subscription')).text();
+    expect(panel).toContain('CS2 INSIGHTS');
+    // Uso único: outro navegador com o mesmo link não entra.
+    expect(
+      (await new Browser(h.base).request(`/welcome?token=${welcome}`)).status,
+    ).toBeGreaterThanOrEqual(400);
     const anon = new Browser(h.base);
     expect(
       (await anon.post('/account/password/reset', { token, password: 'nova senha segura 123' }))
