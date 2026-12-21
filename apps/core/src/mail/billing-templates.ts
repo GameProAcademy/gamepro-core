@@ -53,6 +53,10 @@ export interface BillingEmailVars {
   date?: string;
   graceUntil?: string;
   url?: string;
+  /** Endereço do segundo botão (`cta2`). */
+  secondaryUrl?: string;
+  /** Plataformas liberadas, já no idioma do destinatário (ex.: "CS2 INSIGHTS, Academy"). */
+  platforms?: string;
   /** Para alertas administrativos: identificador técnico (evento, disputa). */
   reference?: string;
 }
@@ -63,6 +67,8 @@ interface Copy {
   intro: string;
   info?: string;
   cta?: string;
+  /** Segundo botão (ex.: "Definir senha"), com `secondaryUrl`. */
+  cta2?: string;
 }
 
 type Table = Record<BillingTemplate, Copy>;
@@ -74,6 +80,7 @@ interface Common {
   date: string;
   grace: string;
   reference: string;
+  platforms: string;
   fallback: string;
   footer: string;
 }
@@ -86,6 +93,7 @@ const COMMON: Record<Locale, Common> = {
     date: 'Data',
     grace: 'Acesso mantido até',
     reference: 'Referência',
+    platforms: 'Plataformas liberadas',
     fallback: 'Se o botão não funcionar, copie e cole este endereço no navegador:',
     footer:
       'Você recebe este e-mail porque tem uma assinatura GamePro vinculada ao seu GamePro ID.',
@@ -97,6 +105,7 @@ const COMMON: Record<Locale, Common> = {
     date: 'Data',
     grace: 'Acesso mantido até',
     reference: 'Referência',
+    platforms: 'Plataformas incluídas',
     fallback: 'Se o botão não funcionar, copie e cole este endereço no navegador:',
     footer: 'Recebe este e-mail porque tem uma subscrição GamePro associada ao seu GamePro ID.',
   },
@@ -107,6 +116,7 @@ const COMMON: Record<Locale, Common> = {
     date: 'Date',
     grace: 'Access kept until',
     reference: 'Reference',
+    platforms: 'Platforms unlocked',
     fallback: 'If the button does not work, copy and paste this address into your browser:',
     footer:
       'You are receiving this email because a GamePro subscription is linked to your GamePro ID.',
@@ -118,6 +128,7 @@ const COMMON: Record<Locale, Common> = {
     date: 'Fecha',
     grace: 'Acceso mantenido hasta',
     reference: 'Referencia',
+    platforms: 'Plataformas incluidas',
     fallback: 'Si el botón no funciona, copia y pega esta dirección en el navegador:',
     footer: 'Recibes este correo porque tienes una suscripción GamePro vinculada a tu GamePro ID.',
   },
@@ -128,6 +139,7 @@ const COMMON: Record<Locale, Common> = {
     date: 'Date',
     grace: 'Accès maintenu jusqu’au',
     reference: 'Référence',
+    platforms: 'Plateformes débloquées',
     fallback:
       'Si le bouton ne fonctionne pas, copiez et collez cette adresse dans votre navigateur :',
     footer: 'Vous recevez cet e-mail car un abonnement GamePro est associé à votre GamePro ID.',
@@ -142,12 +154,13 @@ const PT_BR: Table = {
     cta: 'Ver minha assinatura',
   },
   billing_account_created: {
-    subject: 'Crie a senha do seu GamePro ID',
-    title: 'Sua conta GamePro ID foi criada',
+    subject: 'Bem-vindo ao Passe GamePro: seu acesso está pronto',
+    title: 'Bem-vindo à GamePro',
     intro:
-      'Recebemos o pagamento da sua assinatura e criamos um GamePro ID com este e-mail. Defina uma senha para entrar.',
-    info: 'O link vale por 72 horas. Depois disso, use “Esqueci minha senha”.',
-    cta: 'Criar senha',
+      'Recebemos o pagamento da sua assinatura e criamos o seu GamePro ID com este e-mail. Ele é a sua conta única em todas as plataformas incluídas no Passe.',
+    info: 'O link de acesso funciona uma única vez e vale por 24 horas. O link para definir a senha vale por 72 horas; depois disso, use “Esqueci minha senha”. Precisa de ajuda? Escreva para support@gamepro.network.',
+    cta: 'Entrar agora',
+    cta2: 'Definir senha',
   },
   billing_claim_subscription: {
     subject: 'Vincule sua assinatura ao seu GamePro ID',
@@ -299,12 +312,13 @@ const PT_PT: Table = {
     cta: 'Ver a minha subscrição',
   },
   billing_account_created: {
-    subject: 'Crie a palavra-passe do seu GamePro ID',
-    title: 'A sua conta GamePro ID foi criada',
+    subject: 'Bem-vindo ao Passe GamePro: o seu acesso está pronto',
+    title: 'Bem-vindo à GamePro',
     intro:
-      'Recebemos o pagamento da sua subscrição e criámos um GamePro ID com este e-mail. Defina uma palavra-passe para entrar.',
-    info: 'A ligação é válida durante 72 horas. Depois disso, use “Esqueci-me da palavra-passe”.',
-    cta: 'Criar palavra-passe',
+      'Recebemos o pagamento da sua subscrição e criámos o seu GamePro ID com este e-mail. É a sua conta única em todas as plataformas incluídas no Passe.',
+    info: 'A ligação de acesso funciona uma única vez e é válida durante 24 horas. A ligação para definir a palavra-passe é válida durante 72 horas; depois disso, use “Esqueci-me da palavra-passe”. Precisa de ajuda? Escreva para support@gamepro.network.',
+    cta: 'Entrar agora',
+    cta2: 'Definir palavra-passe',
   },
   billing_claim_subscription: {
     subject: 'Associe a sua subscrição ao seu GamePro ID',
@@ -441,12 +455,13 @@ const EN: Table = {
     cta: 'View my subscription',
   },
   billing_account_created: {
-    subject: 'Set the password for your GamePro ID',
-    title: 'Your GamePro ID was created',
+    subject: 'Welcome to the GamePro Pass: your access is ready',
+    title: 'Welcome to GamePro',
     intro:
-      'We received your subscription payment and created a GamePro ID with this email. Set a password to sign in.',
-    info: 'The link is valid for 72 hours. After that, use “Forgot password”.',
-    cta: 'Set password',
+      'We received your subscription payment and created your GamePro ID with this email. It is your single account for every platform included in the Pass.',
+    info: 'The sign-in link works once and is valid for 24 hours. The link to set your password is valid for 72 hours; after that, use “Forgot password”. Need help? Write to support@gamepro.network.',
+    cta: 'Sign in now',
+    cta2: 'Set password',
   },
   billing_claim_subscription: {
     subject: 'Link your subscription to your GamePro ID',
@@ -594,12 +609,13 @@ const ES: Table = {
     cta: 'Ver mi suscripción',
   },
   billing_account_created: {
-    subject: 'Crea la contraseña de tu GamePro ID',
-    title: 'Tu cuenta GamePro ID fue creada',
+    subject: 'Bienvenido al Pase GamePro: tu acceso está listo',
+    title: 'Bienvenido a GamePro',
     intro:
-      'Recibimos el pago de tu suscripción y creamos un GamePro ID con este correo. Define una contraseña para entrar.',
-    info: 'El enlace es válido durante 72 horas. Después, usa “Olvidé mi contraseña”.',
-    cta: 'Crear contraseña',
+      'Recibimos el pago de tu suscripción y creamos tu GamePro ID con este correo. Es tu cuenta única en todas las plataformas incluidas en el Pase.',
+    info: 'El enlace de acceso funciona una sola vez y es válido durante 24 horas. El enlace para definir la contraseña es válido durante 72 horas; después, usa “Olvidé mi contraseña”. ¿Necesitas ayuda? Escribe a support@gamepro.network.',
+    cta: 'Entrar ahora',
+    cta2: 'Definir contraseña',
   },
   billing_claim_subscription: {
     subject: 'Vincula tu suscripción a tu GamePro ID',
@@ -750,12 +766,13 @@ const FR: Table = {
     cta: 'Voir mon abonnement',
   },
   billing_account_created: {
-    subject: 'Créez le mot de passe de votre GamePro ID',
-    title: 'Votre compte GamePro ID a été créé',
+    subject: 'Bienvenue dans le Pass GamePro : votre accès est prêt',
+    title: 'Bienvenue chez GamePro',
     intro:
-      'Nous avons reçu le paiement de votre abonnement et créé un GamePro ID avec cette adresse. Définissez un mot de passe pour vous connecter.',
-    info: 'Le lien est valable 72 heures. Ensuite, utilisez « Mot de passe oublié ».',
-    cta: 'Créer un mot de passe',
+      'Nous avons reçu le paiement de votre abonnement et créé votre GamePro ID avec cette adresse. C’est votre compte unique pour toutes les plateformes incluses dans le Pass.',
+    info: 'Le lien de connexion fonctionne une seule fois et reste valable 24 heures. Le lien pour définir votre mot de passe est valable 72 heures ; ensuite, utilisez « Mot de passe oublié ». Besoin d’aide ? Écrivez à support@gamepro.network.',
+    cta: 'Se connecter maintenant',
+    cta2: 'Définir le mot de passe',
   },
   billing_claim_subscription: {
     subject: 'Associez votre abonnement à votre GamePro ID',
@@ -930,14 +947,18 @@ export function renderBillingEmail(
     vars.amount ? { label: c.amount, value: vars.amount } : null,
     vars.date ? { label: c.date, value: vars.date } : null,
     vars.graceUntil ? { label: c.grace, value: vars.graceUntil } : null,
+    vars.platforms ? { label: c.platforms, value: vars.platforms } : null,
     vars.reference ? { label: c.reference, value: vars.reference } : null,
   ].filter((r): r is { label: string; value: string } => r !== null);
   const url = vars.url && /^https?:\/\//.test(vars.url) ? vars.url : undefined;
+  const url2 =
+    vars.secondaryUrl && /^https?:\/\//.test(vars.secondaryUrl) ? vars.secondaryUrl : undefined;
   const body = [
     heading(copy.title),
     paragraph(intro),
     rows.length ? detailList(rows) : '',
     copy.cta && url ? `${button(copy.cta, url)}${fallbackLink(c.fallback, url)}` : '',
+    copy.cta2 && url2 ? `${button(copy.cta2, url2)}${fallbackLink(c.fallback, url2)}` : '',
     copy.info ? notice(copy.info, TONE[name] ?? 'info') : '',
     divider(),
     muted(c.footer),
@@ -958,6 +979,7 @@ export function renderBillingEmail(
       intro,
       rows.map((r) => `${r.label}: ${r.value}`).join('\n'),
       copy.cta && url ? `${copy.cta}: ${url}` : '',
+      copy.cta2 && url2 ? `${copy.cta2}: ${url2}` : '',
       copy.info ?? '',
       c.footer,
     ]

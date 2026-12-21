@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import type { InteractionResults } from 'oidc-provider';
+import { clearWelcomeCookie, readWelcomeCookie, welcomeCookie } from './welcome.js';
 import { z } from 'zod';
 import type { Db } from '../db/db.js';
 import type { Locale } from '../identity/users.js';
@@ -263,6 +264,44 @@ export function registerInteractionRoutes(
     if (interaction.uid !== uid) return expired(req, reply);
     if (interaction.prompt.name === 'consent') {
       return grantFirstPartyConsent(req, reply, interaction);
+    }
+    // Link de boas-vindas após a compra (/welcome): o navegador que confirmou o link traz o cookie; o token
+    // de uso único é consumido aqui e a pessoa entra no painel da própria conta.
+    const welcome = readWelcomeCookie(req.headers.cookie);
+    if (
+      welcome &&
+      interaction.prompt.name === 'login' &&
+      String(interaction.params.client_id ?? '') === ACCOUNT_CLIENT_ID
+    ) {
+      reply.header('set-cookie', clearWelcomeCookie(limits.production ?? false));
+      const userId = await consumeToken(db, welcome, 'welcome_login');
+      const user = userId ? await findUserById(db, userId) : undefined;
+      if (user && user.status === 'active' && !user.mfa_email_enabled) {
+        await db.query(
+          'update user_emails set verified_at = coalesce(verified_at, now()) where user_id = $1 and is_primary',
+          [user.id],
+        );
+        await audit(db, {
+          actorUserId: user.id,
+          actorType: 'user',
+          action: 'auth.welcome_link_used',
+          outcome: 'success',
+          ip: req.ip,
+          userAgent: req.headers['user-agent'] ?? null,
+        });
+        return finish(req, reply, {
+          login: { accountId: user.id, remember: true, amr: ['email'] },
+        });
+      }
+      await audit(db, {
+        actorUserId: userId ?? null,
+        actorType: 'user',
+        action: 'auth.welcome_link_used',
+        outcome: 'denied',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+        metadata: { reason: userId ? 'account_state' : 'token_invalid' },
+      });
     }
     const mode: Mode = (req.query as { mode?: string }).mode === 'register' ? 'register' : 'login';
     // Login pedido por uma plataforma: guarda qual, para voltar a ela se o caminho se perder.
@@ -567,6 +606,51 @@ export function registerInteractionRoutes(
         }),
       );
   }
+
+  // ── Link de boas-vindas (e-mail após a compra) ──────────────────────────────────────────────────────
+  // GET não consome (scanners de link em e-mail). O POST confere o token, prende-o a este navegador por um
+  // cookie curto (HttpOnly, só /interaction) e abre o login do painel, que consome o token uma única vez.
+  app.get('/welcome', async (req, reply) => {
+    const locale = resolveLocale(
+      req.headers['accept-language'],
+      (req.query as { lang?: string }).lang,
+    );
+    const raw = z
+      .string()
+      .max(64)
+      .safeParse((req.query as { token?: unknown }).token);
+    const peek = raw.success ? await peekToken(db, raw.data, 'welcome_login') : null;
+    if (!peek) return linkError(reply, locale, 'tokenInvalid');
+    return reply
+      .type('text/html')
+      .header('cache-control', 'no-store')
+      .send(
+        authPage({
+          locale,
+          title: t(locale, 'linkConfirmTitle'),
+          panel: `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h2>${escapeHtml(t(locale, 'linkConfirmTitle'))}</h2><p>${escapeHtml(t(locale, 'linkConfirmLead'))}</p></div>
+         <form method="post" action="/welcome?lang=${encodeURIComponent(locale)}">
+         <input type="hidden" name="token" value="${escapeHtml(raw.success ? raw.data : '')}">
+         ${primaryButton(t(locale, 'linkConfirmSubmit'))}</form>`,
+        }),
+      );
+  });
+
+  app.post('/welcome', strict, async (req, reply) => {
+    const locale = resolveLocale(
+      req.headers['accept-language'],
+      (req.query as { lang?: string }).lang,
+    );
+    const raw = z
+      .string()
+      .max(64)
+      .safeParse((req.body as { token?: unknown } | undefined)?.token);
+    const peek = raw.success ? await peekToken(db, raw.data, 'welcome_login') : null;
+    if (!peek || !raw.success) return linkError(reply, locale, 'tokenInvalid');
+    return reply
+      .header('set-cookie', welcomeCookie(raw.data, limits.production ?? false))
+      .redirect(`/account/login?lang=${encodeURIComponent(locale)}`, 303);
+  });
 
   app.get('/interaction/:uid/link/confirm', async (req, reply) => {
     const { uid } = uidParams.parse(req.params);
