@@ -6,6 +6,7 @@
  *    inativa ou excluída, o GamePro ID não deixa entrar naquela plataforma.
  *  - Avisos ficam numa fila com novas tentativas; nenhum envia e-mail.
  */
+import { enqueueEntitlementsEvent } from '../billing/entitlement-events.js';
 import { randomUUID } from 'node:crypto';
 import { importJWK, SignJWT, type JWK } from 'jose';
 import type { Db } from '../db/db.js';
@@ -164,6 +165,26 @@ const FINAL_STATUS: Record<EventType, (result: string) => PlatformStatus | null>
 };
 
 /** Entrega os avisos vencidos. Devolve quantos foram entregues. */
+/**
+ * Contas criadas pelo billing (checkout sem login, importação) não passam pelo cadastro público, que é
+ * quem pede a conta nas plataformas. Aqui, quem tem direito vivo e ainda não tem conta numa plataforma
+ * conectada recebe o pedido de conta. Idempotente: o pedido grava `user_product_accounts`.
+ */
+export async function provisionEntitledUsers(db: Db, limit = 100): Promise<number> {
+  const rows = await db.query<{ user_id: string; app_key: string }>(
+    `select distinct g.user_id, g.app_key
+       from entitlement_grants g join users u on u.id = g.user_id and u.status = 'active'
+      where g.status in ('active', 'grace')
+        and not exists (select 1 from user_product_accounts a where a.user_id = g.user_id and a.app_key = g.app_key)
+      limit $1`,
+    [limit],
+  );
+  let n = 0;
+  for (const r of rows)
+    n += await enqueueAccountEvent(db, r.user_id, 'account.provision', r.app_key);
+  return n;
+}
+
 export async function deliverDueEvents(
   db: Db,
   signer: EventSigner,
@@ -239,6 +260,11 @@ export async function deliverDueEvents(
       [ev.id],
     );
     if (!ev.user_id) continue;
+    // Conta recém-criada na plataforma: manda a foto dos direitos de novo (a anterior pode ter chegado
+    // antes da conta existir e ter sido respondida com not_found).
+    if (ev.type === 'account.provision' && result !== 'blocked') {
+      await enqueueEntitlementsEvent(db, ev.user_id, [ev.app_key]);
+    }
     await db.query(
       `update user_product_accounts
           set status = coalesce($3, status), last_result = $4,
