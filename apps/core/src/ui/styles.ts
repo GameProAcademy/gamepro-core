@@ -268,6 +268,7 @@ const ACCOUNT = `
 .danger-zone form{display:grid;gap:10px;margin-top:10px}
 .card-block{border:1px solid var(--border);border-radius:var(--radius-sm);padding:18px;display:flex;flex-direction:column;gap:12px;background:oklch(0.17 0.013 252 / 70%);max-width:720px}
 .card-block .btn{width:auto;align-self:flex-start}
+#foto{scroll-margin-top:96px}
 .code-input{font:700 24px/1 var(--font-mono);letter-spacing:.4em;text-align:center}
 @media (max-width:860px){.account{grid-template-columns:minmax(0,1fr)}.side-nav{flex-direction:row;flex-wrap:wrap;align-items:center}.side-nav .eyebrow{width:100%}.kv{grid-template-columns:minmax(0,1fr)}.kv dd{margin-bottom:6px}}`;
 
