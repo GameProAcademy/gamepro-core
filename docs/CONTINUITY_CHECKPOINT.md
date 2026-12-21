@@ -163,6 +163,12 @@
   - Próximo: provider `custom:gamepro` nos Supabase e botão "Entrar com GamePro ID" nos produtos (PR 4);
     sincronização de novos cadastros e da foto para os produtos; conta de teste do CI da Academy.
 
+- **21/12 — Missão Master "GamePro Global Billing & Identity" (em andamento):**
+  - Fase 0 (somente leitura): `docs/audits/2026-12-21-global-billing-identity-audit.md`. Espelho bate com a Stripe
+    Live (107 assinaturas: 8 active, 1 past_due, 69 unpaid, 14 canceled, 15 incomplete_expired); 0 direitos
+    concedidos; nenhum preço liberado para venda; nenhuma plataforma consome os direitos do Core (lacuna G1).
+  - Próximo: G1/G2/G3/G4 (catálogo interno de planos, API de direitos por app, recálculo e propagação).
+
 ## Regras do dono para este projeto
 
 - Nunca operar o Lovable; não tocar no banco Lovable do CS2 PRO; não misturar com a infra da Academy.
