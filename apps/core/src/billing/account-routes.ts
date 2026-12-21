@@ -366,6 +366,7 @@ ${cancel}</section>`;
 <li>${tr(locale, 'helpCancel')}</li><li>${tr(locale, 'helpFail')}</li><li>${tr(locale, 'helpSwitch')}</li><li>${tr(locale, 'helpSecurity')}</li></ul></section>`;
     return `${hudHead(`GamePro ID // ${bt(locale, 'nav')}`, bt(locale, 'title'), undefined, 'BUY ZONE')}
 ${notice ?? ''}
+${await pendingClaimHtml(user, locale)}
 ${subsHtml}
 ${manage}
 <section class="card-block"><h2>${tr(locale, 'access')}</h2>${entsHtml}</section>
@@ -532,6 +533,82 @@ ${faq}`;
   );
 
   // Reivindicação: só o dono do e-mail, logado na conta que recebeu o link, vincula o cliente Stripe.
+  /** Assinaturas pendentes com o e-mail VERIFICADO do titular (importação): ele confirma o vínculo. */
+  async function pendingClaims(userId: string): Promise<{ id: string }[]> {
+    return db.query<{ id: string }>(
+      `select c.id from billing_customers c
+         join user_emails e on e.email_normalized = c.email_normalized and e.verified_at is not null
+        where e.user_id = $1 and c.link_status = 'pending' and c.livemode = $2`,
+      [userId, rt.livemode],
+    );
+  }
+  async function pendingClaimHtml(user: UserRecord, locale: Locale): Promise<string> {
+    const pending = await pendingClaims(user.id);
+    if (!pending.length) return '';
+    return `<section class="card-block" data-pending-claim>${alertBox('info', bt(locale, 'claimPendingLead'))}
+<form method="post" action="/account/subscription/claim-verified?lang=${encodeURIComponent(locale)}"><button class="btn" type="submit">${tr(locale, 'claimTitle')}</button></form></section>`;
+  }
+
+  app.post(
+    '/account/subscription/claim-verified',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
+      const s = await sessionUser(provider, db, req, reply);
+      if (!s) return reply.redirect('/account/login', 303);
+      const locale = localeOf(req, s.user);
+      const linked = await db.transaction(async (tx) => {
+        const pending = await tx.query<{ id: string }>(
+          `select c.id from billing_customers c
+             join user_emails e on e.email_normalized = c.email_normalized and e.verified_at is not null
+            where e.user_id = $1 and c.link_status = 'pending' and c.livemode = $2 for update of c`,
+          [s.user.id, rt.livemode],
+        );
+        for (const c of pending) {
+          await tx.query(
+            `update billing_customers set user_id = $2, link_status = 'linked', updated_at = now() where id = $1`,
+            [c.id, s.user.id],
+          );
+          await tx.query(
+            `insert into billing_customer_links (customer_id, user_id, method, status, actor_user_id, reason)
+             values ($1, $2, 'claim', 'linked', $2, 'titular logado com o e-mail verificado confirmou')`,
+            [c.id, s.user.id],
+          );
+          const subs = await tx.query<{ stripe_subscription_id: string }>(
+            'select stripe_subscription_id from billing_subscriptions where customer_id = $1',
+            [c.id],
+          );
+          for (const sub of subs)
+            await syncSubscriptionGrants(tx, sub.stripe_subscription_id, 'claim');
+          await audit(tx, {
+            actorUserId: s.user.id,
+            actorType: 'user',
+            action: 'billing.claim',
+            targetType: 'billing_customer',
+            targetId: c.id,
+            outcome: 'success',
+            ip: req.ip,
+            metadata: { method: 'verified_email_session' },
+          });
+        }
+        return pending.length;
+      });
+      return send(
+        reply,
+        200,
+        page(
+          locale,
+          await overview(
+            s.user,
+            locale,
+            linked ? alertBox('success', bt(locale, 'claimDone')) : undefined,
+            await marketFor(req, s.user),
+          ),
+        ),
+      );
+    },
+  );
+
   app.get('/account/subscription/claim', async (req, reply) => {
     const s = await sessionUser(provider, db, req, reply);
     const locale = localeOf(req, s?.user);

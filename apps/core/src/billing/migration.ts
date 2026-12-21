@@ -240,11 +240,27 @@ export async function runMigration(
           let userId: string | null = null;
           let method: 'import' | 'auto_created' = 'import';
           if (row.action === 'link_existing_account' && row.email) {
+            // E-mail que já tem GamePro ID: nunca vincula sozinho (missão Global Billing & Identity §9.2/§13.3).
+            // Fica pendente; o titular confirma depois de entrar com o e-mail verificado (painel da
+            // assinatura) ou pelo link de reivindicação, se os convites estiverem ligados.
+            await tx.query(
+              `update billing_customers set link_status = 'pending', updated_at = now()
+                where id = $1 and link_status <> 'linked'`,
+              [customer.id],
+            );
             const [acc] = await tx.query<{ user_id: string }>(
               'select user_id from user_emails where email_normalized = $1',
               [normalizeEmail(row.email)],
             );
-            userId = acc?.user_id ?? null;
+            if (acc && input.sendInvites && input.ctx) {
+              const token = await issueToken(tx, acc.user_id, 'billing_claim', null, customer.id);
+              const issuer = input.ctx.issuer;
+              if (token)
+                await notifyUser(tx, input.ctx, acc.user_id, 'billing_claim_subscription', (c) => ({
+                  url: `${issuer}/account/subscription/claim?token=${token}&lang=${encodeURIComponent(c.locale)}`,
+                }));
+            }
+            return;
           } else if (row.action === 'create_account' && row.email) {
             userId = await createPasswordlessUser(tx, {
               email: row.email,

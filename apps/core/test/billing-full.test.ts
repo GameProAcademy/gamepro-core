@@ -747,7 +747,8 @@ describe('migração dos assinantes do WordPress', () => {
     }
     const existing = await userId('legacy.existing@example.com');
     const created = await userId('legacy.new@example.com');
-    expect(await effectiveEntitlements(h.db, existing)).toHaveLength(3);
+    // E-mail que já tinha GamePro ID: a importação não vincula sozinha; fica pendente até o titular confirmar.
+    expect(await effectiveEntitlements(h.db, existing)).toEqual([]);
     expect(await effectiveEntitlements(h.db, created)).toHaveLength(3);
     const [counts] = await h.db.query<{ users: number; links: number; subs: number }>(
       `select (select count(*) from user_emails where email_normalized = 'legacy.new@example.com')::int as users,
@@ -755,7 +756,31 @@ describe('migração dos assinantes do WordPress', () => {
                 where c.stripe_customer_id like 'cus_leg%')::int as links,
               (select count(*) from billing_subscriptions where origin = 'legacy_wordpress')::int as subs`,
     );
-    expect(counts).toEqual({ users: 1, links: 2, subs: 5 });
+    expect(counts).toEqual({ users: 1, links: 1, subs: 5 });
+    const [pend] = await h.db.query<{ link_status: string }>(
+      `select link_status from billing_customers where stripe_customer_id = 'cus_leg1'`,
+    );
+    expect(pend?.link_status).toBe('pending');
+    // Titular logado, mas com o e-mail ainda NÃO verificado: nada aparece e nada vincula.
+    await h.db.query(`update user_emails set verified_at = null where user_id = $1`, [existing]);
+    const eb = await plainBrowser('legacy.existing@example.com');
+    expect(await (await eb.request('/account/subscription')).text()).not.toContain(
+      'data-pending-claim',
+    );
+    await eb.post('/account/subscription/claim-verified', {});
+    expect(await effectiveEntitlements(h.db, existing)).toEqual([]);
+    // Com o e-mail verificado (prova de controle), o titular confirma e recebe os direitos.
+    await h.db.query(`update user_emails set verified_at = now() where user_id = $1`, [existing]);
+    expect(await (await eb.request('/account/subscription')).text()).toContain(
+      'data-pending-claim',
+    );
+    expect((await eb.post('/account/subscription/claim-verified', {})).status).toBe(200);
+    expect(await effectiveEntitlements(h.db, existing)).toHaveLength(3);
+    const [method] = await h.db.query<{ method: string }>(
+      `select l.method from billing_customer_links l join billing_customers c on c.id = l.customer_id
+        where c.stripe_customer_id = 'cus_leg1'`,
+    );
+    expect(method?.method).toBe('claim');
     const [dup] = await h.db.query<{ link_status: string }>(
       `select link_status from billing_customers where stripe_customer_id = 'cus_leg4'`,
     );

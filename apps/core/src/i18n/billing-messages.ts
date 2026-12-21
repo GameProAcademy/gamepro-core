@@ -65,6 +65,8 @@ const ptBR = {
   invalidPlan: 'Plano inválido.',
   claimTitle: 'Vincular assinatura',
   claimDone: 'Assinatura vinculada ao seu GamePro ID.',
+  claimPendingLead:
+    'Encontramos uma assinatura paga com o seu e-mail verificado. Confirme para vinculá-la ao seu GamePro ID.',
   claimInvalid: 'Este link é inválido, expirou ou pertence a outra conta.',
   claimSignIn: 'Entre com a conta que recebeu este link e abra-o novamente.',
   disputeHold: 'Acesso pausado por contestação de pagamento.',
@@ -119,6 +121,8 @@ const ptPT: BillingMessages = {
   unavailable: 'Subscrições indisponíveis de momento. Tente mais tarde.',
   claimTitle: 'Associar subscrição',
   claimDone: 'Subscrição associada ao seu GamePro ID.',
+  claimPendingLead:
+    'Encontrámos uma subscrição paga com o seu e-mail verificado. Confirme para a associar ao seu GamePro ID.',
   claimInvalid: 'Esta ligação é inválida, expirou ou pertence a outra conta.',
   claimSignIn: 'Inicie sessão com a conta que recebeu esta ligação e abra-a novamente.',
   stGrace: 'Pagamento pendente (tolerância)',
@@ -194,6 +198,8 @@ const en: BillingMessages = {
   invalidPlan: 'Invalid plan.',
   claimTitle: 'Link subscription',
   claimDone: 'Subscription linked to your GamePro ID.',
+  claimPendingLead:
+    'We found a paid subscription with your verified email. Confirm to link it to your GamePro ID.',
   claimInvalid: 'This link is invalid, expired, or belongs to another account.',
   claimSignIn: 'Sign in with the account that received this link and open it again.',
   disputeHold: 'Access paused due to a payment dispute.',
@@ -277,6 +283,8 @@ const es: BillingMessages = {
   invalidPlan: 'Plan no válido.',
   claimTitle: 'Vincular suscripción',
   claimDone: 'Suscripción vinculada a tu GamePro ID.',
+  claimPendingLead:
+    'Encontramos una suscripción pagada con tu correo verificado. Confirma para vincularla a tu GamePro ID.',
   claimInvalid: 'Este enlace no es válido, caducó o pertenece a otra cuenta.',
   claimSignIn: 'Inicia sesión con la cuenta que recibió este enlace y ábrelo de nuevo.',
   disputeHold: 'Acceso en pausa por una disputa de pago.',
@@ -360,6 +368,8 @@ const fr: BillingMessages = {
   invalidPlan: 'Formule invalide.',
   claimTitle: 'Associer l’abonnement',
   claimDone: 'Abonnement associé à votre GamePro ID.',
+  claimPendingLead:
+    'Nous avons trouvé un abonnement payé avec votre adresse vérifiée. Confirmez pour le lier à votre GamePro ID.',
   claimInvalid: 'Ce lien est invalide, a expiré ou appartient à un autre compte.',
   claimSignIn: 'Connectez-vous avec le compte qui a reçu ce lien et ouvrez-le à nouveau.',
   disputeHold: 'Accès suspendu suite à une contestation de paiement.',
