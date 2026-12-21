@@ -265,8 +265,10 @@ export async function applySubscription(
     past_due_since: string | null;
     last_event_created: string;
     cancel_at_period_end: boolean;
+    current_period_end: string | null;
   }>(
-    `select stripe_status, access_status, past_due_since, last_event_created, cancel_at_period_end
+    `select stripe_status, access_status, past_due_since, last_event_created, cancel_at_period_end,
+            current_period_end
        from billing_subscriptions where stripe_subscription_id = $1 for update`,
     [sub.id],
   );
@@ -364,6 +366,35 @@ export async function applySubscription(
     );
   }
   await syncSubscriptionGrants(tx, sub.id, `stripe:${event.type}:${event.id}`);
+  // O resumo da assinatura (renovação, cancelamento agendado, troca de plano) faz parte da foto enviada às
+  // plataformas: avisa também quando só isso mudou, sem mudança de direito.
+  const [nowSub] = await tx.query<{ current_period_end: string | null }>(
+    'select current_period_end from billing_subscriptions where stripe_subscription_id = $1',
+    [sub.id],
+  );
+  const nowPrices = sub.items.data.map((i) => i.price.id).sort();
+  if (
+    prev &&
+    prev.access_status === derived.access &&
+    (prev.cancel_at_period_end !== sub.cancel_at_period_end ||
+      String(prev.current_period_end ?? '') !== String(nowSub?.current_period_end ?? '') ||
+      prev.stripe_status !== sub.status ||
+      prevPrices.join() !== nowPrices.join())
+  ) {
+    const owner = await linkedUser(tx, sub.id);
+    if (owner?.user_id) {
+      const apps = await tx.query<{ app_key: string }>(
+        `select distinct app_key from entitlement_grants where user_id = $1 and source_id = $2`,
+        [owner.user_id, sub.id],
+      );
+      if (apps.length)
+        await enqueueEntitlementsEvent(
+          tx,
+          owner.user_id,
+          apps.map((a) => a.app_key),
+        );
+    }
+  }
 
   // Avisos (cada um uma vez por transição; reconciliação/importação não notifica).
   if (event.id.startsWith('evt_')) {
@@ -398,7 +429,6 @@ export async function applySubscription(
         (l) => ({ date: periodEnd ? formatDate(new Date(periodEnd * 1000), l) : undefined }),
       );
     }
-    const nowPrices = sub.items.data.map((i) => i.price.id).sort();
     if (prev && prevPrices.length && prevPrices.join() !== nowPrices.join() && after === 'active') {
       await notifySubscription(tx, opts, sub.id, null, 'billing_plan_changed');
     }
