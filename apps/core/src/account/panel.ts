@@ -277,7 +277,7 @@ ${hudCard(
   <label class="btn btn-ghost avatar-pick">${tr('avatarChoose')}<input type="file" accept="image/jpeg,image/png,image/webp" data-avatar-upload="/account/avatar" data-err-invalid="${tr('avatarInvalid')}" data-err-large="${tr('avatarTooLarge')}" data-max="${AVATAR_MAX_BYTES}" hidden></label>
   ${photo ? `<form method="post" action="/account/avatar/delete?lang=${encodeURIComponent(locale)}"><button class="btn btn-ghost" type="submit">${tr('avatarRemove')}</button></form>` : ''}
   <p class="hint" role="status" data-avatar-status></p></div></div>`,
-  { icon: 'id', tag: 'SKIN' },
+  { icon: 'id', tag: 'SKIN', id: 'foto' },
 )}
 ${hudCard(
   t(locale, 'countryLabel'),

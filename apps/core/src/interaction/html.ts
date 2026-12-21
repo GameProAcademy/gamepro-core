@@ -426,9 +426,10 @@ export function statTiles(
 export function hudCard(
   title: string,
   body: string,
-  opts: { icon?: Icon; tag?: string } = {},
+  opts: { icon?: Icon; tag?: string; id?: string } = {},
 ): string {
-  return `<section class="card-block hud-card">
+  const id = opts.id && /^[a-z][a-z0-9-]*$/.test(opts.id) ? ` id="${opts.id}"` : '';
+  return `<section class="card-block hud-card"${id}>
   <div class="hc-head">${opts.icon ? `<span class="hc-icon">${icon(opts.icon)}</span>` : ''}<h2>${escapeHtml(title)}</h2>${opts.tag ? `<span class="hc-tag">${escapeHtml(opts.tag)}</span>` : ''}</div>
   ${body}
 </section>`;

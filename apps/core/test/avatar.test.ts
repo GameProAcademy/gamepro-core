@@ -62,6 +62,8 @@ describe('upload', () => {
     expect(out.includes(Buffer.from('secret-gps-owner'))).toBe(false);
     const html = await (await b.request('/account?lang=pt-BR')).text();
     expect(html).toContain('has-photo');
+    // Âncora usada pelo botão "Alterar foto" das plataformas (…/account#foto).
+    expect(html).toContain('<section class="card-block hud-card" id="foto">');
     expect(html).toContain(`/avatars/${publicId}.webp?v=`);
   });
 
