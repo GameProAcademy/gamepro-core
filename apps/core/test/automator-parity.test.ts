@@ -530,6 +530,13 @@ describe('planos à venda', () => {
         [id, TEST_MODE_PASS_PRODUCT, cur, amount, interval, nick],
       );
     }
+    // Como a sincronização faz: preço recorrente do produto do Passe entra no plano "passe".
+    await h.db.query(
+      `insert into gamepro_plan_prices (stripe_price_id, livemode, plan_id)
+       select pr.stripe_price_id, false, (select id from gamepro_plans where slug = 'passe')
+         from billing_prices pr where pr.stripe_product_id = $1 on conflict do nothing`,
+      [TEST_MODE_PASS_PRODUCT],
+    );
     const html = await (await new Browser(h.base).request('/subscribe?lang=pt-BR')).text();
     expect(html).toContain('Euro / Europa');
     expect(html.match(/economize (\d+)%/g)).toEqual(['economize 16%']);

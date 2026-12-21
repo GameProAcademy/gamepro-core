@@ -1742,4 +1742,71 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     es: 'Inicio del login en la plataforma (https)',
     fr: 'Début de connexion de la plateforme (https)',
   },
+  'Planos GamePro': { en: 'GamePro plans', es: 'Planes GamePro', fr: 'Offres GamePro' },
+  ativo: { en: 'active', es: 'activo', fr: 'actif' },
+  inativo: { en: 'inactive', es: 'inactivo', fr: 'inactif' },
+  Plano: { en: 'Plan', es: 'Plan', fr: 'Offre' },
+  Preços: { en: 'Prices', es: 'Precios', fr: 'Prix' },
+  'Assinantes ativos': {
+    en: 'Active subscribers',
+    es: 'Suscriptores activos',
+    fr: 'Abonnés actifs',
+  },
+  Abrir: { en: 'Open', es: 'Abrir', fr: 'Ouvrir' },
+  'Planos do GamePro: preços da Stripe ligados ao plano e plataformas que ele libera.': {
+    en: 'GamePro plans: Stripe prices linked to each plan and the platforms it unlocks.',
+    es: 'Planes de GamePro: precios de Stripe vinculados al plan y plataformas que habilita.',
+    fr: 'Offres GamePro : prix Stripe liés à chaque offre et plateformes qu’elle débloque.',
+  },
+  'Plano não encontrado.': {
+    en: 'Plan not found.',
+    es: 'Plan no encontrado.',
+    fr: 'Offre introuvable.',
+  },
+  'Salvar plataformas': {
+    en: 'Save platforms',
+    es: 'Guardar plataformas',
+    fr: 'Enregistrer les plateformes',
+  },
+  'Plataformas incluídas': {
+    en: 'Included platforms',
+    es: 'Plataformas incluidas',
+    fr: 'Plateformes incluses',
+  },
+  'Mudar plataformas recalcula os direitos de quem assina; preço e assinatura na Stripe não mudam.':
+    {
+      en: 'Changing platforms recalculates subscribers’ access; Stripe prices and subscriptions do not change.',
+      es: 'Cambiar plataformas recalcula los accesos de los suscriptores; el precio y la suscripción en Stripe no cambian.',
+      fr: 'Modifier les plateformes recalcule les accès des abonnés ; le prix et l’abonnement Stripe ne changent pas.',
+    },
+  'Benefícios específicos': {
+    en: 'Specific benefits',
+    es: 'Beneficios específicos',
+    fr: 'Avantages spécifiques',
+  },
+  'Só ciclo anual': { en: 'Yearly only', es: 'Solo anual', fr: 'Annuel uniquement' },
+  'Preços do plano ({mode})': {
+    en: 'Plan prices ({mode})',
+    es: 'Precios del plan ({mode})',
+    fr: 'Prix de l’offre ({mode})',
+  },
+  Mercado: { en: 'Market', es: 'Mercado', fr: 'Marché' },
+  'Dados do plano': { en: 'Plan details', es: 'Datos del plan', fr: 'Détails de l’offre' },
+  Descrição: { en: 'Description', es: 'Descripción', fr: 'Description' },
+  'Histórico do plano': {
+    en: 'Plan history',
+    es: 'Historial del plan',
+    fr: 'Historique de l’offre',
+  },
+  'Plataformas atualizadas. {n} assinaturas reavaliadas.': {
+    en: 'Platforms updated. {n} subscriptions re-evaluated.',
+    es: 'Plataformas actualizadas. {n} suscripciones reevaluadas.',
+    fr: 'Plateformes mises à jour. {n} abonnements réévalués.',
+  },
+  'Benefício atualizado e assinantes reavaliados.': {
+    en: 'Benefit updated and subscribers re-evaluated.',
+    es: 'Beneficio actualizado y suscriptores reevaluados.',
+    fr: 'Avantage mis à jour et abonnés réévalués.',
+  },
+  'Plano atualizado.': { en: 'Plan updated.', es: 'Plan actualizado.', fr: 'Offre mise à jour.' },
 };

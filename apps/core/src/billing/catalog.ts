@@ -107,6 +107,16 @@ export async function syncCatalog(
         );
       }
     }
+    // Preço recorrente novo do produto de um plano entra no plano (não fica vendável sozinho).
+    await tx.query(
+      `insert into gamepro_plan_prices (stripe_price_id, livemode, plan_id)
+       select pr.stripe_price_id, pr.livemode, pl.id
+         from billing_prices pr
+         join gamepro_plans pl on (pr.livemode and pr.stripe_product_id = pl.stripe_product_id)
+                               or (not pr.livemode and pr.stripe_product_id = pl.stripe_test_product_id)
+        where pr.recurring_interval is not null
+       on conflict do nothing`,
+    );
   });
   return { products: products.length, prices: prices.length };
 }
@@ -120,14 +130,22 @@ export interface SellablePrice {
   recurring_interval: string;
   /** Rótulo do mercado na Stripe (ex.: "Dólar / LATAM"); diferencia preços da mesma moeda. */
   nickname: string | null;
+  /** Plano GamePro a que o preço pertence. */
+  plan_slug: string;
+  plan_name: string;
 }
 
-/** Preços à venda no modo deste ambiente (lista fechada: o frontend nunca define preço). */
+/**
+ * Preços à venda no modo deste ambiente (lista fechada: o frontend nunca define preço). Só vende preço ativo,
+ * liberado pelo Admin e vinculado a um plano GamePro ativo.
+ */
 export async function sellablePrices(db: Db, livemode: boolean): Promise<SellablePrice[]> {
   const rows = await db.query<SellablePrice & { unit_amount: string }>(
     `select pr.stripe_price_id, pr.stripe_product_id, p.name as product_name, pr.currency,
-            pr.unit_amount, pr.recurring_interval, pr.nickname
+            pr.unit_amount, pr.recurring_interval, pr.nickname, pl.slug as plan_slug, pl.name as plan_name
        from billing_prices pr join billing_products p using (stripe_product_id)
+       join gamepro_plan_prices pp on pp.stripe_price_id = pr.stripe_price_id and pp.livemode = pr.livemode
+       join gamepro_plans pl on pl.id = pp.plan_id and pl.status = 'active'
       where pr.checkout_enabled and pr.active and p.active and pr.livemode = $1
         and pr.unit_amount is not null and pr.recurring_interval is not null
       order by p.name, pr.currency, pr.recurring_interval, pr.unit_amount`,

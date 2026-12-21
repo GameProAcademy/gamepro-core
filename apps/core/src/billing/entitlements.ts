@@ -1,8 +1,10 @@
 import type { Db } from '../db/db.js';
+import { enqueueEntitlementsEvent } from './entitlement-events.js';
 import { grantStatusFor, type AccessStatus, type GrantStatus } from './states.js';
 
 interface GrantRow {
   id: string;
+  user_id: string;
   app_key: string;
   entitlement_key: string;
   status: GrantStatus;
@@ -18,6 +20,24 @@ export async function syncSubscriptionGrants(
   subscriptionId: string,
   reason: string,
 ): Promise<void> {
+  const changed = new Map<string, Set<string>>();
+  const touch = (userId: string, app: string) => {
+    if (!userId) return;
+    const s = changed.get(userId) ?? new Set<string>();
+    s.add(app);
+    changed.set(userId, s);
+  };
+  await applySubscriptionGrants(tx, subscriptionId, reason, touch);
+  // As plataformas recebem a foto nova dos direitos (fila assinada, na mesma transação).
+  for (const [userId, apps] of changed) await enqueueEntitlementsEvent(tx, userId, [...apps]);
+}
+
+async function applySubscriptionGrants(
+  tx: Db,
+  subscriptionId: string,
+  reason: string,
+  touch: (userId: string, app: string) => void,
+): Promise<void> {
   const [sub] = await tx.query<{
     user_id: string | null;
     access_status: AccessStatus;
@@ -30,14 +50,25 @@ export async function syncSubscriptionGrants(
     [subscriptionId],
   );
   const existing = await tx.query<GrantRow>(
-    `select id, app_key, entitlement_key, status from entitlement_grants
+    `select id, user_id, app_key, entitlement_key, status from entitlement_grants
       where source_type = 'subscription' and source_id = $1`,
     [subscriptionId],
   );
+  // Benefícios vêm do plano GamePro do preço assinado; preço fora de qualquer plano usa a política antiga
+  // do produto (compatibilidade). Política só vale no mesmo modo da assinatura: teste nunca concede em Live.
   const desired = sub
     ? await tx.query<{ app_key: string; entitlement_key: string }>(
-        // Política só vale no mesmo modo da assinatura: produto de teste nunca concede em Live.
-        `select distinct p.app_key, p.entitlement_key
+        `select distinct e.app_key, e.entitlement_key
+           from billing_subscription_items i
+           join billing_subscriptions s on s.stripe_subscription_id = i.stripe_subscription_id
+           join gamepro_plan_prices pp on pp.stripe_price_id = i.stripe_price_id and pp.livemode = s.livemode
+           join gamepro_plan_entitlements e on e.plan_id = pp.plan_id and e.active
+                                            and (e.recurring_interval is null
+                                                 or e.recurring_interval = i.recurring_interval)
+           join billing_applications a on a.app_key = e.app_key and a.active
+          where i.stripe_subscription_id = $1
+         union
+         select distinct p.app_key, p.entitlement_key
            from billing_subscription_items i
            join billing_subscriptions s on s.stripe_subscription_id = i.stripe_subscription_id
            join billing_access_policies p on p.stripe_product_id = i.stripe_product_id and p.active
@@ -46,7 +77,9 @@ export async function syncSubscriptionGrants(
                                          and (p.recurring_interval is null
                                               or p.recurring_interval = i.recurring_interval)
            join billing_applications a on a.app_key = p.app_key and a.active
-          where i.stripe_subscription_id = $1`,
+          where i.stripe_subscription_id = $1
+            and not exists (select 1 from gamepro_plan_prices pp
+                             where pp.stripe_price_id = i.stripe_price_id and pp.livemode = s.livemode)`,
         [subscriptionId],
       )
     : [];
@@ -61,7 +94,10 @@ export async function syncSubscriptionGrants(
     const next: GrantStatus | null = wanted.has(key(g.app_key, g.entitlement_key))
       ? (target ?? 'revoked')
       : 'revoked';
-    if (next !== g.status) await setGrantStatus(tx, g.id, g.status, next, reason);
+    if (next !== g.status) {
+      await setGrantStatus(tx, g.id, g.status, next, reason);
+      touch(g.user_id, g.app_key);
+    }
   }
   if (!sub || !target) return;
   const have = new Set(existing.map((g) => key(g.app_key, g.entitlement_key)));
@@ -83,12 +119,15 @@ export async function syncSubscriptionGrants(
       `insert into entitlement_history (grant_id, from_status, to_status, reason) values ($1, null, $2, $3)`,
       [created?.id ?? '', target, reason],
     );
+    touch(sub.user_id ?? '', d.app_key);
   }
-  await tx.query(
+  const renewed = await tx.query<{ user_id: string; app_key: string }>(
     `update entitlement_grants set ends_at = $2, updated_at = now()
-      where source_type = 'subscription' and source_id = $1 and ends_at is distinct from $2`,
+      where source_type = 'subscription' and source_id = $1 and ends_at is distinct from $2
+      returning user_id, app_key`,
     [subscriptionId, sub.current_period_end],
   );
+  for (const r of renewed) touch(r.user_id, r.app_key);
 }
 
 async function setGrantStatus(

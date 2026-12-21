@@ -88,6 +88,13 @@ export const ADMIN_NAV: NavGroup[] = [
         perm: 'view',
       },
       {
+        key: 'billing.plans',
+        href: `${B}/plans`,
+        label: () => a('Planos GamePro'),
+        icon: 'crown',
+        perm: 'view',
+      },
+      {
         key: 'billing.catalog',
         href: `${B}/catalog`,
         label: () => a('Planos e acessos'),
