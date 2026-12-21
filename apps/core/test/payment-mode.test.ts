@@ -9,7 +9,11 @@ import {
   resetPaymentModeCache,
   setPaymentMode,
 } from '../src/billing/payment-mode.js';
-import { deliverDueEvents, jwksSigner } from '../src/identity/platform-accounts.js';
+import {
+  deliverDueEvents,
+  jwksSigner,
+  provisionEntitledUsers,
+} from '../src/identity/platform-accounts.js';
 import {
   Browser,
   PASSWORD,
@@ -173,5 +177,36 @@ describe('Pagamento Global — Liga/Desliga', () => {
   it('endpoint público informa o modo', async () => {
     const res = await fetch(`${h.base}/v1/commercial`);
     expect(await res.json()).toEqual({ payment_mode: 'free', signup: 'open' });
+  });
+});
+
+describe('contas criadas pelo billing ganham conta nas plataformas e a foto dos direitos', () => {
+  it('direito vivo sem conta na plataforma → pedido de conta; conta criada → foto dos direitos de novo', async () => {
+    const user = await seedUser(h, 'pm-billing-user@example.com');
+    const [app] = await h.db.query<{ app_key: string }>(
+      `select application_key as app_key from oauth_clients where client_id = 'cs2pro-web'`,
+    );
+    const appKey = app?.app_key ?? 'cs2pro';
+    await h.db.query(`delete from user_product_accounts where user_id = $1`, [user]);
+    await h.db.query(
+      `insert into entitlement_grants (user_id, app_key, entitlement_key, source_type, source_id, status)
+       values ($1, $2, 'all_access', 'manual', 'teste-provisao', 'active')`,
+      [user, appKey],
+    );
+    expect(await provisionEntitledUsers(h.db)).toBeGreaterThan(0);
+    // Idempotente: o pedido grava a conta esperada e não se repete.
+    expect(await provisionEntitledUsers(h.db)).toBe(0);
+    const signer = await jwksSigner(h.base, h.env.OIDC_JWKS);
+    const fetchImpl = (() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ result: 'created' }), { status: 200 }),
+      )) as typeof fetch;
+    await deliverDueEvents(h.db, signer, { fetchImpl, userId: user });
+    const evs = await h.db.query<{ type: string; status: string }>(
+      `select type, status from product_events where user_id = $1 order by id`,
+      [user],
+    );
+    expect(evs.map((e) => e.type)).toEqual(['account.provision', 'entitlements.update']);
+    expect(evs[0]?.status).toBe('delivered');
   });
 });
