@@ -2152,7 +2152,7 @@ ${hudCard(
     if (!g) return reply;
     const id = z
       .string()
-      .regex(/^dp_[A-Za-z0-9]+$/)
+      .regex(/^(dp|du)_[A-Za-z0-9]+$/)
       .safeParse((req.params as { id: string }).id);
     const note = z.string().trim().min(10).max(500).safeParse(g.body.note);
     if (!id.success || !note.success)
@@ -2712,6 +2712,7 @@ ${detailHtml}`,
           actorUserId: g.session.user.id,
           subscriptions: data.subscriptions,
           customers: data.customers,
+          disputes: data.disputes,
           graceDays: opts.graceDays,
           sendInvites: mode === 'import' && g.body.invites === 'yes',
           ctx: opts.ctx,
