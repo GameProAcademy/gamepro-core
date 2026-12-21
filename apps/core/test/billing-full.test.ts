@@ -242,6 +242,7 @@ async function grant(email: string, role: string) {
 
 beforeAll(async () => {
   h = await startHarness({
+    paymentMode: 'paid',
     loginRateLimit: 1000,
     forgotRateLimit: 1000,
     linkRateLimit: 1000,

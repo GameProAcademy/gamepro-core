@@ -181,7 +181,7 @@ async function linkUser(email: string, customer: string, subscription: Record<st
 }
 
 beforeAll(async () => {
-  h = await startHarness({ loginRateLimit: 1000, stripe });
+  h = await startHarness({ loginRateLimit: 1000, stripe, paymentMode: 'paid' });
   await seedPublicClient(h);
   await seedTestModePolicies(h.db, 'test');
 });

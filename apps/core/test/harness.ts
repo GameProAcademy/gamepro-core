@@ -1,3 +1,4 @@
+import { resetPaymentModeCache } from '../src/billing/payment-mode.js';
 import type { FaceitClient } from '../src/identity/faceit.js';
 import { randomBytes, createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
@@ -39,6 +40,8 @@ export async function startHarness(
     legacyHosts?: string;
     legacyVerifier?: LegacyVerifier;
     faceitClient?: FaceitClient;
+    /** Pagamento Global (0029 começa em 'free'); testes de checkout pedem 'paid'. */
+    paymentMode?: 'free' | 'paid';
   } = {},
 ): Promise<Harness> {
   const db = await createTestDb();
@@ -75,6 +78,12 @@ export async function startHarness(
     ...(opts.legacyHosts ? { LEGACY_HOSTS: opts.legacyHosts } : {}),
   };
   const core = await buildApp(env, db, opts);
+  if (opts.paymentMode) {
+    await db.query(`update billing_settings set value = $1::jsonb where key = 'payment_mode'`, [
+      JSON.stringify(opts.paymentMode),
+    ]);
+  }
+  resetPaymentModeCache();
   await core.app.listen({ host: '127.0.0.1', port: probe });
   const box = new SecretBox(key);
   return {

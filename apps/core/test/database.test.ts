@@ -127,7 +127,8 @@ describe('banco do Core', () => {
     await db.exec('set role core_app');
     await db.query(`update billing_settings set value = '0' where key = 'trial_days'`);
     const [s] = await db.query<{ n: number }>('select count(*)::int as n from billing_settings');
-    expect(s?.n).toBe(2);
+    // trial_days, checkout_open e payment_mode (0029).
+    expect(s?.n).toBe(3);
     await db.exec('reset role');
     await db.close();
   });

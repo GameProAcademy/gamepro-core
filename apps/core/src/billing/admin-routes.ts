@@ -50,6 +50,7 @@ import {
 } from './rbac.js';
 import { reconcileSubscriptions } from './reconcile.js';
 import { decideLegacyAccess, summarizeStripeByEmail } from './reviews.js';
+import { getPaymentMode, setPaymentMode } from './payment-mode.js';
 import { addMissingCoreEvents, checkCoreWebhook } from './webhook-setup.js';
 
 export interface AdminOptions {
@@ -3504,18 +3505,89 @@ ${detailHtml}`,
       'select key, value from billing_settings',
     );
     const get = (k: string) => rows.find((r) => r.key === k)?.value;
+    const mode = await getPaymentMode(db, { fresh: true });
+    const history = await db.query<{
+      previous_mode: string;
+      new_mode: string;
+      reason: string;
+      result: string;
+      created_at: string;
+      actor: string | null;
+    }>(
+      `select h.previous_mode, h.new_mode, h.reason, h.result, h.created_at,
+              (select email from user_emails where user_id = h.actor_user_id and is_primary) as actor
+         from billing_payment_mode_history h order by h.id desc limit 20`,
+    );
+    const delivery = await db.query<{ app_key: string; status: string; last_error: string | null }>(
+      `select distinct on (app_key) app_key, status, last_error from product_events
+        where type = 'commercial.mode' order by app_key, id desc`,
+    );
+    const modeLabel = (m: string) =>
+      m === 'paid' ? a('LIGADO (modo pago)') : a('DESLIGADO (modo gratuito)');
+    const paymentCard = hudCard(
+      a('Pagamento Global — Liga/Desliga'),
+      `<p data-payment-mode="${e(mode)}">${pill(modeLabel(mode), mode === 'paid' ? 'ok' : 'warn')}</p>
+<p class="hint">${e(
+        mode === 'paid'
+          ? a(
+              'Checkout Stripe é a porta de entrada; cadastro público direto (formulário e FACEIT) fechado; login, recuperação e contas existentes seguem normais.',
+            )
+          : a(
+              'Sem checkout; cadastro público aberto; todas as plataformas liberam acesso pelo modo global gratuito, sem assinatura fictícia.',
+            ),
+      )}</p>
+${formGrid(
+  s,
+  `${BASE}/settings/payment-mode`,
+  `${field(
+    'pm-mode',
+    a('Novo estado'),
+    select(
+      'pm-mode',
+      'mode',
+      [
+        ['paid', modeLabel('paid')],
+        ['free', modeLabel('free')],
+      ],
+      mode === 'paid' ? 'free' : 'paid',
+    ),
+  )}${field('pm-reason', a('Justificativa'), '<input id="pm-reason" name="reason" required minlength="10" maxlength="500">', 'wide')}
+<label class="check wide"><input type="checkbox" name="confirm" value="yes" required> <span>${e(a('Confirmo a troca do modo comercial de todas as plataformas GamePro.'))}</span></label>`,
+  a('Aplicar'),
+)}
+${table(
+  [a('Plataforma'), a('Último aviso'), a('Erro')],
+  delivery.map((d) => [e(d.app_key), statusPill(d.status), e(d.last_error ?? '—')]),
+  a('Nenhum aviso enviado ainda.'),
+)}
+${quickPost(s, `${BASE}/settings/payment-mode/resend`, '', a('Reenviar estado às plataformas'), 'btn btn-sm')}
+${table(
+  [a('Quando'), a('Antes'), a('Depois'), a('Resultado'), a('Administrador'), a('Justificativa')],
+  history.map((h) => [
+    `<span class="when">${e(dt(h.created_at))}</span>`,
+    e(h.previous_mode),
+    e(h.new_mode),
+    e(h.result),
+    e(h.actor ?? a('sistema')),
+    e(h.reason),
+  ]),
+  a('Nenhuma troca registrada.'),
+)}`,
+      { icon: 'bolt', tag: 'GLOBAL' },
+    );
     return render(
       reply,
       req,
       s,
       'billing.settings',
       a('Configurações de venda'),
-      `${hudCard(
-        a('Checkout do GamePro ID'),
-        formGrid(
-          s,
-          `${BASE}/settings`,
-          `${field('s-trial', a('Dias de teste grátis (0 = sem teste)'), `<input id="s-trial" name="trial_days" inputmode="numeric" pattern="[0-9]+" value="${e(String(get('trial_days') ?? 0))}">`)}
+      `${paymentCard}
+${hudCard(
+  a('Checkout do GamePro ID'),
+  formGrid(
+    s,
+    `${BASE}/settings`,
+    `${field('s-trial', a('Dias de teste grátis (0 = sem teste)'), `<input id="s-trial" name="trial_days" inputmode="numeric" pattern="[0-9]+" value="${e(String(get('trial_days') ?? 0))}">`)}
 ${field(
   's-open',
   a('Checkout aberto'),
@@ -3529,10 +3601,10 @@ ${field(
     get('checkout_open') === true ? 'true' : 'false',
   ),
 )}`,
-          a('Salvar'),
-        ),
-        { icon: 'sliders', tag: 'CONFIG' },
-      )}
+    a('Salvar'),
+  ),
+  { icon: 'sliders', tag: 'CONFIG' },
+)}
 <p class="hint">${e(a('Carência por inadimplência: {days} dias (variável BILLING_GRACE_DAYS, decisão do dono).', { days: opts.graceDays }))}</p>`,
       a('Só preços marcados como à venda em Planos e acessos aparecem no checkout.'),
     );
@@ -3561,6 +3633,70 @@ ${field(
       { trial_days: trial.data, checkout_open: open },
     );
     return back(reply, '/settings', { ok: a('Configurações salvas.') });
+  });
+
+  app.post(`${BASE}/settings/payment-mode`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'settings');
+    if (!g) return reply;
+    const mode = z.enum(['free', 'paid']).safeParse(g.body.mode);
+    const reason = reasonSchema.safeParse(g.body.reason);
+    if (!mode.success || !reason.success || g.body.confirm !== 'yes')
+      return back(reply, '/settings', {
+        err: a('Escolha o estado, escreva a justificativa e confirme a troca.'),
+      });
+    const r = await setPaymentMode(db, {
+      mode: mode.data,
+      actor: g.session.user.id,
+      reason: reason.data,
+    });
+    await adminAudit(
+      g.session,
+      req,
+      'billing.payment_mode',
+      { type: 'billing_settings', id: 'payment_mode' },
+      r.ok ? 'success' : 'failure',
+      {
+        previous: r.previous,
+        mode: r.mode,
+        changed: r.changed,
+        version: r.version,
+        notified: r.notified,
+        reason: reason.data,
+      },
+    );
+    return back(
+      reply,
+      '/settings',
+      r.changed
+        ? { ok: a('Modo comercial trocado; {n} plataformas avisadas.', { n: r.notified }) }
+        : { ok: a('Nada mudou: o modo já era esse.') },
+    );
+  });
+
+  app.post(`${BASE}/settings/payment-mode/resend`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'settings');
+    if (!g) return reply;
+    const current = await getPaymentMode(db, { fresh: true });
+    const r = await setPaymentMode(db, {
+      mode: current,
+      actor: g.session.user.id,
+      reason: 'reenvio do estado atual às plataformas',
+      resend: true,
+    });
+    await adminAudit(
+      g.session,
+      req,
+      'billing.payment_mode.resend',
+      { type: 'billing_settings', id: 'payment_mode' },
+      'success',
+      {
+        mode: current,
+        notified: r.notified,
+      },
+    );
+    return back(reply, '/settings', {
+      ok: a('Modo comercial trocado; {n} plataformas avisadas.', { n: r.notified }),
+    });
   });
 
   // Segurança da conta fica em /account/security (o menu da equipe não repete a página).

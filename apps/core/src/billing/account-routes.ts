@@ -1,4 +1,5 @@
 import { billingNotice } from './billing-notice.js';
+import { getPaymentMode, paymentModeText } from './payment-mode.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
@@ -109,6 +110,9 @@ export function registerSubscriptionAccountRoutes(
   }
 
   async function plansHtml(locale: Locale, action: string, region: Market): Promise<string> {
+    // Pagamento global desligado: nenhum plano à venda aparece (o servidor também recusa o checkout).
+    if ((await getPaymentMode(db)) === 'free')
+      return `<p class="hint" data-free-mode>${escapeHtml(paymentModeText(locale, 'freeActive'))}</p>`;
     const prices = await sellablePrices(db, rt.livemode);
     if (!prices.length) return `<p class="hint">${tr(locale, 'unavailable')}</p>`;
     // Economia do anual frente a 12 mensalidades do mesmo mercado (mesma moeda e mesmo rótulo na Stripe).
@@ -752,6 +756,19 @@ ${faq}`;
     const s = await sessionUser(provider, db, req, reply);
     const locale = localeOf(req, s?.user);
     if (s) return reply.redirect(`/account/subscription?lang=${encodeURIComponent(locale)}`, 303);
+    if ((await getPaymentMode(db)) === 'free') {
+      // Modo gratuito: sem checkout; a conta é criada pelo cadastro do GamePro ID.
+      return send(
+        reply,
+        200,
+        page(
+          locale,
+          `<div class="panel-head"><span class="eyebrow">GamePro</span><h1>${tr(locale, 'plans')}</h1></div>
+<p class="hint" data-free-mode>${escapeHtml(paymentModeText(locale, 'freeActive'))}</p>
+<a class="btn" href="/account/login?lang=${encodeURIComponent(locale)}">${tr(locale, 'signInToSubscribe')}</a>`,
+        ),
+      );
+    }
     const body = `<div class="panel-head"><span class="eyebrow">GamePro</span><h1>${tr(locale, 'plans')}</h1></div>
 <p class="hint">${tr(locale, 'guestLead')}</p>
 ${await plansHtml(locale, '/subscribe', await marketFor(req, null))}

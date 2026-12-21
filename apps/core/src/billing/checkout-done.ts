@@ -10,6 +10,7 @@ import type { Locale } from '../identity/users.js';
 import { resolveLocale } from '../i18n/messages.js';
 import { alertBox, authPage, escapeHtml } from '../interaction/html.js';
 import type { BillingRuntime } from './checkout.js';
+import { getPaymentMode } from './payment-mode.js';
 
 type Key =
   | 'title'
@@ -202,6 +203,15 @@ export async function checkoutDoneState(
 }
 
 export function registerCheckoutDone(app: FastifyInstance, db: Db, rt: BillingRuntime): void {
+  // Estado comercial global, público (landing pages e telas das plataformas). A decisão de segurança
+  // continua no servidor de cada fluxo; isto só informa.
+  app.get('/v1/commercial', async (_req, reply) => {
+    const mode = await getPaymentMode(db);
+    return reply
+      .header('cache-control', 'public, max-age=15')
+      .send({ payment_mode: mode, signup: mode === 'free' ? 'open' : 'checkout' });
+  });
+
   app.get('/checkout/done', async (req, reply) => {
     const q = req.query as { session_id?: unknown; lang?: unknown };
     const locale = resolveLocale(
