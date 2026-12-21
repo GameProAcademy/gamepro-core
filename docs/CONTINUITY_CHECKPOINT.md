@@ -167,7 +167,12 @@
   - Fase 0 (somente leitura): `docs/audits/2026-12-21-global-billing-identity-audit.md`. Espelho bate com a Stripe
     Live (107 assinaturas: 8 active, 1 past_due, 69 unpaid, 14 canceled, 15 incomplete_expired); 0 direitos
     concedidos; nenhum preço liberado para venda; nenhuma plataforma consome os direitos do Core (lacuna G1).
-  - Próximo: G1/G2/G3/G4 (catálogo interno de planos, API de direitos por app, recálculo e propagação).
+  - Produção em `82dae51` (21/12 11:40 UTC): #78 planos GamePro + `entitlements.update`; #79 mercado regional,
+    dados do cliente e handlers de 3 eventos (0024); #80 boas-vindas com link mágico de uso único (0025); #81
+    importação só por reivindicação do titular (0026). Plano Passe Live = 14 preços ativos, 7 mercados.
+  - Webhook Live: 27 eventos (+ async_payment_failed, customer.created, customer.updated). WordPress intocado.
+  - Simulação oficial run #1; paywalls prontos e desligados (Academy #18, Insights #736).
+  - Plano de transição e runbook do paywall: `docs/subscriptions/transition-plan.md`.
 
 ## Regras do dono para este projeto
 
