@@ -460,6 +460,37 @@ async function applyCheckoutFailed(tx: Db, event: EventInfo, raw: unknown): Prom
   });
 }
 
+/** Nome do plano GamePro e plataformas liberadas (para o e-mail de boas-vindas). */
+async function planOfCheckout(
+  tx: Db,
+  metaSlug: string | undefined,
+  subscriptionId: string | null | undefined,
+): Promise<{ name: string; platforms: string } | null> {
+  let slug = metaSlug && /^[a-z][a-z0-9_]{1,47}$/.test(metaSlug) ? metaSlug : undefined;
+  // Sem a metadata do Core (checkout criado fora dele): o plano do preço da assinatura.
+  if (!slug && subscriptionId) {
+    const [p] = await tx.query<{ slug: string }>(
+      `select pl.slug from billing_subscription_items i
+         join billing_subscriptions s on s.stripe_subscription_id = i.stripe_subscription_id
+         join gamepro_plan_prices pp on pp.stripe_price_id = i.stripe_price_id and pp.livemode = s.livemode
+         join gamepro_plans pl on pl.id = pp.plan_id
+        where i.stripe_subscription_id = $1 limit 1`,
+      [subscriptionId],
+    );
+    slug = p?.slug;
+  }
+  if (!slug) return null;
+  const [row] = await tx.query<{ name: string; platforms: string | null }>(
+    `select pl.name,
+            (select string_agg(distinct a.name, ', ') from gamepro_plan_entitlements e
+               join billing_applications a on a.app_key = e.app_key and a.active and a.launch_status = 'enabled'
+              where e.plan_id = pl.id and e.active and e.entitlement_key = 'all_access') as platforms
+       from gamepro_plans pl where pl.slug = $1`,
+    [slug],
+  );
+  return row ? { name: row.name, platforms: row.platforms ?? '' } : null;
+}
+
 async function applyCheckout(
   tx: Db,
   event: EventInfo,
@@ -528,6 +559,8 @@ async function applyCheckout(
         outcome: 'success',
         metadata: { checkout: cs.id, event: event.id },
       });
+      // Boas-vindas: link de acesso de uso único (24 h) + link para definir a senha (72 h). Os dois só
+      // existem em claro no e-mail; no banco ficam como hash.
       const token = await issueToken(
         tx,
         created,
@@ -536,10 +569,20 @@ async function applyCheckout(
         undefined,
         ACCOUNT_SETUP_TTL_SECONDS,
       );
+      const welcome = await issueToken(tx, created, 'welcome_login');
       if (token && opts.ctx) {
         const issuer = opts.ctx.issuer;
+        const plan = await planOfCheckout(tx, cs.metadata?.gamepro_plan, cs.subscription);
         await notifyUser(tx, opts.ctx, created, 'billing_account_created', (c) => ({
-          url: `${issuer}/account/password/reset?token=${token}&lang=${encodeURIComponent(c.locale)}`,
+          url: welcome
+            ? `${issuer}/welcome?token=${welcome}&lang=${encodeURIComponent(c.locale)}`
+            : `${issuer}/account/password/reset?token=${token}&lang=${encodeURIComponent(c.locale)}`,
+          ...(welcome
+            ? {
+                secondaryUrl: `${issuer}/account/password/reset?token=${token}&lang=${encodeURIComponent(c.locale)}`,
+              }
+            : {}),
+          ...(plan ? { plan: plan.name, platforms: plan.platforms } : {}),
         }));
       }
     } else {

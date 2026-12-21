@@ -2,13 +2,16 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Db } from '../db/db.js';
 import { one } from '../db/db.js';
 
-export type TokenPurpose = 'email_verify' | 'password_reset' | 'login_link' | 'billing_claim';
+export type TokenPurpose =
+  'email_verify' | 'password_reset' | 'login_link' | 'billing_claim' | 'welcome_login';
 
 export const TOKEN_TTL_SECONDS: Record<TokenPurpose, number> = {
   email_verify: 24 * 60 * 60,
   password_reset: 30 * 60,
   login_link: 15 * 60,
   billing_claim: 7 * 24 * 60 * 60,
+  // Link de acesso do e-mail de boas-vindas após a compra: uso único, 24 h.
+  welcome_login: 24 * 60 * 60,
 };
 
 /** Validade do link de criação de senha enviado à conta criada após uma compra (72 h). */
