@@ -84,7 +84,10 @@ export async function createCheckout(
   const params = {
     mode: 'subscription',
     line_items: [{ price: price.stripe_price_id, quantity: 1 }],
-    success_url: `${rt.issuer}/account/subscription?checkout=success&lang=${encodeURIComponent(input.locale)}`,
+    // Quem compra sem estar logado vê a página "Verifique seu e-mail" (estado real lido da Stripe e do Core).
+    success_url: input.userId
+      ? `${rt.issuer}/account/subscription?checkout=success&lang=${encodeURIComponent(input.locale)}`
+      : `${rt.issuer}/checkout/done?session_id={CHECKOUT_SESSION_ID}&lang=${encodeURIComponent(input.locale)}`,
     cancel_url: `${rt.issuer}/account/subscription?checkout=canceled&lang=${encodeURIComponent(input.locale)}`,
     locale: STRIPE_LOCALE[input.locale],
     allow_promotion_codes: true,
@@ -157,6 +160,8 @@ export async function createPortal(
   userId: string,
   locale: Locale,
   flow: PortalFlow = { type: 'home' },
+  /** Volta para a plataforma (URL já validada pelo chamador a partir do cadastro do client). */
+  returnTo?: string,
 ): Promise<string | null> {
   if (!rt.stripe || rt.stripe.livemode !== rt.livemode) return null;
   let customer: string | undefined;
@@ -172,14 +177,18 @@ export async function createPortal(
     customer = c?.stripe_customer_id;
   }
   if (!customer) return null;
-  const returnUrl = `${rt.issuer}/account/subscription?lang=${encodeURIComponent(locale)}`;
+  const returnUrl =
+    returnTo ?? `${rt.issuer}/account/subscription?lang=${encodeURIComponent(locale)}`;
   const base = {
     customer,
     return_url: returnUrl,
     locale: STRIPE_LOCALE[locale],
     ...(rt.portalConfiguration ? { configuration: rt.portalConfiguration } : {}),
   };
-  const after = { type: 'redirect', redirect: { return_url: `${returnUrl}&portal=done` } };
+  const after = {
+    type: 'redirect',
+    redirect: { return_url: `${returnUrl}${returnUrl.includes('?') ? '&' : '?'}portal=done` },
+  };
   const flowData =
     flow.type === 'payment_method_update'
       ? { type: flow.type, after_completion: after }

@@ -7,6 +7,7 @@ import { formatMoney } from '../mail/billing-templates.js';
 import { formatDate } from '../mail/templates.js';
 import { localeForCountry, normalizeCountry } from './country-locale.js';
 import { syncSubscriptionGrants } from './entitlements.js';
+import { enqueueEntitlementsEvent } from './entitlement-events.js';
 import type { StripeEvent } from './events.js';
 import { notifyAdmins, notifyUser, type BillingContext } from './notify.js';
 import { deriveState, STRIPE_SUBSCRIPTION_STATUSES, type AccessStatus } from './states.js';
@@ -236,6 +237,8 @@ async function notifySubscription(
 ): Promise<boolean> {
   const owner = await linkedUser(tx, subscriptionId);
   if (!owner?.user_id || !customerEmailsAllowed(owner.origin, opts.ctx)) return false;
+  // Assinatura excluída da migração por decisão do dono: nenhuma mensagem por ela.
+  if (await subscriptionExcluded(tx, subscriptionId)) return false;
   if (key && !(await markOnce(tx, subscriptionId, key))) return false;
   const plan = await planLabel(tx, subscriptionId);
   const issuer = opts.ctx?.issuer ?? '';
@@ -707,7 +710,9 @@ async function applyInvoice(
       pdf,
     ],
   );
-  if (!inv.subscription || !event.id.startsWith('evt_')) return;
+  if (!inv.subscription) return;
+  await trackPaymentIssue(tx, inv.subscription, event);
+  if (!event.id.startsWith('evt_')) return;
   const amount = (l: Locale) => formatMoney(inv.amount_paid || inv.amount_due, inv.currency, l);
   const date = (l: Locale) => formatDate(new Date(event.created * 1000), l);
   const withUrl = (l: Locale) => ({ amount: amount(l), date: date(l), url: hosted ?? undefined });
@@ -733,6 +738,54 @@ async function applyInvoice(
       withUrl,
     );
   }
+}
+
+async function subscriptionExcluded(tx: Db, subscriptionId: string): Promise<boolean> {
+  const [r] = await tx.query(
+    `select 1 from billing_migration_exclusions where stripe_subscription_id = $1`,
+    [subscriptionId],
+  );
+  return Boolean(r);
+}
+
+/**
+ * Último problema de cobrança da assinatura (só o tipo; nenhum dado de cartão). Explica o aviso de
+ * pagamento nas plataformas: recusa → "pagamento recusado"; pagamento confirmado limpa o aviso.
+ * Eventos atrasados não sobrescrevem um estado mais novo.
+ */
+async function trackPaymentIssue(tx: Db, subscriptionId: string, event: EventInfo): Promise<void> {
+  const at = new Date(event.created * 1000);
+  const issue =
+    event.type === 'invoice.payment_failed'
+      ? 'payment_failed'
+      : event.type === 'invoice.payment_action_required'
+        ? 'action_required'
+        : event.type === 'invoice.paid' || event.type === 'invoice.payment_succeeded'
+          ? null
+          : undefined;
+  if (issue === undefined) return;
+  const rows = await tx.query<{ user_id: string | null }>(
+    `update billing_subscriptions s set last_payment_issue = $2, last_payment_issue_at = $3, updated_at = now()
+       from billing_customers c
+      where s.stripe_subscription_id = $1 and c.id = s.customer_id
+        and (s.last_payment_issue_at is null or s.last_payment_issue_at <= $3)
+        and s.last_payment_issue is distinct from $2
+      returning c.user_id`,
+    [subscriptionId, issue, at],
+  );
+  const userId = rows[0]?.user_id;
+  if (!userId) return;
+  // O aviso faz parte da foto enviada às plataformas: reenviar mesmo sem mudança de direito.
+  const apps = await tx.query<{ app_key: string }>(
+    `select distinct app_key from entitlement_grants where user_id = $1 and source_id = $2`,
+    [userId, subscriptionId],
+  );
+  if (apps.length)
+    await enqueueEntitlementsEvent(
+      tx,
+      userId,
+      apps.map((a) => a.app_key),
+    );
 }
 
 async function applyUpcoming(tx: Db, raw: unknown, opts: ApplyOptions): Promise<void> {

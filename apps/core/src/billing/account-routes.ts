@@ -1,3 +1,4 @@
+import { billingNotice } from './billing-notice.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
@@ -609,6 +610,54 @@ ${faq}`;
           ),
         ),
       );
+    },
+  );
+
+  /**
+   * "Resolver problema de pagamento" (popup global das plataformas). Abre o Customer Portal do próprio
+   * cliente: troca de cartão quando há falha de cobrança, ou a página inicial do portal (faturas em aberto).
+   * O retorno vai só para a plataforma cadastrada no Core (client ativo); nunca para um URL da query.
+   * Clicar não resolve nada: o acesso volta quando o webhook confirmar o pagamento.
+   */
+  app.get(
+    '/account/billing/resolve',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const q = req.query as { client?: unknown };
+      const s = await sessionUser(provider, db, req, reply);
+      const locale = localeOf(req, s?.user);
+      if (!s) return reply.redirect(`/account/login?lang=${encodeURIComponent(locale)}`, 303);
+      const clientId =
+        typeof q.client === 'string' && /^[a-z0-9][a-z0-9_-]{2,63}$/.test(q.client)
+          ? q.client
+          : null;
+      const [client] = clientId
+        ? await db.query<{ initiate_login_uri: string | null }>(
+            `select initiate_login_uri from oauth_clients where client_id = $1 and status = 'active'`,
+            [clientId],
+          )
+        : [];
+      let returnTo: string | undefined;
+      if (client?.initiate_login_uri?.startsWith('https://')) {
+        returnTo = `${new URL(client.initiate_login_uri).origin}/`;
+      }
+      const notice = await billingNotice(db, s.user.id);
+      // Página inicial do portal: mostra a fatura em aberto para pagar e a troca de cartão.
+      const url = await createPortal(db, rt, s.user.id, locale, { type: 'home' }, returnTo).catch(
+        () => null,
+      );
+      await audit(db, {
+        actorUserId: s.user.id,
+        actorType: 'user',
+        action: 'billing.notice.resolve_click',
+        targetType: 'billing_notice',
+        targetId: notice?.subscription ?? 'none',
+        outcome: url ? 'success' : 'failure',
+        ip: req.ip,
+        metadata: { client: clientId, kind: notice?.kind ?? null },
+      });
+      if (url) return reply.redirect(url, 303);
+      return reply.redirect(`/account/subscription?lang=${encodeURIComponent(locale)}`, 303);
     },
   );
 

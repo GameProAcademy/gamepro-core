@@ -49,6 +49,8 @@ import {
   type Permission,
 } from './rbac.js';
 import { reconcileSubscriptions } from './reconcile.js';
+import { decideLegacyAccess, summarizeStripeByEmail } from './reviews.js';
+import { addMissingCoreEvents, checkCoreWebhook } from './webhook-setup.js';
 
 export interface AdminOptions {
   rt: BillingRuntime;
@@ -2378,6 +2380,596 @@ ${field('g-reason', a('Justificativa'), '<input id="g-reason" name="reason" requ
         ? { ok: a('Direito revogado.') }
         : { err: a('Só concessões manuais ativas podem ser revogadas aqui.') },
     );
+  });
+
+  // ───────────────────────────── Revisões (Missão 3.0) ─────────────────────────────
+  const REVIEW_KINDS: Record<string, () => string> = {
+    duplicate_subscription: () => a('Assinaturas duplicadas'),
+    duplicate_customer_email: () => a('Mesmo e-mail em vários clientes'),
+    same_payment_method: () => a('Mesmo método de pagamento'),
+    lost_dispute: () => a('Disputa no período atual'),
+    owner_excluded: () => a('Ignorada por decisão do proprietário'),
+    identity_pending: () => a('Vínculo de identidade pendente'),
+    sync_problem: () => a('Problema de sincronização'),
+    webhook_failed: () => a('Webhook não processado'),
+  };
+  const reviewStatus = (st: string) =>
+    st === 'open'
+      ? pill(a('aberta'), 'warn')
+      : st === 'acknowledged'
+        ? pill(a('em análise'), 'warn')
+        : st === 'resolved'
+          ? pill(a('resolvida'), 'ok')
+          : pill(a('ignorada pelo proprietário'), 'muted');
+
+  app.get(`${BASE}/reviews`, async (req, reply) => {
+    const s = await guard(req, reply, 'view');
+    if (!s) return reply;
+    const q = req.query as { status?: unknown; kind?: unknown };
+    const status = typeof q.status === 'string' && q.status ? q.status : 'pending';
+    const kind = typeof q.kind === 'string' && q.kind in REVIEW_KINDS ? q.kind : '';
+    const rows = await db.query<{
+      id: string;
+      kind: string;
+      title: string;
+      details: Record<string, unknown>;
+      status: string;
+      decision_reason: string | null;
+      decided_at: string | null;
+      last_detected_at: string;
+    }>(
+      `select id, kind, title, details, status, decision_reason, decided_at, last_detected_at
+         from billing_review_items
+        where livemode = $1
+          and ($2 = 'all' or ($2 = 'pending' and status in ('open', 'acknowledged')) or status = $2)
+          and ($3 = '' or kind = $3)
+        order by (status = 'open') desc, last_detected_at desc limit 300`,
+      [livemode, status, kind],
+    );
+    const decide = can(s.roles, 'dispute_review');
+    const list = (v: unknown) =>
+      Array.isArray(v)
+        ? v
+            .map((x) => String(x))
+            .map((x) =>
+              x.startsWith('sub_')
+                ? `<a class="mono-id" href="${BASE}/subscriptions/${e(x)}">${e(x)}</a>`
+                : mono(x),
+            )
+            .join('<br>')
+        : '';
+    let webhookCard = '';
+    if (can(s.roles, 'settings') && opts.rt.stripe && opts.rt.stripe.livemode === livemode) {
+      try {
+        const w = await checkCoreWebhook(opts.rt.stripe, opts.rt.issuer);
+        webhookCard = hudCard(
+          a('Webhook do Core na Stripe'),
+          w.found
+            ? `<p>${mono(w.endpointId)} · ${statusPill(w.status)} · ${e(
+                w.missing.length
+                  ? a('{n} eventos faltando: {list}', {
+                      n: w.missing.length,
+                      list: w.missing.join(', '),
+                    })
+                  : a('Todos os eventos tratados pelo Core estão assinados.'),
+              )}</p>${
+                w.missing.length
+                  ? quickPost(
+                      s,
+                      `${BASE}/reviews/webhook-events`,
+                      '',
+                      a('Adicionar eventos faltantes'),
+                      'btn btn-sm',
+                    )
+                  : ''
+              }<p class="hint">${e(a('Só o endpoint do Core é alterado; outros endpoints (como o do WordPress) nunca são tocados.'))}</p>`
+            : alertBox('error', a('Nenhum endpoint da Stripe aponta para o webhook do Core.')),
+          { icon: 'bolt', tag: 'HOOK' },
+        );
+      } catch {
+        webhookCard = alertBox('error', a('Não foi possível consultar os webhooks na Stripe.'));
+      }
+    }
+    return render(
+      reply,
+      req,
+      s,
+      'billing.reviews',
+      a('Revisões de cobrança'),
+      `${alertBox('info', a('Detectar uma suspeita nunca cancela, reembolsa nem altera nada na Stripe. Cada item é revisado individualmente.'))}
+${filterBar(
+  `${field(
+    'r-status',
+    a('Situação'),
+    select(
+      'r-status',
+      'status',
+      [
+        ['pending', a('Pendentes')],
+        ['resolved', a('Resolvidas')],
+        ['ignored_by_owner', a('Ignoradas pelo proprietário')],
+        ['all', a('Todas')],
+      ],
+      status,
+    ),
+  )}${field(
+    'r-kind',
+    a('Tipo'),
+    select(
+      'r-kind',
+      'kind',
+      [
+        ['', a('Todos')],
+        ...Object.entries(REVIEW_KINDS).map(([k, f]): [string, string] => [k, f()]),
+      ],
+      kind,
+    ),
+  )}`,
+)}
+${webhookCard}
+${hudCard(
+  a('Itens de revisão'),
+  table(
+    [
+      a('Tipo'),
+      a('Motivo'),
+      a('Assinaturas'),
+      a('Clientes'),
+      a('Situação'),
+      a('Detectado'),
+      a('Decisão'),
+      '',
+    ],
+    rows.map((r) => [
+      e(REVIEW_KINDS[r.kind]?.() ?? r.kind),
+      `${e(r.title)}${r.details.oldest ? `<br><span class="hint">${e(a('Mais antiga: {id}', { id: String(r.details.oldest) }))}</span>` : ''}${
+        Array.isArray(r.details.excluded) && r.details.excluded.length
+          ? `<br><span class="hint">${e(a('Ignorada pelo proprietário: {id}', { id: r.details.excluded.map(String).join(', ') }))}</span>`
+          : ''
+      }`,
+      list(r.details.subscriptions),
+      list(r.details.customers),
+      reviewStatus(r.status),
+      `<span class="when">${e(dt(r.last_detected_at))}</span>`,
+      e(r.decided_at ? `${dt(r.decided_at)} · ${r.decision_reason ?? ''}` : '—'),
+      decide && (r.status === 'open' || r.status === 'acknowledged')
+        ? rowAction(
+            s,
+            a('Registrar decisão'),
+            `${BASE}/reviews/${e(r.id)}/decide`,
+            `${field(
+              `rv-st-${e(r.id)}`,
+              a('Situação'),
+              select(
+                `rv-st-${e(r.id)}`,
+                'status',
+                [
+                  ['acknowledged', a('Em análise')],
+                  ['resolved', a('Resolvida')],
+                ],
+                'resolved',
+              ),
+            )}${field(
+              `rv-${e(r.id)}`,
+              a('Justificativa'),
+              `<input id="rv-${e(r.id)}" name="reason" required minlength="10" maxlength="500">`,
+            )}`,
+          )
+        : '',
+    ]),
+    a('Nenhum item de revisão.'),
+  ),
+  { icon: 'alert', tag: 'REVIEW' },
+)}`,
+      a('Duplicidades, disputas, vínculos pendentes e falhas que precisam de um olhar humano.'),
+    );
+  });
+
+  app.post(`${BASE}/reviews/:id/decide`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'dispute_review');
+    if (!g) return reply;
+    const id = uuidSchema.safeParse((req.params as { id: string }).id);
+    const st = z.enum(['acknowledged', 'resolved']).safeParse(g.body.status);
+    const reason = z.string().trim().min(10).max(500).safeParse(g.body.reason);
+    if (!id.success || !st.success || !reason.success)
+      return back(reply, '/reviews', { err: a('Justificativa obrigatória (10+ caracteres).') });
+    const rows = await db.query(
+      `update billing_review_items set status = $2, decision_reason = $3, decided_by = $4, decided_at = now(),
+              updated_at = now()
+        where id = $1 and livemode = $5 and status in ('open', 'acknowledged') returning id`,
+      [id.data, st.data, reason.data, g.session.user.id, livemode],
+    );
+    await adminAudit(
+      g.session,
+      req,
+      'billing.review.decide',
+      { type: 'billing_review_item', id: id.data },
+      rows.length ? 'success' : 'failure',
+      { status: st.data, reason: reason.data },
+    );
+    return back(
+      reply,
+      '/reviews',
+      rows.length ? { ok: a('Decisão registrada.') } : { err: a('Item não encontrado.') },
+    );
+  });
+
+  app.post(`${BASE}/reviews/webhook-events`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'settings');
+    if (!g) return reply;
+    const stripe = stripeOr(reply, '/reviews');
+    if (!stripe) return reply;
+    try {
+      const r = await addMissingCoreEvents(stripe, opts.rt.issuer);
+      await adminAudit(
+        g.session,
+        req,
+        'billing.webhook.add_events',
+        { type: 'stripe_webhook_endpoint', id: r.endpointId ?? 'none' },
+        'success',
+        { added: r.added },
+      );
+      return back(reply, '/reviews', {
+        ok: a('{n} eventos adicionados ao webhook do Core.', { n: r.added.length }),
+      });
+    } catch {
+      await adminAudit(
+        g.session,
+        req,
+        'billing.webhook.add_events',
+        { type: 'stripe_webhook_endpoint', id: 'core' },
+        'failure',
+      );
+      return back(reply, '/reviews', { err: a('Não foi possível atualizar o webhook na Stripe.') });
+    }
+  });
+
+  // ───────────────────────────── Revisão de acesso legado ─────────────────────────────
+  const decisionPill = (d: string, until: string | null) =>
+    d === 'granted'
+      ? pill(a('All Access concedido'), 'ok')
+      : d === 'granted_temporary'
+        ? pill(a('acesso temporário até {date}', { date: dt(until) }), 'ok')
+        : d === 'denied'
+          ? pill(a('não conceder'), 'danger')
+          : d === 'revoked'
+            ? pill(a('concessão revogada'), 'muted')
+            : pill(a('pendente'), 'warn');
+  const maskEmail = (v: string | null) => {
+    if (!v) return '—';
+    const [u = '', d = ''] = v.split('@');
+    return `${u.slice(0, 2)}***@${d}`;
+  };
+  const totals = (t: unknown) =>
+    t && typeof t === 'object'
+      ? Object.entries(t as Record<string, number>)
+          .map(([cur, cents]) => money(cents, cur))
+          .join(' + ') || '—'
+      : '—';
+
+  app.get(`${BASE}/legacy-access`, async (req, reply) => {
+    const s = await guard(req, reply, 'view');
+    if (!s) return reply;
+    const rows = await db.query<{
+      id: string;
+      user_id: string;
+      public_id: string;
+      email: string | null;
+      user_status: string;
+      origin: string;
+      category: string;
+      stripe_summary: Record<string, unknown>;
+      refreshed_at: string | null;
+      decision: string;
+      decision_until: string | null;
+      decided_at: string | null;
+      core_link: string | null;
+      access: string | null;
+    }>(
+      `select r.id, r.user_id, u.public_id, u.status as user_status, r.origin, r.category, r.stripe_summary,
+              r.refreshed_at, r.decision, r.decision_until, r.decided_at,
+              (select email from user_emails where user_id = r.user_id and is_primary) as email,
+              (select string_agg(distinct link_status, ',') from billing_customers c where c.user_id = r.user_id) as core_link,
+              (select string_agg(distinct g.app_key || ':' || g.source_type, ', ')
+                 from entitlement_grants g where g.user_id = r.user_id and g.status in ('active', 'grace')) as access
+         from billing_access_reviews r join users u on u.id = r.user_id
+        order by (r.decision = 'pending') desc, r.category, u.public_id`,
+    );
+    const manual = can(s.roles, 'entitlements_manual');
+    const showEmail = can(s.roles, 'customer_link');
+    const counts = rows.reduce<Record<string, number>>((acc, r) => {
+      acc[r.decision] = (acc[r.decision] ?? 0) + 1;
+      return acc;
+    }, {});
+    const actions = (r: (typeof rows)[number]) => {
+      if (!manual) return '';
+      const reason = (p: string) =>
+        field(
+          `${p}-${e(r.id)}`,
+          a('Justificativa'),
+          `<input id="${p}-${e(r.id)}" name="reason" required minlength="10" maxlength="300">`,
+        );
+      const act = `${BASE}/legacy-access/${e(r.id)}/decide`;
+      const hiddenDecision = (d: string) => `<input type="hidden" name="decision" value="${d}">`;
+      return [
+        rowAction(s, a('Conceder All Access'), act, `${hiddenDecision('granted')}${reason('lg')}`),
+        rowAction(
+          s,
+          a('Acesso temporário'),
+          act,
+          `${hiddenDecision('granted_temporary')}${field(`lu-${e(r.id)}`, a('Até'), `<input id="lu-${e(r.id)}" name="until" type="date" required>`)}${reason('lt')}`,
+        ),
+        r.decision === 'pending' || r.decision === 'revoked'
+          ? rowAction(
+              s,
+              a('Não conceder'),
+              act,
+              `${hiddenDecision('denied')}${reason('ld')}`,
+              'danger',
+            )
+          : '',
+        r.decision === 'granted' || r.decision === 'granted_temporary'
+          ? rowAction(
+              s,
+              a('Revogar concessão'),
+              act,
+              `${hiddenDecision('revoked')}${reason('lr')}`,
+              'danger',
+            )
+          : '',
+        quickPost(s, `${BASE}/legacy-access/${e(r.id)}/refresh`, '', a('Atualizar da Stripe')),
+      ].join('');
+    };
+    return render(
+      reply,
+      req,
+      s,
+      'billing.legacy',
+      a('Revisão de acesso legado'),
+      `${alertBox('info', a('Contas do GamePro ID sem assinatura viva. Nenhuma recebe acesso automaticamente: cada decisão é individual, exige justificativa e nunca altera a Stripe.'))}
+${statTiles([
+  { icon: 'users', label: a('Contas em revisão'), value: String(rows.length) },
+  { icon: 'clock', label: a('Pendentes'), value: String(counts.pending ?? 0), tone: 'warn' },
+  {
+    icon: 'key',
+    label: a('Com concessão'),
+    value: String((counts.granted ?? 0) + (counts.granted_temporary ?? 0)),
+    tone: 'ok',
+  },
+  { icon: 'ban', label: a('Não conceder'), value: String(counts.denied ?? 0) },
+])}
+${hudCard(
+  a('Contas'),
+  table(
+    [
+      a('GamePro ID'),
+      a('Cliente'),
+      a('Assinaturas na Stripe'),
+      a('Pagamentos'),
+      a('Último pagamento'),
+      a('Disputas / inadimplência'),
+      a('Vínculo no Core'),
+      a('Acesso atual'),
+      a('Decisão'),
+      '',
+    ],
+    rows.map((r) => {
+      const sm = r.stripe_summary;
+      const statuses = Array.isArray(sm.subscriptionStatuses)
+        ? sm.subscriptionStatuses.map(String).join(', ')
+        : '';
+      return [
+        `<a class="mono-id" href="${BASE}/legacy-access/${e(r.id)}">${e(r.public_id)}</a><br><span class="hint">${e(r.category)}</span>`,
+        e(showEmail ? (r.email ?? '—') : maskEmail(r.email)),
+        e(statuses || a('nenhuma')),
+        `${e(String(sm.paidInvoices ?? 0))} · ${e(totals(sm.totalPaid))}`,
+        `<span class="when">${e(dt(typeof sm.lastPayment === 'string' ? sm.lastPayment : null))}</span>`,
+        `${e(String(sm.disputes ?? 0))}${sm.unpaid ? ` · ${pill(a('inadimplente'), 'danger')}` : ''}`,
+        e(r.core_link ?? a('sem cliente no Core')),
+        e(r.access ?? a('nenhum')),
+        decisionPill(r.decision, r.decision_until),
+        actions(r),
+      ];
+    }),
+    a('Nenhuma conta em revisão.'),
+  ),
+  { icon: 'users', tag: 'LEGACY' },
+)}
+${
+  manual
+    ? hudCard(
+        a('Adicionar contas à revisão'),
+        formGrid(
+          s,
+          `${BASE}/legacy-access/add`,
+          `${field('la-ids', a('GamePro IDs (um por linha)'), '<textarea id="la-ids" name="ids" rows="4" required></textarea>', 'wide')}
+${field('la-origin', a('Origem'), '<input id="la-origin" name="origin" required minlength="3" maxlength="80" value="auditoria">')}`,
+          a('Adicionar'),
+        ),
+        { icon: 'userPlus', tag: 'NEW' },
+      )
+    : ''
+}`,
+      a('Admin → Assinantes → Revisão de acesso legado'),
+    );
+  });
+
+  app.get(`${BASE}/legacy-access/:id`, async (req, reply) => {
+    const s = await guard(req, reply, 'view');
+    if (!s) return reply;
+    const id = uuidSchema.safeParse((req.params as { id: string }).id);
+    if (!id.success) return back(reply, '/legacy-access', { err: a('Item não encontrado.') });
+    const [r] = await db.query<{
+      public_id: string;
+      category: string;
+      decision: string;
+      decision_until: string | null;
+    }>(
+      `select u.public_id, r.category, r.decision, r.decision_until
+         from billing_access_reviews r join users u on u.id = r.user_id where r.id = $1`,
+      [id.data],
+    );
+    if (!r) return back(reply, '/legacy-access', { err: a('Item não encontrado.') });
+    const hist = await db.query<{
+      action: string;
+      reason: string | null;
+      until: string | null;
+      created_at: string;
+      actor: string | null;
+    }>(
+      `select h.action, h.reason, h.until, h.created_at,
+              (select email from user_emails where user_id = h.actor_user_id and is_primary) as actor
+         from billing_access_review_history h where h.review_id = $1 order by h.created_at desc`,
+      [id.data],
+    );
+    return render(
+      reply,
+      req,
+      s,
+      'billing.legacy',
+      a('Histórico de decisões · {id}', { id: r.public_id }),
+      `<p>${decisionPill(r.decision, r.decision_until)} · ${e(r.category)}</p>
+${hudCard(
+  a('Histórico de decisões'),
+  table(
+    [a('Quando'), a('Ação'), a('Até'), a('Administrador'), a('Justificativa')],
+    hist.map((h) => [
+      `<span class="when">${e(dt(h.created_at))}</span>`,
+      e(h.action),
+      e(h.until ? dt(h.until) : '—'),
+      e(h.actor ?? a('sistema')),
+      e(h.reason ?? ''),
+    ]),
+  ),
+  { icon: 'clock', tag: 'LOG' },
+)}
+<p><a class="btn btn-ghost btn-sm" href="${BASE}/legacy-access">${e(a('Voltar'))}</a></p>`,
+    );
+  });
+
+  app.post(`${BASE}/legacy-access/:id/decide`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'entitlements_manual');
+    if (!g) return reply;
+    const id = uuidSchema.safeParse((req.params as { id: string }).id);
+    const decision = z
+      .enum(['granted', 'granted_temporary', 'denied', 'revoked'])
+      .safeParse(g.body.decision);
+    const reason = reasonSchema.safeParse(g.body.reason);
+    if (!id.success || !decision.success || !reason.success)
+      return back(reply, '/legacy-access', {
+        err: a('Justificativa obrigatória (10+ caracteres).'),
+      });
+    let until: Date | null = null;
+    if (decision.data === 'granted_temporary') {
+      const raw = typeof g.body.until === 'string' ? g.body.until : '';
+      until = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T23:59:59Z`) : null;
+      if (!until || Number.isNaN(until.getTime()) || until.getTime() <= Date.now())
+        return back(reply, '/legacy-access', { err: a('Data final inválida.') });
+    }
+    const r = await db.transaction((tx) =>
+      decideLegacyAccess(tx, {
+        reviewId: id.data,
+        decision: decision.data,
+        reason: reason.data,
+        until,
+        actor: g.session.user.id,
+      }),
+    );
+    await adminAudit(
+      g.session,
+      req,
+      `billing.legacy_access.${decision.data}`,
+      { type: 'user', id: r.userId ?? id.data },
+      r.ok ? 'success' : 'failure',
+      {
+        review: id.data,
+        reason: reason.data,
+        until: until?.toISOString() ?? null,
+        error: r.error ?? null,
+      },
+    );
+    return back(
+      reply,
+      '/legacy-access',
+      r.ok
+        ? { ok: a('Decisão registrada.') }
+        : { err: a('Não foi possível registrar a decisão ({code}).', { code: r.error ?? 'erro' }) },
+    );
+  });
+
+  app.post(`${BASE}/legacy-access/:id/refresh`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'entitlements_manual');
+    if (!g) return reply;
+    const id = uuidSchema.safeParse((req.params as { id: string }).id);
+    if (!id.success) return back(reply, '/legacy-access', { err: a('Item não encontrado.') });
+    const stripe = stripeOr(reply, '/legacy-access');
+    if (!stripe) return reply;
+    const [r] = await db.query<{ email: string | null }>(
+      `select (select email from user_emails where user_id = r.user_id and is_primary) as email
+         from billing_access_reviews r where r.id = $1`,
+      [id.data],
+    );
+    if (!r?.email) return back(reply, '/legacy-access', { err: a('Item não encontrado.') });
+    try {
+      const summary = await summarizeStripeByEmail(stripe, r.email);
+      await db.transaction(async (tx) => {
+        await tx.query(
+          `update billing_access_reviews set stripe_summary = $2, refreshed_at = now(), updated_at = now() where id = $1`,
+          [id.data, JSON.stringify(summary)],
+        );
+        await tx.query(
+          `insert into billing_access_review_history (review_id, action, actor_user_id) values ($1, 'refreshed', $2)`,
+          [id.data, g.session.user.id],
+        );
+      });
+      return back(reply, '/legacy-access', { ok: a('Dados atualizados da Stripe.') });
+    } catch {
+      return back(reply, '/legacy-access', { err: a('Não foi possível consultar a Stripe.') });
+    }
+  });
+
+  app.post(`${BASE}/legacy-access/add`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'entitlements_manual');
+    if (!g) return reply;
+    const ids = String(g.body.ids ?? '')
+      .split(/[\s,;]+/)
+      .map((x) => x.trim())
+      .filter((x) => /^[A-Za-z0-9]{6}$/.test(x))
+      .slice(0, 200);
+    const origin = z.string().trim().min(3).max(80).safeParse(g.body.origin);
+    if (!ids.length || !origin.success)
+      return back(reply, '/legacy-access', { err: a('Dados inválidos.') });
+    let added = 0;
+    await db.transaction(async (tx) => {
+      for (const pid of ids) {
+        const [row] = await tx.query<{ id: string }>(
+          `insert into billing_access_reviews (user_id, origin, category)
+           select u.id, $2, 'sem_assinatura_viva' from users u where u.public_id = $1
+           on conflict (user_id) do nothing returning id`,
+          [pid, origin.data],
+        );
+        if (!row) continue;
+        added++;
+        await tx.query(
+          `insert into billing_access_review_history (review_id, action, reason, actor_user_id) values ($1, 'created', $2, $3)`,
+          [row.id, origin.data, g.session.user.id],
+        );
+      }
+    });
+    await adminAudit(
+      g.session,
+      req,
+      'billing.legacy_access.add',
+      { type: 'billing_access_reviews', id: 'batch' },
+      'success',
+      {
+        requested: ids.length,
+        added,
+      },
+    );
+    return back(reply, '/legacy-access', {
+      ok: a('{n} contas adicionadas à revisão.', { n: added }),
+    });
   });
 
   // ───────────────────────────── Eventos ─────────────────────────────

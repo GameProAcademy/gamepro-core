@@ -1,4 +1,5 @@
 import type { Db } from '../db/db.js';
+import { detectReconcileReviews } from './reviews.js';
 import { applySubscription, localeFromStripe, subscriptionSchema } from './processor.js';
 import { listAll, type StripeApi } from './stripe-api.js';
 import { normalizeEmail } from '../identity/users.js';
@@ -32,7 +33,11 @@ export async function reconcileSubscriptions(
   const details: ReconcileResult['details'] = [];
   let checked = 0;
   try {
-    const remote = await listAll(api, '/v1/subscriptions', { status: 'all' });
+    // O cartão padrão vem expandido só para comparar a impressão (duplicidade); sem permissão, segue sem ele.
+    const remote = await listAll(api, '/v1/subscriptions', {
+      status: 'all',
+      expand: ['data.default_payment_method'],
+    }).catch(() => listAll(api, '/v1/subscriptions', { status: 'all' }));
     for (const raw of remote) {
       const sub = subscriptionSchema.parse(raw);
       checked++;
@@ -182,6 +187,8 @@ export async function reconcileSubscriptions(
         });
       });
     }
+    // Fila de revisão do Admin (duplicidades, vínculos pendentes, webhooks mortos). Nunca age na Stripe.
+    await detectReconcileReviews(db, api.livemode, remote, customers);
     const drift = new Set(details.map((d) => d.subscription)).size;
     await db.query(
       `update billing_reconciliation_runs set finished_at = now(), status = 'succeeded', checked = $2, drift = $3,

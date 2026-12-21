@@ -12,6 +12,7 @@ import { readLocaleCookie, runWithRequest } from './lib/request-context.js';
 import { registerBillingRoutes } from './billing/routes.js';
 import { registerSubscriptionAccountRoutes } from './billing/account-routes.js';
 import { registerAdminRoutes } from './billing/admin-routes.js';
+import { registerCheckoutDone } from './billing/checkout-done.js';
 import { registerMembersAdmin } from './admin/members.js';
 import type { BillingRuntime } from './billing/checkout.js';
 import type { BillingContext } from './billing/notify.js';
@@ -344,6 +345,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     box,
   });
   registerSubscriptionAccountRoutes(app, provider, db, rt);
+  registerCheckoutDone(app, db, rt);
   registerMembersAdmin(app, provider, db, {
     issuer: env.ISSUER,
     mail,

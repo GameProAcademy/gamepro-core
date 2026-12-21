@@ -1,3 +1,4 @@
+import { expireTimedGrants } from './billing/reviews.js';
 import { loadEnv, mailConfigFromEnv } from './env.js';
 import { createPgDb, sslFromEnv } from './db/pg.js';
 import { buildApp } from './app.js';
@@ -37,6 +38,7 @@ const billingTimer = setInterval(() => {
   processPendingEvents(db, { graceDays: env.BILLING_GRACE_DAYS, ctx: billingCtx })
     .then(() => sendGraceReminders(db, new Date(), billingCtx))
     .then(() => expireGracePeriods(db, new Date(), billingCtx))
+    .then(() => expireTimedGrants(db, new Date()))
     .catch((err: unknown) => app.log.error({ err }, 'billing processor'));
 }, 10_000);
 // Reconciliação automática a cada 6 h (só com chave da Stripe configurada; somente leitura na Stripe).

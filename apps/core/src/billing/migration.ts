@@ -9,6 +9,7 @@ import { listAll, type StripeApi, type StripeObject } from './stripe-api.js';
 import { disputeBlocksNow, fetchDisputes, type RemoteDispute } from './disputes-sync.js';
 import { syncSubscriptionGrants } from './entitlements.js';
 import { localeForCountry, normalizeCountry } from './country-locale.js';
+import { detectDuplicates, recordReviewCandidates } from './reviews.js';
 
 /**
  * Migração dos assinantes legados (WordPress/UAP) para o GamePro Core.
@@ -21,7 +22,13 @@ import { localeForCountry, normalizeCountry } from './country-locale.js';
  */
 
 export type MigrationAction =
-  'link_existing_account' | 'create_account' | 'already_linked' | 'record_only' | 'review';
+  | 'link_existing_account'
+  | 'create_account'
+  | 'already_linked'
+  | 'record_only'
+  | 'review'
+  /** Excluída por decisão do dono: não grava, não vincula, não concede, não envia e-mail. */
+  | 'excluded_by_owner';
 
 export interface MigrationRow {
   subscription: string;
@@ -87,12 +94,19 @@ export async function planMigration(
     disputes.filter((d) => disputeBlocksNow(d, nowSeconds)).map((d) => d.subscription ?? ''),
   );
   const rows: MigrationRow[] = [];
+  const excluded = new Set(
+    (
+      await db.query<{ id: string }>(
+        `select stripe_subscription_id as id from billing_migration_exclusions`,
+      )
+    ).map((r) => r.id),
+  );
   const parsed = subscriptions.map((raw) => ({ raw, sub: subscriptionSchema.parse(raw) }));
   // E-mails com mais de uma assinatura viva = possível duplicidade (cobrança em dobro?).
   const liveByEmail = new Map<string, number>();
   for (const { sub } of parsed) {
     const email = customerInfo(customers.get(sub.customer)).email;
-    if (email && LIVE_STATUSES.has(sub.status)) {
+    if (email && LIVE_STATUSES.has(sub.status) && !excluded.has(sub.id)) {
       const k = normalizeEmail(email);
       liveByEmail.set(k, (liveByEmail.get(k) ?? 0) + 1);
     }
@@ -135,7 +149,10 @@ export async function planMigration(
         )
       : [];
     let action: MigrationAction;
-    if (cust?.link_status === 'linked') action = 'already_linked';
+    if (excluded.has(sub.id)) {
+      action = 'excluded_by_owner';
+      issues.push('excluida_por_decisao_do_dono');
+    } else if (cust?.link_status === 'linked') action = 'already_linked';
     else if (!LIVE_STATUSES.has(sub.status)) action = 'record_only';
     else if (
       !email ||
@@ -230,11 +247,12 @@ export async function runMigration(
       input.customers,
       input.disputes ?? [],
     );
+    await recordMigrationReviews(db, input.livemode, rows, input.subscriptions);
     if (input.mode === 'import') {
       const created = Math.floor(Date.now() / 1000);
       for (const row of rows) {
         const raw = input.subscriptions.find((s) => s.id === row.subscription);
-        if (!raw) continue;
+        if (!raw || row.action === 'excluded_by_owner') continue;
         await db.transaction(async (tx) => {
           await applySubscription(
             tx,
@@ -347,5 +365,71 @@ export async function runMigration(
       [runId, { error: (err instanceof Error ? err.message : 'erro').slice(0, 300) }],
     );
     throw err;
+  }
+}
+
+/**
+ * Leva à fila de revisão do Admin o que a migração não resolve sozinha: duplicidades, disputas no período
+ * atual e exclusões do dono. Só registra; nada é cancelado, reembolsado ou alterado na Stripe.
+ */
+async function recordMigrationReviews(
+  db: Db,
+  livemode: boolean,
+  rows: MigrationRow[],
+  subscriptions: StripeObject[],
+): Promise<void> {
+  const created = new Map(
+    subscriptions.map((s) => [String(s.id), typeof s.created === 'number' ? s.created : 0]),
+  );
+  const excluded = new Set(
+    rows.filter((r) => r.action === 'excluded_by_owner').map((r) => r.subscription),
+  );
+  const candidates = detectDuplicates(
+    rows.map((r) => ({
+      subscription: r.subscription,
+      customer: r.customer,
+      email: r.email,
+      status: r.status,
+      plan: r.products,
+      created: created.get(r.subscription) ?? 0,
+    })),
+    excluded,
+  );
+  await recordReviewCandidates(db, livemode, candidates);
+  for (const r of rows) {
+    const extra: { kind: string; key: string; title: string }[] = [];
+    if (r.issues.includes('disputa_no_periodo_atual'))
+      extra.push({
+        kind: 'lost_dispute',
+        key: `lost_dispute:${r.subscription}`,
+        title: 'Assinatura com pagamento do período atual contestado (sem acesso até decisão)',
+      });
+    if (r.action === 'excluded_by_owner')
+      extra.push({
+        kind: 'owner_excluded',
+        key: `owner_excluded:${r.subscription}`,
+        title:
+          'Assinatura ignorada na migração por decisão do proprietário (nenhuma ação na Stripe)',
+      });
+    for (const x of extra) {
+      await db.query(
+        `insert into billing_review_items (kind, dedupe_key, livemode, title, details, status)
+         values ($1, $2, $3, $4, $5, $6)
+         on conflict (dedupe_key) do update set details = excluded.details, last_detected_at = now(),
+           updated_at = now()`,
+        [
+          x.kind,
+          x.key,
+          livemode,
+          x.title,
+          JSON.stringify({
+            subscriptions: [r.subscription],
+            customers: [r.customer],
+            status: r.status,
+          }),
+          x.kind === 'owner_excluded' ? 'ignored_by_owner' : 'open',
+        ],
+      );
+    }
   }
 }
