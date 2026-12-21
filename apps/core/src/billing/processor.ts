@@ -203,8 +203,13 @@ function customerEmailsAllowed(origin: string, ctx: BillingContext | undefined):
 
 async function planLabel(tx: Db, subscriptionId: string): Promise<string | undefined> {
   const [row] = await tx.query<{ names: string | null }>(
-    `select string_agg(coalesce(p.name, i.stripe_product_id), ', ') as names
-       from billing_subscription_items i left join billing_products p on p.stripe_product_id = i.stripe_product_id
+    // Nome do plano GamePro (ex.: "Passe GamePro"); sem plano, o nome do produto na Stripe.
+    `select string_agg(coalesce(pl.name, p.name, i.stripe_product_id), ', ') as names
+       from billing_subscription_items i
+       join billing_subscriptions s on s.stripe_subscription_id = i.stripe_subscription_id
+       left join gamepro_plan_prices pp on pp.stripe_price_id = i.stripe_price_id and pp.livemode = s.livemode
+       left join gamepro_plans pl on pl.id = pp.plan_id
+       left join billing_products p on p.stripe_product_id = i.stripe_product_id
       where i.stripe_subscription_id = $1`,
     [subscriptionId],
   );
