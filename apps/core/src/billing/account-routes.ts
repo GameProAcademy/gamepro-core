@@ -193,8 +193,11 @@ export function registerSubscriptionAccountRoutes(
     }>(
       `select s.stripe_subscription_id as id, s.stripe_status, s.access_status, s.cancel_at_period_end,
               s.current_period_end, s.grace_until, s.dispute_hold, s.started_at, s.created_at,
-              (select string_agg(coalesce(p.name, i.stripe_product_id), ', ')
-                 from billing_subscription_items i left join billing_products p using (stripe_product_id)
+              (select string_agg(coalesce(pl.name, p.name, i.stripe_product_id), ', ')
+                 from billing_subscription_items i
+                 left join gamepro_plan_prices pp on pp.stripe_price_id = i.stripe_price_id and pp.livemode = s.livemode
+                 left join gamepro_plans pl on pl.id = pp.plan_id
+                 left join billing_products p on p.stripe_product_id = i.stripe_product_id
                 where i.stripe_subscription_id = s.stripe_subscription_id) as products,
               (select max(i.recurring_interval) from billing_subscription_items i
                 where i.stripe_subscription_id = s.stripe_subscription_id) as interval,
