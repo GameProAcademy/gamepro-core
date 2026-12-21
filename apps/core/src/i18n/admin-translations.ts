@@ -2144,4 +2144,28 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     es: 'Nada cambió: el modo ya era ese.',
     fr: "Rien n'a changé : c'était déjà le mode.",
   },
+  // Contas com liberação manual do admin.
+  'liberação manual até {date}': {
+    en: 'manual access until {date}',
+    es: 'acceso manual hasta {date}',
+    fr: "accès manuel jusqu'au {date}",
+  },
+  'liberação manual sem limite': {
+    en: 'manual access, no limit',
+    es: 'acceso manual sin límite',
+    fr: 'accès manuel sans limite',
+  },
+  'liberação pausada': { en: 'access paused', es: 'acceso en pausa', fr: 'accès en pause' },
+  'Sem limite': { en: 'No limit', es: 'Sin límite', fr: 'Sans limite' },
+  'Um ano': { en: 'One year', es: 'Un año', fr: 'Un an' },
+  'Um mês': { en: 'One month', es: 'Un mes', fr: 'Un mois' },
+  'Uma semana': { en: 'One week', es: 'Una semana', fr: 'Une semaine' },
+  'Renovar liberação': { en: 'Renew access', es: 'Renovar acceso', fr: "Renouveler l'accès" },
+  Pausar: { en: 'Pause', es: 'Pausar', fr: 'Mettre en pause' },
+  Retomar: { en: 'Resume', es: 'Reanudar', fr: 'Reprendre' },
+  'Bloquear ou excluir': {
+    en: 'Block or delete',
+    es: 'Bloquear o eliminar',
+    fr: 'Bloquer ou supprimer',
+  },
 };

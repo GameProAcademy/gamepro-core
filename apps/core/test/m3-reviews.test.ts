@@ -241,6 +241,58 @@ describe('revisão de acesso legado', () => {
     ]);
   });
 
+  it('liberação manual por ciclo; pausar suspende sem apagar; retomar reativa; nada de pagamento', async () => {
+    const user = await seedUser(h, 'manual-cycle@example.com');
+    const actor = await seedUser(h, 'admin-cycle@example.com');
+    const [rev] = await h.db.query<{ id: string }>(
+      `insert into billing_access_reviews (user_id, origin, category) values ($1, 'auditoria', 'sem_assinatura') returning id`,
+      [user],
+    );
+    const id = rev?.id ?? '';
+    const decide = (
+      decision: Parameters<typeof decideLegacyAccess>[1]['decision'],
+      cycle?: 'week' | 'month' | 'year' | 'unlimited',
+    ) =>
+      h.db.transaction((tx) =>
+        decideLegacyAccess(tx, {
+          reviewId: id,
+          decision,
+          reason: 'decisão do dono: conta manual',
+          until: null,
+          actor,
+          ...(cycle ? { cycle } : {}),
+        }),
+      );
+    expect((await decide('granted', 'month')).ok).toBe(true);
+    const [r1] = await h.db.query<{
+      decision: string;
+      cycle: string;
+      decision_until: string | null;
+    }>(`select decision, cycle, decision_until from billing_access_reviews where id = $1`, [id]);
+    expect(r1?.decision).toBe('granted');
+    expect(r1?.cycle).toBe('month');
+    const days = (new Date(r1?.decision_until ?? 0).getTime() - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(27);
+    expect(days).toBeLessThan(32);
+    expect((await decide('paused')).ok).toBe(true);
+    expect(await effectiveEntitlements(h.db, user)).toEqual([]);
+    const suspended = await h.db.query(
+      `select 1 from entitlement_grants where source_id = $1 and status = 'suspended'`,
+      [`review:${id}`],
+    );
+    expect(suspended.length).toBeGreaterThan(0);
+    expect((await decide('resumed')).ok).toBe(true);
+    expect(await effectiveEntitlements(h.db, user)).not.toEqual([]);
+    expect((await decide('granted', 'unlimited')).ok).toBe(true);
+    const [r2] = await h.db.query<{ decision_until: string | null }>(
+      `select decision_until from billing_access_reviews where id = $1`,
+      [id],
+    );
+    expect(r2?.decision_until).toBeNull();
+    // Conta manual não tem aviso de cobrança (não segue as regras de pagamento).
+    expect(await billingNotice(h.db, user)).toBeNull();
+  });
+
   it('temporário exige data futura; revogar sem concessão falha', async () => {
     const user = await seedUser(h, 'legacy2@example.com');
     const [rev] = await h.db.query<{ id: string }>(

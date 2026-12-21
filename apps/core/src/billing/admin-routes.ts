@@ -7,6 +7,9 @@ import { normalizeEmail, type UserRecord } from '../identity/users.js';
 import { ADMIN_NAV } from '../admin/nav.js';
 import { a, adminDate } from '../i18n/admin-text.js';
 import { pageLocale } from '../i18n/page-locale.js';
+import { issueToken } from '../identity/tokens.js';
+import { enqueueEmail } from '../mail/outbox.js';
+import type { Locale } from '../identity/users.js';
 import {
   accountPage,
   alertBox,
@@ -2627,15 +2630,19 @@ ${hudCard(
 
   // ───────────────────────────── Revisão de acesso legado ─────────────────────────────
   const decisionPill = (d: string, until: string | null) =>
-    d === 'granted'
-      ? pill(a('All Access concedido'), 'ok')
-      : d === 'granted_temporary'
-        ? pill(a('acesso temporário até {date}', { date: dt(until) }), 'ok')
-        : d === 'denied'
-          ? pill(a('não conceder'), 'danger')
-          : d === 'revoked'
-            ? pill(a('concessão revogada'), 'muted')
-            : pill(a('pendente'), 'warn');
+    d === 'granted' && until
+      ? pill(a('liberação manual até {date}', { date: dt(until) }), 'ok')
+      : d === 'granted'
+        ? pill(a('liberação manual sem limite'), 'ok')
+        : d === 'paused'
+          ? pill(a('liberação pausada'), 'warn')
+          : d === 'granted_temporary'
+            ? pill(a('acesso temporário até {date}', { date: dt(until) }), 'ok')
+            : d === 'denied'
+              ? pill(a('não conceder'), 'danger')
+              : d === 'revoked'
+                ? pill(a('concessão revogada'), 'muted')
+                : pill(a('pendente'), 'warn');
   const maskEmail = (v: string | null) => {
     if (!v) return '—';
     const [u = '', d = ''] = v.split('@');
@@ -2692,14 +2699,43 @@ ${hudCard(
         );
       const act = `${BASE}/legacy-access/${e(r.id)}/decide`;
       const hiddenDecision = (d: string) => `<input type="hidden" name="decision" value="${d}">`;
-      return [
-        rowAction(s, a('Conceder All Access'), act, `${hiddenDecision('granted')}${reason('lg')}`),
-        rowAction(
-          s,
-          a('Acesso temporário'),
-          act,
-          `${hiddenDecision('granted_temporary')}${field(`lu-${e(r.id)}`, a('Até'), `<input id="lu-${e(r.id)}" name="until" type="date" required>`)}${reason('lt')}`,
+      const cycleSelect = field(
+        `lc-${e(r.id)}`,
+        a('Ciclo'),
+        select(
+          `lc-${e(r.id)}`,
+          'cycle',
+          [
+            ['unlimited', a('Sem limite')],
+            ['year', a('Um ano')],
+            ['month', a('Um mês')],
+            ['week', a('Uma semana')],
+          ],
+          'unlimited',
         ),
+      );
+      const live = r.decision === 'granted' || r.decision === 'granted_temporary';
+      return [
+        r.decision !== 'paused'
+          ? rowAction(
+              s,
+              live ? a('Renovar liberação') : a('Conceder All Access'),
+              act,
+              `${hiddenDecision('granted')}${cycleSelect}${reason('lg')}`,
+            )
+          : '',
+        r.decision !== 'paused'
+          ? rowAction(
+              s,
+              a('Acesso temporário'),
+              act,
+              `${hiddenDecision('granted_temporary')}${field(`lu-${e(r.id)}`, a('Até'), `<input id="lu-${e(r.id)}" name="until" type="date" required>`)}${reason('lt')}`,
+            )
+          : '',
+        live ? rowAction(s, a('Pausar'), act, `${hiddenDecision('paused')}${reason('lp')}`) : '',
+        r.decision === 'paused'
+          ? rowAction(s, a('Retomar'), act, `${hiddenDecision('resumed')}${reason('lm')}`)
+          : '',
         r.decision === 'pending' || r.decision === 'revoked'
           ? rowAction(
               s,
@@ -2709,7 +2745,7 @@ ${hudCard(
               'danger',
             )
           : '',
-        r.decision === 'granted' || r.decision === 'granted_temporary'
+        live || r.decision === 'paused'
           ? rowAction(
               s,
               a('Revogar concessão'),
@@ -2718,6 +2754,13 @@ ${hudCard(
               'danger',
             )
           : '',
+        quickPost(
+          s,
+          `${BASE}/legacy-access/${e(r.id)}/send-reset`,
+          '',
+          a('Enviar redefinição de senha'),
+        ),
+        `<a class="btn btn-ghost btn-sm" href="/admin/members/${e(r.public_id)}">${e(a('Bloquear ou excluir'))}</a>`,
         quickPost(s, `${BASE}/legacy-access/${e(r.id)}/refresh`, '', a('Atualizar da Stripe')),
       ].join('');
     };
@@ -2853,8 +2896,11 @@ ${hudCard(
     if (!g) return reply;
     const id = uuidSchema.safeParse((req.params as { id: string }).id);
     const decision = z
-      .enum(['granted', 'granted_temporary', 'denied', 'revoked'])
+      .enum(['granted', 'granted_temporary', 'denied', 'revoked', 'paused', 'resumed'])
       .safeParse(g.body.decision);
+    const cycle = z
+      .enum(['week', 'month', 'year', 'unlimited'])
+      .safeParse(g.body.cycle ?? 'unlimited');
     const reason = reasonSchema.safeParse(g.body.reason);
     if (!id.success || !decision.success || !reason.success)
       return back(reply, '/legacy-access', {
@@ -2874,6 +2920,7 @@ ${hudCard(
         reason: reason.data,
         until,
         actor: g.session.user.id,
+        cycle: cycle.success ? cycle.data : 'unlimited',
       }),
     );
     await adminAudit(
@@ -2886,6 +2933,7 @@ ${hudCard(
         review: id.data,
         reason: reason.data,
         until: until?.toISOString() ?? null,
+        cycle: cycle.success ? cycle.data : null,
         error: r.error ?? null,
       },
     );
@@ -2896,6 +2944,51 @@ ${hudCard(
         ? { ok: a('Decisão registrada.') }
         : { err: a('Não foi possível registrar a decisão ({code}).', { code: r.error ?? 'erro' }) },
     );
+  });
+
+  app.post(`${BASE}/legacy-access/:id/send-reset`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'entitlements_manual');
+    if (!g) return reply;
+    const id = uuidSchema.safeParse((req.params as { id: string }).id);
+    if (!id.success) return back(reply, '/legacy-access', { err: a('Item não encontrado.') });
+    const [u] = await db.query<{
+      user_id: string;
+      email: string | null;
+      locale: string;
+      status: string;
+    }>(
+      `select r.user_id, u.status, coalesce(u.preferred_locale, 'pt-BR') as locale,
+              (select email from user_emails where user_id = r.user_id and is_primary) as email
+         from billing_access_reviews r join users u on u.id = r.user_id where r.id = $1`,
+      [id.data],
+    );
+    if (!u?.email) return back(reply, '/legacy-access', { err: a('Item não encontrado.') });
+    if (u.status !== 'active')
+      return back(reply, '/legacy-access', { err: a('Conta bloqueada: desbloqueie antes.') });
+    const token = await issueToken(db, u.user_id, 'password_reset', req.ip);
+    if (!token)
+      return back(reply, '/legacy-access', { err: a('Limite de envios por hora atingido.') });
+    await enqueueEmail(db, opts.ctx.mail, {
+      userId: u.user_id,
+      to: u.email,
+      template: 'password_reset',
+      locale: u.locale as Locale,
+      vars: {
+        url: `${opts.ctx.issuer}/account/password/reset?token=${token}&lang=${encodeURIComponent(u.locale)}`,
+      },
+    });
+    await db.query(
+      `insert into billing_access_review_history (review_id, action, actor_user_id) values ($1, 'password_reset_sent', $2)`,
+      [id.data, g.session.user.id],
+    );
+    await adminAudit(
+      g.session,
+      req,
+      'billing.legacy_access.send_reset',
+      { type: 'user', id: u.user_id },
+      'success',
+    );
+    return back(reply, '/legacy-access', { ok: a('E-mail de redefinição enviado.') });
   });
 
   app.post(`${BASE}/legacy-access/:id/refresh`, async (req, reply) => {
