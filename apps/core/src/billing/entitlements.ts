@@ -46,7 +46,10 @@ async function applySubscriptionGrants(
   }>(
     `select c.user_id, s.access_status, s.current_period_end, s.dispute_hold
        from billing_subscriptions s join billing_customers c on c.id = s.customer_id
-      where s.stripe_subscription_id = $1 and c.link_status = 'linked'`,
+      where s.stripe_subscription_id = $1 and c.link_status = 'linked'
+        -- Excluída da migração por decisão do dono: nunca concede (como se não estivesse vinculada).
+        and not exists (select 1 from billing_migration_exclusions x
+                         where x.stripe_subscription_id = s.stripe_subscription_id)`,
     [subscriptionId],
   );
   const existing = await tx.query<GrantRow>(

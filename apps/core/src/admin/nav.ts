@@ -123,6 +123,20 @@ export const ADMIN_NAV: NavGroup[] = [
         perm: 'view',
       },
       {
+        key: 'billing.legacy',
+        href: `${B}/legacy-access`,
+        label: () => a('Revisão de acesso legado'),
+        icon: 'users',
+        perm: 'view',
+      },
+      {
+        key: 'billing.reviews',
+        href: `${B}/reviews`,
+        label: () => a('Revisões'),
+        icon: 'alert',
+        perm: 'view',
+      },
+      {
         key: 'billing.entitlements',
         href: `${B}/entitlements`,
         label: () => a('Acessos concedidos'),

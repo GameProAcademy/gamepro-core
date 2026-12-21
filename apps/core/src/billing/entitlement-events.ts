@@ -7,6 +7,7 @@
 import type { Db } from '../db/db.js';
 import { platformTargets } from '../identity/platform-accounts.js';
 import { effectiveEntitlements } from './entitlements.js';
+import { billingNotice } from './billing-notice.js';
 
 export async function enqueueEntitlementsEvent(
   db: Db,
@@ -25,6 +26,8 @@ export async function enqueueEntitlementsEvent(
   const [clock] = await db.query<{ v: string }>(
     `select (extract(epoch from clock_timestamp()) * 1000000)::bigint::text as v`,
   );
+  // O mesmo aviso de cobrança vale para todas as plataformas (regra única, decidida no Core).
+  const billing = targets.length ? await billingNotice(db, userId) : null;
   for (const t of targets) {
     const entitlements = await effectiveEntitlements(db, userId, t.app_key);
     await db.query(
@@ -34,7 +37,12 @@ export async function enqueueEntitlementsEvent(
         t.client_id,
         t.app_key,
         userId,
-        JSON.stringify({ gamepro_id: user.public_id, version: clock?.v ?? '0', entitlements }),
+        JSON.stringify({
+          gamepro_id: user.public_id,
+          version: clock?.v ?? '0',
+          entitlements,
+          billing,
+        }),
       ],
     );
   }
