@@ -91,7 +91,12 @@ export function registerAccountPanel(
     /** Avisos às plataformas (inativar, reativar, excluir a conta em cada uma). */
     platformEvent?: (
       userId: string,
-      type: 'account.provision' | 'account.deactivate' | 'account.reactivate' | 'account.delete',
+      type:
+        | 'account.provision'
+        | 'account.update'
+        | 'account.deactivate'
+        | 'account.reactivate'
+        | 'account.delete',
       appKey?: string,
     ) => Promise<void>;
   },
@@ -508,6 +513,9 @@ ${hudCard(
         outcome: 'success',
         ip: req.ip,
       });
+      // Nome e nick seguem para as plataformas onde a pessoa tem conta.
+      // Falha aqui não desfaz o que foi salvo: o aviso pode ser reenviado depois.
+      await opts.platformEvent?.(user.id, 'account.update').catch(() => undefined);
       const fresh = (await findUserById(db, user.id)) ?? user;
       return send(
         reply,
@@ -546,6 +554,9 @@ ${hudCard(
         outcome: 'success',
         ip: req.ip,
       });
+      // O país segue para as plataformas onde a pessoa tem conta.
+      // Falha aqui não desfaz o que foi salvo: o aviso pode ser reenviado depois.
+      await opts.platformEvent?.(user.id, 'account.update').catch(() => undefined);
       const fresh = (await findUserById(db, user.id)) ?? user;
       return send(
         reply,

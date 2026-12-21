@@ -35,6 +35,7 @@ import { faceitHttpClient, type FaceitClient } from './identity/faceit.js';
 import {
   deliverDueEvents,
   enqueueAccountEvent,
+  type EventType,
   jwksSigner,
   recheckDeleting,
 } from './identity/platform-accounts.js';
@@ -85,11 +86,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       ...(userId ? { userId } : {}),
     });
   /** Pede a mudança e tenta entregar na hora; o que falhar fica na fila para o servidor reenviar. */
-  const platformEvent = async (
-    userId: string,
-    type: 'account.provision' | 'account.deactivate' | 'account.reactivate' | 'account.delete',
-    appKey?: string,
-  ) => {
+  const platformEvent = async (userId: string, type: EventType, appKey?: string) => {
     if (await enqueueAccountEvent(db, userId, type, appKey)) {
       await deliverPlatformEvents(userId).catch(() => 0);
     }
