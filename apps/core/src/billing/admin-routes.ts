@@ -24,6 +24,16 @@ import { sessionUser } from './account-routes.js';
 import { syncCatalog } from './catalog.js';
 import type { BillingRuntime } from './checkout.js';
 import { syncSubscriptionGrants } from './entitlements.js';
+import { enqueueEntitlementsEvent } from './entitlement-events.js';
+import {
+  ALL_ACCESS,
+  listPlans,
+  planBenefits,
+  planHistory,
+  setPlanPlatforms,
+  toggleBenefit,
+  updatePlan,
+} from './plans.js';
 import { billingMetrics, toCsv } from './metrics.js';
 import { fetchLegacyData, runMigration } from './migration.js';
 import type { BillingContext } from './notify.js';
@@ -1261,7 +1271,7 @@ ${field('pol-ent', a('Direito'), '<input id="pol-ent" name="entitlement" require
     const parsed = z
       .object({
         product: z.string().regex(/^prod_[A-Za-z0-9]+$/),
-        app: z.enum(['cs2pro', 'academy', 'community']),
+        app: z.string().regex(/^[a-z][a-z0-9_-]{1,31}$/),
         entitlement: z.string().regex(/^[a-z0-9][a-z0-9_.-]{1,63}$/),
       })
       .safeParse(g.body);
@@ -1323,6 +1333,287 @@ ${field('pol-ent', a('Direito'), '<input id="pol-ent" name="entitlement" require
       pol
         ? { ok: a('Política atualizada e direitos reavaliados.') }
         : { err: a('Política não encontrada.') },
+    );
+  });
+
+  // ───────────────────────────── Planos GamePro ─────────────────────────────
+  // O plano é do GamePro; os preços da Stripe se ligam a ele e o Admin escolhe as plataformas incluídas.
+  const statusLabel = (st: string) =>
+    st === 'active'
+      ? pill(a('ativo'), 'ok')
+      : st === 'draft'
+        ? pill(a('rascunho'), 'warn')
+        : pill(a('inativo'), 'muted');
+
+  app.get(`${BASE}/plans`, async (req, reply) => {
+    const s = await guard(req, reply, 'view');
+    if (!s) return reply;
+    const plans = await listPlans(db, livemode);
+    return render(
+      reply,
+      req,
+      s,
+      'billing.plans',
+      a('Planos GamePro'),
+      hudCard(
+        a('Planos GamePro'),
+        table(
+          [a('Plano'), 'Slug', a('Status'), a('Preços'), a('Assinantes ativos'), ''],
+          plans.map((p) => [
+            `<strong>${e(p.name)}</strong>`,
+            `<code class="mono-id">${e(p.slug)}</code>`,
+            statusLabel(p.status),
+            String(p.prices),
+            String(p.subscribers),
+            `<a class="btn btn-ghost btn-sm" href="${BASE}/plans/${e(p.id)}">${e(a('Abrir'))}</a>`,
+          ]),
+        ),
+        { icon: 'layers', tag: 'LOADOUT' },
+      ),
+      a('Planos do GamePro: preços da Stripe ligados ao plano e plataformas que ele libera.'),
+    );
+  });
+
+  app.get(`${BASE}/plans/:id`, async (req, reply) => {
+    const s = await guard(req, reply, 'view');
+    if (!s) return reply;
+    const id = uuidSchema.safeParse((req.params as { id: string }).id);
+    const plan = id.success ? (await listPlans(db, livemode)).find((p) => p.id === id.data) : null;
+    if (!id.success || !plan) return back(reply, '/plans', { err: a('Plano não encontrado.') });
+    const [benefits, apps, prices, hist] = await Promise.all([
+      planBenefits(db, plan.id),
+      db.query<{ app_key: string; name: string; launch_status: string }>(
+        `select app_key, name, launch_status from billing_applications where active order by sort_order, app_key`,
+      ),
+      db.query<{
+        stripe_price_id: string;
+        currency: string;
+        unit_amount: string | null;
+        recurring_interval: string | null;
+        nickname: string | null;
+        active: boolean;
+        checkout_enabled: boolean;
+      }>(
+        `select pr.stripe_price_id, pr.currency, pr.unit_amount, pr.recurring_interval, pr.nickname, pr.active,
+                pr.checkout_enabled
+           from gamepro_plan_prices pp join billing_prices pr on pr.stripe_price_id = pp.stripe_price_id
+          where pp.plan_id = $1 and pp.livemode = $2
+          order by pr.recurring_interval, pr.currency, pr.unit_amount`,
+        [plan.id, livemode],
+      ),
+      planHistory(db, plan.id),
+    ]);
+    const cat = can(s.roles, 'catalog');
+    const included = new Set(
+      benefits
+        .filter((b) => b.active && b.entitlement_key === ALL_ACCESS && !b.recurring_interval)
+        .map((b) => b.app_key),
+    );
+    const other = benefits.filter((b) => b.entitlement_key !== ALL_ACCESS || b.recurring_interval);
+    const mode = livemode ? 'Live' : a('Teste');
+    const platformsForm = `<form method="post" action="${BASE}/plans/${e(plan.id)}/platforms" class="plan-platforms">${hidden(s)}
+${apps
+  .map(
+    (ap) =>
+      `<label class="check"><input type="checkbox" name="apps" value="${e(ap.app_key)}"${included.has(ap.app_key) ? ' checked' : ''}${cat ? '' : ' disabled'}> ${e(ap.name)} <span class="hint">(${e(ap.app_key)} · ${e(ap.launch_status)})</span></label>`,
+  )
+  .join('\n')}
+${cat ? `<button class="btn" type="submit">${e(a('Salvar plataformas'))}</button>` : ''}</form>`;
+    return render(
+      reply,
+      req,
+      s,
+      'billing.plans',
+      plan.name,
+      `${hudCard(
+        a('Plataformas incluídas'),
+        `<p class="hint">${e(a('Mudar plataformas recalcula os direitos de quem assina; preço e assinatura na Stripe não mudam.'))}</p>${platformsForm}`,
+        { icon: 'key', tag: 'ACCESS' },
+      )}
+${hudCard(
+  a('Benefícios específicos'),
+  table(
+    [a('App'), a('Direito'), a('Ciclo'), a('Ativa'), ''],
+    other.map((b) => [
+      e(b.app_key),
+      `<code class="mono-id">${e(b.entitlement_key)}</code>`,
+      e(
+        b.recurring_interval === 'year'
+          ? a('Só ciclo anual')
+          : b.recurring_interval === 'month'
+            ? a('mensal')
+            : '—',
+      ),
+      yesNo(b.active),
+      cat
+        ? quickPost(
+            s,
+            `${BASE}/plans/${e(plan.id)}/benefits/${e(b.id)}`,
+            `<input type="hidden" name="active" value="${b.active ? 'false' : 'true'}">`,
+            b.active ? a('Desativar') : a('Ativar'),
+          )
+        : '',
+    ]),
+  ),
+  { icon: 'crown', tag: 'BONUS' },
+)}
+${hudCard(
+  a('Preços do plano ({mode})', { mode }),
+  table(
+    [a('Preço'), a('Mercado'), a('Valor'), a('Ciclo'), a('Ativo na Stripe'), a('À venda')],
+    prices.map((p) => [
+      mono(p.stripe_price_id),
+      e(p.nickname ?? '—'),
+      `<strong>${e(money(p.unit_amount, p.currency))}</strong>`,
+      e(
+        p.recurring_interval === 'month'
+          ? a('mensal')
+          : p.recurring_interval === 'year'
+            ? a('anual')
+            : '—',
+      ),
+      yesNo(p.active),
+      p.checkout_enabled ? pill(a('à venda'), 'ok') : pill(a('fora de venda'), 'muted'),
+    ]),
+  ),
+  { icon: 'layers', tag: 'BUY ZONE' },
+)}
+${
+  cat
+    ? hudCard(
+        a('Dados do plano'),
+        formGrid(
+          s,
+          `${BASE}/plans/${e(plan.id)}`,
+          `${field('plan-name', a('Nome'), `<input id="plan-name" name="name" required maxlength="80" value="${e(plan.name)}">`)}
+${field('plan-desc', a('Descrição'), `<input id="plan-desc" name="description" maxlength="500" value="${e(plan.description ?? '')}">`)}
+${field(
+  'plan-status',
+  a('Status'),
+  select(
+    'plan-status',
+    'status',
+    [
+      ['active', a('ativo')],
+      ['inactive', a('inativo')],
+      ['draft', a('rascunho')],
+    ],
+    plan.status,
+  ),
+)}`,
+          a('Salvar'),
+        ),
+        { icon: 'sliders', tag: 'CONFIG' },
+      )
+    : ''
+}
+${hudCard(
+  a('Histórico do plano'),
+  table(
+    [a('Quando'), a('Quem'), a('Ação'), a('Detalhes')],
+    hist.map((h) => [
+      dt(h.created_at),
+      mono(h.actor),
+      e(h.action),
+      `<code class="mono-id">${e(JSON.stringify(h.detail))}</code>`,
+    ]),
+  ),
+  { icon: 'clock', tag: 'LOG' },
+)}`,
+      `${plan.slug} · ${plan.subscribers} ${a('Assinantes ativos').toLowerCase()}`,
+    );
+  });
+
+  app.post(`${BASE}/plans/:id/platforms`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'catalog');
+    if (!g) return reply;
+    const id = uuidSchema.safeParse((req.params as { id: string }).id);
+    if (!id.success) return back(reply, '/plans', { err: a('Plano não encontrado.') });
+    const raw = (g.body as Record<string, unknown>).apps;
+    const list = z
+      .array(z.string().regex(/^[a-z][a-z0-9_-]{1,31}$/))
+      .max(32)
+      .safeParse(raw === undefined ? [] : Array.isArray(raw) ? raw : [raw]);
+    if (!list.success) return back(reply, `/plans/${id.data}`, { err: a('Dados inválidos.') });
+    const r = await setPlanPlatforms(db, id.data, list.data, g.session.user.id);
+    await adminAudit(
+      g.session,
+      req,
+      'billing.plan.platforms',
+      { type: 'gamepro_plan', id: id.data },
+      r ? 'success' : 'failure',
+      { apps: list.data, subscriptions: r?.subscriptions ?? 0 },
+    );
+    if (!r) return back(reply, '/plans', { err: a('Plano não encontrado.') });
+    return back(reply, `/plans/${id.data}`, {
+      ok: r.changed
+        ? a('Plataformas atualizadas. {n} assinaturas reavaliadas.', { n: r.subscriptions })
+        : a('Nada mudou.'),
+    });
+  });
+
+  app.post(`${BASE}/plans/:id/benefits/:benefit`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'catalog');
+    if (!g) return reply;
+    const params = req.params as { id: string; benefit: string };
+    const id = uuidSchema.safeParse(params.id);
+    const benefit = uuidSchema.safeParse(params.benefit);
+    if (!id.success || !benefit.success)
+      return back(reply, '/plans', { err: a('Plano não encontrado.') });
+    const active = g.body.active === 'true';
+    const ok = await toggleBenefit(db, id.data, benefit.data, active, g.session.user.id);
+    await adminAudit(
+      g.session,
+      req,
+      'billing.plan.benefit',
+      { type: 'gamepro_plan', id: id.data },
+      ok ? 'success' : 'failure',
+      { benefit: benefit.data, active },
+    );
+    return back(
+      reply,
+      `/plans/${id.data}`,
+      ok
+        ? { ok: a('Benefício atualizado e assinantes reavaliados.') }
+        : { err: a('Plano não encontrado.') },
+    );
+  });
+
+  app.post(`${BASE}/plans/:id`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'catalog');
+    if (!g) return reply;
+    const id = uuidSchema.safeParse((req.params as { id: string }).id);
+    const parsed = z
+      .object({
+        name: z.string().trim().min(1).max(80),
+        description: z.string().trim().max(500).optional(),
+        status: z.enum(['draft', 'active', 'inactive']),
+      })
+      .safeParse(g.body);
+    if (!id.success) return back(reply, '/plans', { err: a('Plano não encontrado.') });
+    if (!parsed.success) return back(reply, `/plans/${id.data}`, { err: a('Dados inválidos.') });
+    const ok = await updatePlan(
+      db,
+      id.data,
+      {
+        name: parsed.data.name,
+        description: parsed.data.description ? parsed.data.description : null,
+        status: parsed.data.status,
+      },
+      g.session.user.id,
+    );
+    await adminAudit(
+      g.session,
+      req,
+      'billing.plan.update',
+      { type: 'gamepro_plan', id: id.data },
+      ok ? 'success' : 'failure',
+      parsed.data,
+    );
+    return back(
+      reply,
+      `/plans/${id.data}`,
+      ok ? { ok: a('Plano atualizado.') } : { err: a('Plano não encontrado.') },
     );
   });
 
@@ -2009,6 +2300,12 @@ ${field('g-reason', a('Justificativa'), '<input id="g-reason" name="reason" requ
       })
       .safeParse(g.body);
     if (!parsed.success) return back(reply, '/entitlements', { err: a('Dados inválidos.') });
+    // A plataforma vem do registro central de aplicativos, não de uma lista no código.
+    const [known] = await db.query<{ app_key: string }>(
+      `select app_key from billing_applications where app_key = $1 and active`,
+      [parsed.data.app],
+    );
+    if (!known) return back(reply, '/entitlements', { err: a('Dados inválidos.') });
     const userId = await userByEmail(parsed.data.email);
     if (!userId)
       return back(reply, '/entitlements', { err: a('Nenhum GamePro ID com esse e-mail.') });
@@ -2026,6 +2323,7 @@ ${field('g-reason', a('Justificativa'), '<input id="g-reason" name="reason" requ
         `insert into entitlement_history (grant_id, from_status, to_status, reason) values ($1, null, 'active', $2)`,
         [grant?.id ?? '', `manual:${g.session.user.id}: ${parsed.data.reason}`],
       );
+      await enqueueEntitlementsEvent(tx, userId, [parsed.data.app]);
     });
     await adminAudit(
       g.session,
@@ -2051,13 +2349,14 @@ ${field('g-reason', a('Justificativa'), '<input id="g-reason" name="reason" requ
     if (!id.success || !reason.success)
       return back(reply, '/entitlements', { err: a('Justificativa obrigatória.') });
     const ok = await db.transaction(async (tx) => {
-      const [row] = await tx.query<{ status: string }>(
+      const [row] = await tx.query<{ status: string; user_id: string; app_key: string }>(
         `update entitlement_grants set status = 'revoked', updated_at = now()
           where id = $1 and source_type = 'manual' and status in ('active', 'grace')
-          returning (select status from entitlement_grants where id = $1) as status`,
+          returning (select status from entitlement_grants where id = $1) as status, user_id, app_key`,
         [id.data],
       );
       if (!row) return false;
+      await enqueueEntitlementsEvent(tx, row.user_id, [row.app_key]);
       await tx.query(
         `insert into entitlement_history (grant_id, from_status, to_status, reason) values ($1, 'active', 'revoked', $2)`,
         [id.data, `manual:${g.session.user.id}: ${reason.data}`],

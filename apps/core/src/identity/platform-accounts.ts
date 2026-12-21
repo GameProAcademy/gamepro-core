@@ -15,7 +15,8 @@ export type EventType =
   | 'account.update'
   | 'account.deactivate'
   | 'account.reactivate'
-  | 'account.delete';
+  | 'account.delete'
+  | 'entitlements.update';
 export type PlatformStatus = 'provisioning' | 'active' | 'inactive' | 'deleting' | 'deleted';
 
 /** Plataformas com conta: as que têm client OIDC ativo com endereço de eventos. */
@@ -68,6 +69,8 @@ export async function enqueueAccountEvent(
   type: EventType,
   appKey?: string,
 ): Promise<number> {
+  // Direitos têm fila própria (billing/entitlement-events.ts), com a foto dos direitos.
+  if (type === 'entitlements.update') return 0;
   let targets = await platformTargets(db, appKey);
   // Atualização de dados (nome, país, nick…): só onde a pessoa tem conta; não mexe no estado dela.
   if (type === 'account.update') {
@@ -145,6 +148,8 @@ const MAX_ATTEMPTS = 12;
 /** Estado da conta depois da resposta; null = não muda (atualização de dados). */
 const FINAL_STATUS: Record<EventType, (result: string) => PlatformStatus | null> = {
   'account.update': () => null,
+  // Direitos: só atualiza a foto na plataforma; o estado da conta não muda.
+  'entitlements.update': () => null,
   'account.provision': (r) =>
     r === 'created' || r === 'already_linked' ? 'active' : 'provisioning',
   'account.reactivate': (r) =>
