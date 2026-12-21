@@ -83,6 +83,7 @@ class FakeStripe implements StripeApi {
     if (path === '/v1/prices') return list(this.prices);
     if (path === '/v1/subscriptions') return list(this.subscriptions);
     if (path === '/v1/customers') return list(this.customers);
+    if (path === '/v1/disputes') return list([]);
     return Promise.reject(new Error(`GET inesperado ${path}`));
   }
   post(path: string, params: Params, key?: string): Promise<StripeObject> {

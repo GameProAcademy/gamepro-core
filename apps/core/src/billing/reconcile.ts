@@ -3,6 +3,8 @@ import { applySubscription, localeFromStripe, subscriptionSchema } from './proce
 import { listAll, type StripeApi } from './stripe-api.js';
 import { normalizeEmail } from '../identity/users.js';
 import { normalizeCountry } from './country-locale.js';
+import { disputeBlocksNow, fetchDisputes } from './disputes-sync.js';
+import { syncSubscriptionGrants } from './entitlements.js';
 
 export interface ReconcileResult {
   runId: number;
@@ -130,6 +132,55 @@ export async function reconcileSubscriptions(
             and (email_normalized is null or country is null or preferred_locale is null)`,
         [c.id, email, country ?? null, locale, api.livemode],
       );
+    }
+    // Disputas (inclusive as anteriores ao webhook do Core): espelho + retenção do acesso quando a disputa
+    // aberta ou perdida cobre o período atual. Nunca libera sozinha (liberar é decisão do Admin).
+    const nowS = Math.floor(now().getTime() / 1000);
+    for (const d of await fetchDisputes(api, db)) {
+      if (!d.subscription) continue;
+      const raw = d.raw as { currency?: unknown; amount?: unknown; reason?: unknown };
+      await db.transaction(async (tx) => {
+        const [sub] = await tx.query<{ dispute_hold: boolean }>(
+          'select dispute_hold from billing_subscriptions where stripe_subscription_id = $1',
+          [d.subscription],
+        );
+        if (!sub) return;
+        await tx.query(
+          `insert into billing_disputes (stripe_dispute_id, stripe_charge_id, livemode, status, currency, amount, reason,
+              stripe_payment_intent_id, stripe_subscription_id)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           on conflict (stripe_dispute_id) do update set status = excluded.status,
+              stripe_subscription_id = coalesce(billing_disputes.stripe_subscription_id, excluded.stripe_subscription_id),
+              updated_at = now()`,
+          [
+            d.id,
+            d.charge,
+            api.livemode,
+            d.status,
+            typeof raw.currency === 'string' ? raw.currency : 'xxx',
+            typeof raw.amount === 'number' ? raw.amount : 0,
+            typeof raw.reason === 'string' ? raw.reason : null,
+            d.paymentIntent,
+            d.subscription,
+          ],
+        );
+        if (!disputeBlocksNow(d, nowS) || sub.dispute_hold) return;
+        await tx.query(
+          `update billing_subscriptions set dispute_hold = true, updated_at = now() where stripe_subscription_id = $1`,
+          [d.subscription],
+        );
+        await syncSubscriptionGrants(
+          tx,
+          d.subscription ?? '',
+          `reconcile_dispute:${d.id}:${d.status}`,
+        );
+        details.push({
+          subscription: d.subscription ?? '',
+          field: 'dispute_hold',
+          local: 'false',
+          stripe: d.status,
+        });
+      });
     }
     const drift = new Set(details.map((d) => d.subscription)).size;
     await db.query(

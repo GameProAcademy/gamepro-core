@@ -6,6 +6,7 @@ import type { BillingContext } from './notify.js';
 import { notifyUser } from './notify.js';
 import { applySubscription, ensureCustomer, subscriptionSchema } from './processor.js';
 import { listAll, type StripeApi, type StripeObject } from './stripe-api.js';
+import { disputeBlocksNow, fetchDisputes, type RemoteDispute } from './disputes-sync.js';
 import { syncSubscriptionGrants } from './entitlements.js';
 import { localeForCountry, normalizeCountry } from './country-locale.js';
 
@@ -78,7 +79,13 @@ export async function planMigration(
   db: Db,
   subscriptions: StripeObject[],
   customers: Map<string, StripeObject>,
+  disputes: RemoteDispute[] = [],
+  nowSeconds: number = Math.floor(Date.now() / 1000),
 ): Promise<{ rows: MigrationRow[]; summary: MigrationSummary }> {
+  // Disputa aberta ou perdida sobre o pagamento do período ATUAL: o período não está pago (revisão).
+  const disputedNow = new Set(
+    disputes.filter((d) => disputeBlocksNow(d, nowSeconds)).map((d) => d.subscription ?? ''),
+  );
   const rows: MigrationRow[] = [];
   const parsed = subscriptions.map((raw) => ({ raw, sub: subscriptionSchema.parse(raw) }));
   // E-mails com mais de uma assinatura viva = possível duplicidade (cobrança em dobro?).
@@ -115,6 +122,7 @@ export async function planMigration(
     );
     if (!policy && LIVE_STATUSES.has(sub.status)) issues.push('produto_sem_politica_de_acesso');
     if (sub.status === 'past_due') issues.push('inadimplente_em_carencia');
+    if (disputedNow.has(sub.id)) issues.push('disputa_no_periodo_atual');
 
     const [cust] = await db.query<{ link_status: string }>(
       'select link_status from billing_customers where stripe_customer_id = $1',
@@ -129,7 +137,12 @@ export async function planMigration(
     let action: MigrationAction;
     if (cust?.link_status === 'linked') action = 'already_linked';
     else if (!LIVE_STATUSES.has(sub.status)) action = 'record_only';
-    else if (!email || info.deleted || issues.includes('email_com_varias_assinaturas_vivas'))
+    else if (
+      !email ||
+      info.deleted ||
+      issues.includes('email_com_varias_assinaturas_vivas') ||
+      issues.includes('disputa_no_periodo_atual')
+    )
       action = 'review';
     else if (account) action = 'link_existing_account';
     else action = 'create_account';
@@ -179,7 +192,8 @@ export async function fetchLegacyData(api: StripeApi) {
   const subscriptions = await listAll(api, '/v1/subscriptions', { status: 'all' });
   const customers = new Map<string, StripeObject>();
   for (const c of await listAll(api, '/v1/customers')) customers.set(String(c.id), c);
-  return { subscriptions, customers };
+  const disputes = await fetchDisputes(api);
+  return { subscriptions, customers, disputes };
 }
 
 /**
@@ -198,6 +212,7 @@ export async function runMigration(
     actorUserId: string | null;
     subscriptions: StripeObject[];
     customers: Map<string, StripeObject>;
+    disputes?: RemoteDispute[];
     graceDays: number;
     sendInvites: boolean;
     ctx?: BillingContext;
@@ -209,7 +224,12 @@ export async function runMigration(
   );
   const runId = Number(run?.id ?? 0);
   try {
-    const { rows, summary } = await planMigration(db, input.subscriptions, input.customers);
+    const { rows, summary } = await planMigration(
+      db,
+      input.subscriptions,
+      input.customers,
+      input.disputes ?? [],
+    );
     if (input.mode === 'import') {
       const created = Math.floor(Date.now() / 1000);
       for (const row of rows) {

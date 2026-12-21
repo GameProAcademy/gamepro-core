@@ -132,7 +132,8 @@ const chargeSchema = z.object({
 });
 
 const disputeSchema = z.object({
-  id: idOf('dp'),
+  // A Stripe usa `du_` hoje e `dp_` em disputas antigas.
+  id: idOf('(?:dp|du)'),
   charge: ref('ch').nullable().optional(),
   payment_intent: ref('pi').nullable().optional(),
   status: z.string(),
@@ -848,9 +849,10 @@ async function applyDispute(
     [subId],
   );
   if (!cur) return;
-  // Retém enquanto aberta; libera só quando ganha (ou aviso encerrado). Perdida: fica retida até o Admin.
+  // Retém enquanto aberta; libera só quando ganha (ou aviso encerrado). Perdida: retém (o dinheiro voltou ao
+  // cliente), mesmo se a disputa chegar aqui já encerrada, sem o evento de abertura; libera só o Admin.
   const release = d.status === 'won' || d.status === 'warning_closed';
-  const nextHold = open ? true : release ? false : cur.dispute_hold;
+  const nextHold = open || d.status === 'lost' ? true : release ? false : cur.dispute_hold;
   if (nextHold === cur.dispute_hold) return;
   await tx.query(
     `update billing_subscriptions set dispute_hold = $2, updated_at = now() where stripe_subscription_id = $1`,
