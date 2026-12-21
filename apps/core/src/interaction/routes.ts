@@ -58,6 +58,7 @@ import {
 } from './html.js';
 import { faceitMark } from '../ui/art.js';
 import { clearReturnCookie, returnCookie, returnTargetFor } from './return-to.js';
+import { cachedPaymentMode, getPaymentMode, paymentModeText } from '../billing/payment-mode.js';
 import { ACCOUNT_CLIENT_ID } from '../account/panel.js';
 
 type Interaction = Awaited<ReturnType<Provider['interactionDetails']>>;
@@ -75,10 +76,24 @@ function renderForm(
   email = '',
   country?: string,
   faceit = false,
+  paid = false,
 ): string {
   const tr = (k: MessageKey, v?: Record<string, string>) => escapeHtml(t(locale, k, v));
   const err = error ? alertBox('error', t(locale, error)) : '';
   const base = `/interaction/${encodeURIComponent(uid)}`;
+  const pm = (k: Parameters<typeof paymentModeText>[1]) => escapeHtml(paymentModeText(locale, k));
+  const subscribe = `/subscribe?lang=${encodeURIComponent(locale)}`;
+  if (mode === 'register' && paid) {
+    // Pagamento global ligado: conta nova só pelo Passe GamePro (o servidor também recusa o POST).
+    return authPage({
+      locale,
+      title: paymentModeText(locale, 'closedTitle'),
+      panel: `<div class="panel-head" data-registration-closed><span class="eyebrow">GamePro ID</span><h2>${pm('closedTitle')}</h2>
+       <p>${pm('closedBody')}</p></div>${err}
+       <a class="btn" href="${subscribe}">${pm('subscribeCta')}</a>
+       <a class="btn btn-ghost" href="${base}">${pm('signInCta')}</a>`,
+    });
+  }
   const emailField = `<div class="field"><label for="email">${tr('email')}</label>
     <input id="email" name="email" type="email" autocomplete="email" required maxlength="254" value="${escapeHtml(email)}"></div>`;
   if (mode === 'register') {
@@ -113,7 +128,11 @@ function renderForm(
      </form>
      <p class="alt"><a href="/account/password/forgot?lang=${encodeURIComponent(locale)}">${tr('forgotLink')}</a> · <a href="${base}/link">${tr('linkRequest')}</a></p>
      <div class="divider">${tr('noAccount')}</div>
-     <a class="btn btn-ghost" href="${base}?mode=register">${tr('createAccount')}</a>
+     ${
+       paid
+         ? `<a class="btn btn-ghost" href="${subscribe}" data-subscribe-cta>${pm('subscribeCta')}</a>`
+         : `<a class="btn btn-ghost" href="${base}?mode=register">${tr('createAccount')}</a>`
+     }
      ${faceit ? `<a class="btn btn-ghost btn-brand" href="${base}/faceit" data-faceit-login>${faceitMark()}<span>${tr('faceitSignIn')}</span></a>` : ''}
      <p class="alt"><a href="${base}/abort">${tr('cancel')}</a></p>`,
   });
@@ -156,7 +175,18 @@ export function registerInteractionRoutes(
     error?: MessageKey,
     email = '',
     country?: string,
-  ) => renderForm(uid, locale, appName, mode, error, email, country, Boolean(limits.faceit));
+  ) =>
+    renderForm(
+      uid,
+      locale,
+      appName,
+      mode,
+      error,
+      email,
+      country,
+      Boolean(limits.faceit),
+      cachedPaymentMode() === 'paid',
+    );
   /**
    * Tela de login vencida, já usada ou de outra aba (ex.: segundo clique em "Entrar"). Se o login
    * começou numa plataforma, volta para ela e recomeça sozinho.
@@ -304,6 +334,7 @@ export function registerInteractionRoutes(
       });
     }
     const mode: Mode = (req.query as { mode?: string }).mode === 'register' ? 'register' : 'login';
+    await getPaymentMode(db);
     // Login pedido por uma plataforma: guarda qual, para voltar a ela se o caminho se perder.
     const clientId = String(interaction.params.client_id ?? '');
     if (clientId && clientId !== ACCOUNT_CLIENT_ID) {
@@ -732,6 +763,22 @@ export function registerInteractionRoutes(
         return expired(req, reply);
       }
       const locale = localeOf(req, interaction);
+      // Pagamento global ligado: cadastro público direto fechado (não depende da tela).
+      if ((await getPaymentMode(db)) === 'paid') {
+        await audit(db, {
+          actorUserId: null,
+          actorType: 'user',
+          action: 'auth.register',
+          outcome: 'denied',
+          ip: req.ip,
+          userAgent: req.headers['user-agent'] ?? null,
+          metadata: { reason: 'payment_mode_paid' },
+        });
+        return reply
+          .code(403)
+          .type('text/html')
+          .send(form(uid, locale, await appName(interaction), 'register'));
+      }
       const parsed = registrationSchema.safeParse(req.body);
       const confirm = (req.body as { passwordConfirm?: unknown } | undefined)?.passwordConfirm;
       const mismatch =
@@ -925,7 +972,13 @@ export function registerInteractionRoutes(
           }
         }
         if (pending?.email && pending.emailVerified && !emailTaken) {
-          // E-mail confirmado pela FACEIT e livre: tela curta "Criar conta com FACEIT".
+          // Pagamento global ligado: sem conta nova pela FACEIT (a conta nasce no checkout; a FACEIT é
+          // ligada depois, pelo fluxo atual). Modo gratuito: tela curta "Criar conta com FACEIT".
+          if ((await getPaymentMode(db)) === 'paid') {
+            return reply
+              .type('text/html')
+              .send(form(uid, locale, await appName(interaction), 'register'));
+          }
           return reply.type('text/html').send(faceitRegisterForm(uid, locale, pending, req));
         }
         // E-mail já usado por um GamePro ID (nunca une por e-mail) ou não confirmado: a pessoa entra
@@ -1015,6 +1068,21 @@ export function registerInteractionRoutes(
         return expired(req, reply);
       }
       const locale = localeOf(req, interaction);
+      if ((await getPaymentMode(db)) === 'paid') {
+        await audit(db, {
+          actorUserId: null,
+          actorType: 'user',
+          action: 'auth.register',
+          outcome: 'denied',
+          ip: req.ip,
+          userAgent: req.headers['user-agent'] ?? null,
+          metadata: { reason: 'payment_mode_paid', via: 'faceit' },
+        });
+        return reply
+          .code(403)
+          .type('text/html')
+          .send(form(uid, locale, await appName(interaction), 'register'));
+      }
       const pending = await pendingFaceit(db, uid);
       if (!pending?.email || !pending.emailVerified) {
         return reply

@@ -2075,4 +2075,73 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     es: '{n} cuentas añadidas a la revisión.',
     fr: '{n} comptes ajoutés à la revue.',
   },
+  // Missão 4.0: Pagamento Global — Liga/Desliga.
+  'LIGADO (modo pago)': {
+    en: 'ON (paid mode)',
+    es: 'ACTIVADO (modo de pago)',
+    fr: 'ACTIVÉ (mode payant)',
+  },
+  'DESLIGADO (modo gratuito)': {
+    en: 'OFF (free mode)',
+    es: 'DESACTIVADO (modo gratuito)',
+    fr: 'DÉSACTIVÉ (mode gratuit)',
+  },
+  'Pagamento Global — Liga/Desliga': {
+    en: 'Global Payment — On/Off',
+    es: 'Pago Global — Activar/Desactivar',
+    fr: 'Paiement global — Activer/Désactiver',
+  },
+  'Checkout Stripe é a porta de entrada; cadastro público direto (formulário e FACEIT) fechado; login, recuperação e contas existentes seguem normais.':
+    {
+      en: 'Stripe Checkout is the way in; direct public sign-up (form and FACEIT) is closed; sign-in, recovery and existing accounts work as usual.',
+      es: 'Stripe Checkout es la puerta de entrada; el registro público directo (formulario y FACEIT) está cerrado; el inicio de sesión, la recuperación y las cuentas existentes siguen normales.',
+      fr: "Stripe Checkout est la porte d'entrée ; l'inscription publique directe (formulaire et FACEIT) est fermée ; la connexion, la récupération et les comptes existants restent normaux.",
+    },
+  'Sem checkout; cadastro público aberto; todas as plataformas liberam acesso pelo modo global gratuito, sem assinatura fictícia.':
+    {
+      en: 'No checkout; public sign-up open; every platform grants access through the global free mode, with no fake subscription.',
+      es: 'Sin checkout; registro público abierto; todas las plataformas dan acceso por el modo global gratuito, sin suscripción ficticia.',
+      fr: 'Pas de checkout ; inscription publique ouverte ; toutes les plateformes donnent accès via le mode gratuit global, sans abonnement fictif.',
+    },
+  'Novo estado': { en: 'New state', es: 'Nuevo estado', fr: 'Nouvel état' },
+  'Confirmo a troca do modo comercial de todas as plataformas GamePro.': {
+    en: 'I confirm the commercial mode change for every GamePro platform.',
+    es: 'Confirmo el cambio del modo comercial de todas las plataformas GamePro.',
+    fr: 'Je confirme le changement du mode commercial de toutes les plateformes GamePro.',
+  },
+  Aplicar: { en: 'Apply', es: 'Aplicar', fr: 'Appliquer' },
+  Plataforma: { en: 'Platform', es: 'Plataforma', fr: 'Plateforme' },
+  'Último aviso': { en: 'Last notice', es: 'Último aviso', fr: 'Dernier avis' },
+  'Nenhum aviso enviado ainda.': {
+    en: 'No notice sent yet.',
+    es: 'Ningún aviso enviado todavía.',
+    fr: "Aucun avis envoyé pour l'instant.",
+  },
+  'Reenviar estado às plataformas': {
+    en: 'Resend state to platforms',
+    es: 'Reenviar estado a las plataformas',
+    fr: "Renvoyer l'état aux plateformes",
+  },
+  Antes: { en: 'Before', es: 'Antes', fr: 'Avant' },
+  Depois: { en: 'After', es: 'Después', fr: 'Après' },
+  'Nenhuma troca registrada.': {
+    en: 'No change recorded.',
+    es: 'Ningún cambio registrado.',
+    fr: 'Aucun changement enregistré.',
+  },
+  'Escolha o estado, escreva a justificativa e confirme a troca.': {
+    en: 'Choose the state, write the justification and confirm the change.',
+    es: 'Elige el estado, escribe la justificación y confirma el cambio.',
+    fr: "Choisissez l'état, écrivez la justification et confirmez le changement.",
+  },
+  'Modo comercial trocado; {n} plataformas avisadas.': {
+    en: 'Commercial mode changed; {n} platforms notified.',
+    es: 'Modo comercial cambiado; {n} plataformas avisadas.',
+    fr: 'Mode commercial changé ; {n} plateformes averties.',
+  },
+  'Nada mudou: o modo já era esse.': {
+    en: 'Nothing changed: that was already the mode.',
+    es: 'Nada cambió: el modo ya era ese.',
+    fr: "Rien n'a changé : c'était déjà le mode.",
+  },
 };

@@ -1,3 +1,4 @@
+import { getPaymentMode } from './payment-mode.js';
 import { createHash } from 'node:crypto';
 import type { Db } from '../db/db.js';
 import type { Locale } from '../identity/users.js';
@@ -30,7 +31,10 @@ async function setting<T>(db: Db, key: 'trial_days' | 'checkout_open', fallback:
 
 export type CheckoutResult =
   | { ok: true; url: string }
-  | { ok: false; reason: 'unavailable' | 'invalid_price' | 'already_subscribed' | 'closed' };
+  | {
+      ok: false;
+      reason: 'unavailable' | 'invalid_price' | 'already_subscribed' | 'closed' | 'free_mode';
+    };
 
 /**
  * Cria uma Checkout Session **no servidor**. O preço vem só da lista fechada de preços à venda deste
@@ -49,6 +53,8 @@ export async function createCheckout(
 ): Promise<CheckoutResult> {
   if (!rt.stripe || rt.stripe.livemode !== rt.livemode) return { ok: false, reason: 'unavailable' };
   if (!(await setting(db, 'checkout_open', true))) return { ok: false, reason: 'closed' };
+  // Pagamento global desligado (modo gratuito): nenhuma sessão de checkout é criada.
+  if ((await getPaymentMode(db)) === 'free') return { ok: false, reason: 'free_mode' };
   const price = (await sellablePrices(db, rt.livemode)).find(
     (p) => p.stripe_price_id === input.priceId,
   );

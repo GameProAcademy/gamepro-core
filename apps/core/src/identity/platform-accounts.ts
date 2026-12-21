@@ -16,7 +16,9 @@ export type EventType =
   | 'account.deactivate'
   | 'account.reactivate'
   | 'account.delete'
-  | 'entitlements.update';
+  | 'entitlements.update'
+  /** Modo comercial global (Pagamento Global — Liga/Desliga); sem pessoa. */
+  | 'commercial.mode';
 export type PlatformStatus = 'provisioning' | 'active' | 'inactive' | 'deleting' | 'deleted';
 
 /** Plataformas com conta: as que têm client OIDC ativo com endereço de eventos. */
@@ -150,6 +152,7 @@ const FINAL_STATUS: Record<EventType, (result: string) => PlatformStatus | null>
   'account.update': () => null,
   // Direitos: só atualiza a foto na plataforma; o estado da conta não muda.
   'entitlements.update': () => null,
+  'commercial.mode': () => null,
   'account.provision': (r) =>
     r === 'created' || r === 'already_linked' ? 'active' : 'provisioning',
   'account.reactivate': (r) =>
@@ -186,7 +189,9 @@ export async function deliverDueEvents(
   );
   let delivered = 0;
   for (const ev of due) {
-    if (!ev.user_id || !ev.events_uri) {
+    // Aviso de plataforma (modo comercial global) não tem pessoa: vai com sub fixo do Core.
+    const platformWide = ev.type === 'commercial.mode';
+    if ((!ev.user_id && !platformWide) || !ev.events_uri) {
       await db.query(
         `update product_events set status = 'dead', last_error = 'sem destino' where id = $1`,
         [ev.id],
@@ -197,7 +202,7 @@ export async function deliverDueEvents(
     let error: string | null = null;
     try {
       const token = await signer.sign(ev.client_id, {
-        sub: ev.user_id,
+        sub: ev.user_id ?? 'gamepro-core',
         event: { type: ev.type, data: ev.data },
       });
       const res = await f(ev.events_uri, {
@@ -233,6 +238,7 @@ export async function deliverDueEvents(
               last_error = null where id = $1`,
       [ev.id],
     );
+    if (!ev.user_id) continue;
     await db.query(
       `update user_product_accounts
           set status = coalesce($3, status), last_result = $4,

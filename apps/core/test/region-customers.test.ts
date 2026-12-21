@@ -54,7 +54,7 @@ describe('eventos de cliente', () => {
     data: { object },
   });
   beforeAll(async () => {
-    h = await startHarness();
+    h = await startHarness({ paymentMode: 'paid' });
   });
   afterAll(async () => {
     await h.close();
@@ -155,7 +155,7 @@ describe('eventos de cliente', () => {
 describe('/subscribe por região', () => {
   let h: Harness;
   beforeAll(async () => {
-    h = await startHarness();
+    h = await startHarness({ paymentMode: 'paid' });
     const [plan] = await h.db.query<{ id: string }>(
       `select id from gamepro_plans where slug = 'passe'`,
     );
