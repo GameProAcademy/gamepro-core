@@ -2117,7 +2117,17 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
       es: 'Sin checkout; registro público abierto; todas las plataformas dan acceso por el modo global gratuito, sin suscripción ficticia.',
       fr: 'Pas de checkout ; inscription publique ouverte ; toutes les plateformes donnent accès via le mode gratuit global, sans abonnement fictif.',
     },
-  'Novo estado': { en: 'New state', es: 'Nuevo estado', fr: 'Nouvel état' },
+  'Agora está:': { en: 'Right now:', es: 'Ahora está:', fr: 'Actuellement :' },
+  'Desligar pagamento (ir para o modo gratuito)': {
+    en: 'Turn payment off (switch to free mode)',
+    es: 'Desactivar el pago (pasar al modo gratuito)',
+    fr: 'Désactiver le paiement (passer en mode gratuit)',
+  },
+  'Ligar pagamento (ir para o modo pago)': {
+    en: 'Turn payment on (switch to paid mode)',
+    es: 'Activar el pago (pasar al modo de pago)',
+    fr: 'Activer le paiement (passer en mode payant)',
+  },
   'Confirmo a troca do modo comercial de todas as plataformas GamePro.': {
     en: 'I confirm the commercial mode change for every GamePro platform.',
     es: 'Confirmo el cambio del modo comercial de todas las plataformas GamePro.',

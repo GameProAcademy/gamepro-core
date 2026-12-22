@@ -146,6 +146,40 @@ describe('Pagamento Global — Liga/Desliga', () => {
     expect(ok.status).toBe(303);
   });
 
+  it('chave ida e volta: gratuito → formulário em toda entrada; pago → planos em toda entrada', async () => {
+    // Segue os redirecionamentos como o navegador de um visitante novo.
+    const follow = async (start: string) => {
+      const b = new Browser(h.base);
+      let path = start;
+      for (let i = 0; i < 10; i++) {
+        const res = await b.request(path);
+        if (res.status !== 302 && res.status !== 303) return { path, html: await res.text() };
+        path = location(res);
+      }
+      throw new Error(`redirecionamento sem fim: ${start}`);
+    };
+    // Botão de cadastro da plataforma/landing (gp_mode), atalho do ID e link direto dos planos.
+    const app = authorizeUrl({
+      client_id: 'cs2pro-web',
+      code_challenge: pkcePair().challenge,
+      gp_mode: 'register',
+    });
+    for (const mode of ['free', 'paid', 'free', 'paid'] as const) {
+      await setPaymentMode(h.db, { mode, actor: admin, reason: 'teste de ida e volta da chave' });
+      for (const start of [app, '/register?lang=pt-BR', '/subscribe?lang=pt-BR']) {
+        const r = await follow(start);
+        if (mode === 'free') {
+          expect(r.html).toMatch(/action="\/interaction\/[^"]+\/register"/);
+          expect(r.html).not.toContain('data-subscribe-page');
+        } else {
+          expect(r.path).toContain('/subscribe?lang=');
+          expect(r.html).toContain('data-subscribe-page');
+          expect(r.html).not.toMatch(/action="\/interaction\/[^"]+\/register"/);
+        }
+      }
+    }
+  });
+
   it('modo gratuito: cadastro volta; checkout recusado no servidor; nada financeiro muda', async () => {
     const subsBefore = await h.db.query(`select count(*)::int as n from billing_subscriptions`);
     const r = await setPaymentMode(h.db, {

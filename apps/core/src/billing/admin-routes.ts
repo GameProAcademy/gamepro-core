@@ -3641,7 +3641,7 @@ ${detailHtml}`,
       m === 'paid' ? a('LIGADO (modo pago)') : a('DESLIGADO (modo gratuito)');
     const paymentCard = hudCard(
       a('Pagamento Global — Liga/Desliga'),
-      `<p data-payment-mode="${e(mode)}">${pill(modeLabel(mode), mode === 'paid' ? 'ok' : 'warn')}</p>
+      `<p data-payment-mode="${e(mode)}">${e(a('Agora está:'))} ${pill(modeLabel(mode), mode === 'paid' ? 'ok' : 'warn')}</p>
 <p class="hint">${e(
         mode === 'paid'
           ? a(
@@ -3654,21 +3654,11 @@ ${detailHtml}`,
 ${formGrid(
   s,
   `${BASE}/settings/payment-mode`,
-  `${field(
-    'pm-mode',
-    a('Novo estado'),
-    select(
-      'pm-mode',
-      'mode',
-      [
-        ['paid', modeLabel('paid')],
-        ['free', modeLabel('free')],
-      ],
-      mode === 'paid' ? 'free' : 'paid',
-    ),
-  )}${field('pm-reason', a('Justificativa'), '<input id="pm-reason" name="reason" required minlength="10" maxlength="500">', 'wide')}
+  `<input type="hidden" name="mode" value="${mode === 'paid' ? 'free' : 'paid'}">${field('pm-reason', a('Justificativa'), '<input id="pm-reason" name="reason" required minlength="10" maxlength="500">', 'wide')}
 <label class="check wide"><input type="checkbox" name="confirm" value="yes" required> <span>${e(a('Confirmo a troca do modo comercial de todas as plataformas GamePro.'))}</span></label>`,
-  a('Aplicar'),
+  mode === 'paid'
+    ? a('Desligar pagamento (ir para o modo gratuito)')
+    : a('Ligar pagamento (ir para o modo pago)'),
 )}
 ${table(
   [a('Plataforma'), a('Último aviso'), a('Erro')],
