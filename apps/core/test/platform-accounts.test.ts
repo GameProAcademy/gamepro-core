@@ -265,6 +265,15 @@ describe('Minhas plataformas', () => {
     await loginAndGetCode(h, b, { challenge: pkcePair().challenge, password: PASSWORD });
     const page = await (await b.request('/account/platforms?lang=en')).text();
     expect(page).toContain('data-platform="cs2pro" data-status="active"');
+    // Botão "Acessar": abre a plataforma (origem do initiate_login_uri) em nova guia.
+    await h.db.query(
+      `update oauth_clients set initiate_login_uri = 'https://insights.example/login' where client_id = 'cs2pro-web'`,
+    );
+    const withLaunch = await (await b.request('/account/platforms?lang=en')).text();
+    expect(withLaunch).toContain(
+      'href="https://insights.example/" target="_blank" rel="noopener noreferrer" data-launch="cs2pro"',
+    );
+    expect(withLaunch).toContain('>Open <span');
     const post = (path: string, body = '') =>
       b.request(path, {
         method: 'POST',
