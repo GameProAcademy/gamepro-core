@@ -16,8 +16,8 @@ export { ID_CSS } from '../ui/styles.js';
  * Versão (hash do conteúdo) no endereço do CSS e do JS: cada deploy que muda o arquivo muda a URL, então o
  * navegador nunca combina HTML novo com CSS/JS antigo guardado em cache.
  */
-const CSS_VERSION = createHash('sha256').update(ID_CSS).digest('hex').slice(0, 12);
-const JS_VERSION = createHash('sha256').update(ID_JS).digest('hex').slice(0, 12);
+export const CSS_VERSION = createHash('sha256').update(ID_CSS).digest('hex').slice(0, 12);
+export const JS_VERSION = createHash('sha256').update(ID_JS).digest('hex').slice(0, 12);
 
 const ENTITIES: Record<string, string> = {
   '&': '&amp;',
@@ -41,6 +41,7 @@ function document(
   content: string,
   variant?: 'app',
   refreshTo?: string,
+  refreshSeconds = 3,
 ): string {
   return `<!doctype html>
 <html lang="${escapeHtml(lang)}">
@@ -50,7 +51,7 @@ function document(
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0f14">
-${refreshTo ? `<meta http-equiv="refresh" content="3;url=${escapeHtml(refreshTo)}">` : ''}
+${refreshTo ? `<meta http-equiv="refresh" content="${refreshSeconds};url=${escapeHtml(refreshTo)}">` : ''}
 <title>${escapeHtml(title === 'GamePro ID' ? title : `${title} · GamePro ID`)}</title>
 <link rel="preload" href="/assets/fonts/chakra-petch-700-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/id.css?v=${CSS_VERSION}">
@@ -202,6 +203,8 @@ export function statePage(opts: {
   actions?: string;
   /** Volta sozinha para a plataforma de origem em 3 s (também há o botão). */
   returnTo?: { name: string; url: string } | null;
+  /** Segue sozinha para outro endereço do próprio ID depois de alguns segundos (o botão vem em actions). */
+  redirect?: { url: string; seconds: number };
 }): string {
   const detail = opts.detail ? `<p class="hint"><code>${escapeHtml(opts.detail)}</code></p>` : '';
   const lead = opts.lead ? `<p class="hero-lead">${escapeHtml(opts.lead)}</p>` : '';
@@ -220,7 +223,8 @@ export function statePage(opts: {
 </main>
 ${footer(opts.locale)}`,
     undefined,
-    opts.returnTo?.url,
+    opts.returnTo?.url ?? opts.redirect?.url,
+    opts.returnTo ? 3 : (opts.redirect?.seconds ?? 3),
   );
 }
 

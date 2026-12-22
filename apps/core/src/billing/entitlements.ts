@@ -175,7 +175,20 @@ export async function effectiveEntitlements(
        from entitlement_grants g join users u on u.id = g.user_id and u.status = 'active'
       where g.user_id = $1 and g.status in ('active', 'grace')
         and g.starts_at <= now() and ($2::text is null or g.app_key = $2)
-      order by g.app_key, g.entitlement_key`,
+     union all
+     -- Conta admin (super_admin ativo): acesso eterno a todos os produtos e direitos do catálogo,
+     -- sem prazo, ciclo ou pagamento. Não depende de grant (nada para expirar ou revogar).
+     select k.app_key, k.entitlement_key, 'active', 'admin', null
+       from (select a.app_key, 'all_access' as entitlement_key from billing_applications a where a.active
+             union
+             select e.app_key, e.entitlement_key from gamepro_plan_entitlements e
+               join gamepro_plans p on p.id = e.plan_id and p.status = 'active'
+               join billing_applications a on a.app_key = e.app_key and a.active
+              where e.active) k
+      where ($2::text is null or k.app_key = $2)
+        and exists (select 1 from admin_role_assignments r join users u on u.id = r.user_id and u.status = 'active'
+                     where r.user_id = $1 and r.role = 'super_admin' and r.revoked_at is null)
+      order by 1, 2`,
     [userId, appKey ?? null],
   );
   const merged = new Map<string, EffectiveEntitlement>();

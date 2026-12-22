@@ -9,13 +9,21 @@ import { bt, type BillingKey } from '../i18n/billing-messages.js';
 import { pageLocale } from '../i18n/page-locale.js';
 import { consumeToken, peekToken } from '../identity/tokens.js';
 import { findUserById, type Locale, type UserRecord } from '../identity/users.js';
-import { accountPage, alertBox, escapeHtml, hudHead } from '../interaction/html.js';
+import {
+  accountPage,
+  alertBox,
+  CSS_VERSION,
+  escapeHtml,
+  hudHead,
+  JS_VERSION,
+} from '../interaction/html.js';
 import { audit } from '../lib/audit.js';
 import { sameOriginRequest } from '../lib/same-origin.js';
 import { formatMoney } from '../mail/billing-templates.js';
 import { formatDate } from '../mail/templates.js';
 import { sellablePrices } from './catalog.js';
-import { marketForCountry, referenceCountry, type Market } from './region.js';
+import { MARKETS, marketForCountry, referenceCountry, type Market } from './region.js';
+import { planOffers, subscribePageHtml } from './subscribe-page.js';
 import { visitorCountry } from '../i18n/geo-locale.js';
 import {
   createCheckout,
@@ -755,7 +763,12 @@ ${faq}`;
   app.get('/subscribe', async (req, reply) => {
     const s = await sessionUser(provider, db, req, reply);
     const locale = localeOf(req, s?.user);
-    if (s) return reply.redirect(`/account/subscription?lang=${encodeURIComponent(locale)}`, 303);
+    // Com Passe vigente (ativo ou em carência), a conta gerencia tudo no painel. Sem Passe (fim da carência,
+    // cancelamento, liberação encerrada), a conta vê os planos aqui e a compra fica nela.
+    if (s && (await effectiveEntitlements(db, s.user.id)).length)
+      return reply.redirect(`/account/subscription?lang=${encodeURIComponent(locale)}`, 303);
+    if (s && (await getPaymentMode(db)) === 'free')
+      return reply.redirect(`/account/subscription?lang=${encodeURIComponent(locale)}`, 303);
     if ((await getPaymentMode(db)) === 'free') {
       // Modo gratuito: sem checkout; a conta é criada pelo cadastro do GamePro ID.
       return send(
@@ -769,11 +782,24 @@ ${faq}`;
         ),
       );
     }
-    const body = `<div class="panel-head"><span class="eyebrow">GamePro</span><h1>${tr(locale, 'plans')}</h1></div>
-<p class="hint">${tr(locale, 'guestLead')}</p>
-${await plansHtml(locale, '/subscribe', await marketFor(req, null))}
-<a class="btn btn-ghost" href="/account/login?lang=${encodeURIComponent(locale)}">${tr(locale, 'signInToSubscribe')}</a>`;
-    return send(reply, 200, page(locale, body));
+    // Página pública de planos (uma dobra, cards lado a lado). ?region=XX troca o mercado mostrado.
+    const q = req.query as { region?: unknown };
+    const asked = typeof q.region === 'string' ? q.region.toUpperCase() : '';
+    const market = (MARKETS as readonly string[]).includes(asked)
+      ? (asked as Market)
+      : await marketFor(req, s?.user ?? null);
+    return send(
+      reply,
+      200,
+      subscribePageHtml({
+        locale,
+        market,
+        offers: await planOffers(db, rt.livemode),
+        signedInEmail: s?.user.email ?? null,
+        cssHref: `/assets/id.css?v=${CSS_VERSION}`,
+        jsHref: `/assets/id.js?v=${JS_VERSION}`,
+      }),
+    );
   });
 
   app.post(

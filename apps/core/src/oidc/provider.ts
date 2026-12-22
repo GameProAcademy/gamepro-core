@@ -7,6 +7,7 @@ import Provider, {
 import type { Db } from '../db/db.js';
 import { loopbackRedirectsAllowed, type Env } from '../env.js';
 import { findUserById } from '../identity/users.js';
+import { paidAccessBlocked } from '../billing/access-gate.js';
 import { appAccessFor } from '../identity/app-access.js';
 import { avatarEtag, avatarUrl } from '../identity/avatar.js';
 import type { SecretBox } from '../lib/secret-box.js';
@@ -93,6 +94,8 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
       if (!accountId || !client) return undefined;
       const app = String(client.metadata().gamepro_application ?? '');
       if (!(await appAccessFor(db, accountId, app)).allowed) return undefined;
+      // Modo pago sem Passe vigente: sem grant reaproveitado → a interação mostra o motivo e leva a /subscribe.
+      if (await paidAccessBlocked(db, accountId, app)) return undefined;
       const grantId =
         ctx.oidc.result?.consent?.grantId ?? ctx.oidc.session?.grantIdFor(client.clientId);
       return grantId ? ctx.oidc.provider.Grant.find(grantId) : undefined;
@@ -171,6 +174,8 @@ export function createProvider(env: Env, db: Db, box: SecretBox): Provider {
       if (client && (route === 'token' || route === 'userinfo')) {
         const app = String(client.metadata().gamepro_application ?? '');
         if (!(await appAccessFor(db, user.id, app)).allowed) return undefined;
+        // Fim da carência: refresh e userinfo do produto pago param na hora.
+        if (await paidAccessBlocked(db, user.id, app)) return undefined;
       }
       const etag = await avatarEtag(db, user.id);
       return {

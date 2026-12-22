@@ -30,6 +30,7 @@ import {
 } from '../identity/faceit.js';
 import type { LegacyVerifier } from '../identity/legacy-auth.js';
 import { appAccessFor } from '../identity/app-access.js';
+import { accessEndedReason, accessEndedText, paidAccessBlocked } from '../billing/access-gate.js';
 import {
   createMfaChallenge,
   MFA_CODE_TTL_MINUTES,
@@ -268,6 +269,46 @@ export function registerInteractionRoutes(
         error: 'access_denied',
         error_description: 'product access not enabled for this account',
       });
+    }
+    // Pagamento Global ligado e sem Passe vigente para este produto (fim da carência, cancelamento, liberação
+    // encerrada ou conta sem plano): nenhum code; a pessoa vê o motivo e segue para a página de planos.
+    // A sessão do GamePro ID fica aberta, então a compra em /subscribe fica na conta dela.
+    if (await paidAccessBlocked(db, accountId, appKey)) {
+      const reason = await accessEndedReason(db, accountId);
+      await audit(db, {
+        actorUserId: accountId,
+        actorType: 'user',
+        action: 'auth.paid_access',
+        targetType: 'application',
+        targetId: appKey,
+        outcome: 'denied',
+        ip: req.ip,
+        userAgent: req.headers['user-agent'] ?? null,
+        metadata: { client_id: clientId, reason },
+      });
+      const ui = interaction.params.ui_locales;
+      const user = await findUserById(db, accountId);
+      const locale = resolveLocale(
+        typeof ui === 'string' ? ui : undefined,
+        user?.preferred_locale,
+        req.headers['accept-language'],
+      );
+      const txt = accessEndedText(locale, reason);
+      const url = `/subscribe?lang=${encodeURIComponent(locale)}&from=${encodeURIComponent(appKey)}`;
+      return reply
+        .code(200)
+        .type('text/html')
+        .header('cache-control', 'no-store')
+        .send(
+          statePage({
+            locale,
+            kind: 'info',
+            heading: txt.heading,
+            lead: txt.lead,
+            actions: `<p class="hint" role="status" data-access-ended="${reason}">${escapeHtml(txt.redirect)}</p><div class="state-actions"><a class="btn" href="${escapeHtml(url)}" data-subscribe-redirect>${escapeHtml(txt.cta)}</a></div>`,
+            redirect: { url, seconds: 8 },
+          }),
+        );
     }
     const details = interaction.prompt.details as {
       missingOIDCScope?: string[];

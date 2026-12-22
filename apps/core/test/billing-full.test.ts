@@ -22,7 +22,7 @@ import {
   authorizeUrl,
   Browser,
   location,
-  loginAndGetCode,
+  loginSession,
   PASSWORD,
   pkcePair,
   REDIRECT,
@@ -219,12 +219,16 @@ async function mfaLogin(email: string): Promise<Browser> {
   const mail = await lastMail(email, 'mfa_code');
   const m = /\b(\d{3}) (\d{3})\b/.exec(mail?.text_body ?? '');
   let next = location(await b.post(`/interaction/${uid}/mfa`, { code: `${m?.[1]}${m?.[2]}` }));
-  for (let i = 0; i < 8 && !next.startsWith(REDIRECT); i++) next = location(await b.request(next));
+  for (let i = 0; i < 8 && !next.startsWith(REDIRECT); i++) {
+    const r = await b.request(next);
+    if (r.status !== 303) break;
+    next = location(r);
+  }
   return b;
 }
 async function plainBrowser(email: string): Promise<Browser> {
   const b = new Browser(h.base);
-  await loginAndGetCode(h, b, { challenge: pkcePair().challenge, email });
+  await loginSession(h, b, { email });
   return b;
 }
 async function csrfOf(b: Browser, path: string): Promise<string> {
@@ -482,11 +486,7 @@ describe('catálogo, checkout, portal e conta automática', () => {
         .status,
     ).toBe(200);
     const b = new Browser(h.base);
-    await loginAndGetCode(h, b, {
-      challenge: pkcePair().challenge,
-      email: 'nuevo@example.com',
-      password: 'nova senha segura 123',
-    });
+    await loginSession(h, b, { email: 'nuevo@example.com', password: 'nova senha segura 123' });
     const page = await (await b.request('/account/subscription')).text();
     expect(page).toContain('CS2 INSIGHTS');
     expect(await lastMail('nuevo@example.com', 'billing_subscription_started')).toBeDefined();

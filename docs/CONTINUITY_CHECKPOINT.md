@@ -3,6 +3,21 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Atualização 21/12/2026 (Missão 4.0, pedidos do dono das 21:35 BRT)
+
+- **Modo pago ligado em produção** desde 22/12 00:11 UTC (Admin → Pagamento Global). `BILLING_LEGACY_EMAILS=true`
+  no `core-production` (22/12 00:35 UTC, aprovado pelo dono): os 7 assinantes importados recebem os avisos de cobrança.
+- **Portão de acesso pago no login** (`billing/access-gate.ts`): modo pago + produto do catálogo + sem direito vigente
+  → sem code; página com o motivo (pagamento, cancelamento, liberação encerrada, sem plano) e ida automática (8 s)
+  para `/subscribe`. Carência continua entrando (popup + bloqueio de demos nos apps). Refresh/userinfo também param.
+- **Conta admin (super_admin)**: acesso eterno a todo o catálogo sem grant (`effectiveEntitlements` fonte `admin`);
+  não pode ser bloqueada, perder acesso por produto, ter ciclo/pausa/revogação na liberação manual, nem desativar/
+  excluir contas de plataforma. Não existe rota de troca de e-mail no Core.
+- **`/subscribe` nova** (`billing/subscribe-page.ts`, `ui/subscribe-styles.ts`): uma dobra sem rolagem, sem menu
+  lateral, cards Mensal/Anual lado a lado (Anual pré-selecionado, “Melhor valor”), alternador só com CSS, 5 idiomas,
+  região por `?region=`. Conta logada sem Passe vê a página com a compra na própria conta.
+- Landing pages / Payment Links e WordPress: **não tocar** (missão especial futura).
+
 ## Estado atual (2026-12-15)
 
 - **Infraestrutura de bancos (15/12/2026, missão de migração; relatório `docs/INFRASTRUCTURE_MIGRATION_FINAL_REPORT.md`,

@@ -2913,6 +2913,28 @@ ${hudCard(
       if (!until || Number.isNaN(until.getTime()) || until.getTime() <= Date.now())
         return back(reply, '/legacy-access', { err: a('Data final inválida.') });
     }
+    // Conta admin: acesso eterno e protegido — sem ciclo, pausa, revogação ou negação.
+    const [rv] = await db.query<{ user_id: string }>(
+      'select user_id from billing_access_reviews where id = $1',
+      [id.data],
+    );
+    if (
+      rv &&
+      (decision.data !== 'granted' || (cycle.success && cycle.data !== 'unlimited')) &&
+      (await rolesOf(db, rv.user_id)).includes('super_admin')
+    ) {
+      await adminAudit(
+        g.session,
+        req,
+        `billing.legacy_access.${decision.data}`,
+        { type: 'user', id: rv.user_id },
+        'denied',
+        { review: id.data, reason: 'admin_protected' },
+      );
+      return back(reply, `/legacy-access/${id.data}`, {
+        err: a('Conta de administrador: protegida, não pode ser bloqueada nem perder acesso.'),
+      });
+    }
     const r = await db.transaction((tx) =>
       decideLegacyAccess(tx, {
         reviewId: id.data,
