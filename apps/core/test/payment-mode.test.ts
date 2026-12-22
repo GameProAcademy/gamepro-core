@@ -124,9 +124,12 @@ describe('Pagamento Global — Liga/Desliga', () => {
       reason: 'garantir modo pago no teste',
     });
     const { browser, uid, loc } = await openInteraction();
-    const page = await (await browser.request(`${loc}?mode=register`)).text();
-    expect(page).toContain('data-registration-closed');
-    expect(page).not.toContain(`/interaction/${uid}/register"`);
+    // Cadastro pedido pela landing page: direto para os planos, no idioma, sem tela intermediária.
+    const reg = await browser.request(`${loc}?mode=register`, {
+      headers: { 'accept-language': 'es' },
+    });
+    expect(reg.status).toBe(303);
+    expect(location(reg)).toBe('/subscribe?lang=es');
     const login = await (await browser.request(loc)).text();
     expect(login).toContain('data-subscribe-cta');
     expect(login).toContain(`action="/interaction/${uid}/login"`);

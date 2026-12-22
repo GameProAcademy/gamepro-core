@@ -16,6 +16,8 @@
 - **`/subscribe` nova** (`billing/subscribe-page.ts`, `ui/subscribe-styles.ts`): uma dobra sem rolagem, sem menu
   lateral, cards Mensal/Anual lado a lado (Anual pré-selecionado, “Melhor valor”), alternador só com CSS, 5 idiomas,
   região por `?region=`. Conta logada sem Passe vê a página com a compra na própria conta.
+- **Cadastro no modo pago** (`/interaction/:uid?mode=register`) vai direto para `/subscribe?lang=…`, sem tela no meio.
+  `/subscribe` usa o mesmo `languageSelector` da página inicial; no celular, “Já tenho GamePro ID” fica sob a região.
 - Landing pages / Payment Links e WordPress: **não tocar** (missão especial futura).
 
 ## Estado atual (2026-12-15)

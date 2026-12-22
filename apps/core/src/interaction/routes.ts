@@ -375,11 +375,17 @@ export function registerInteractionRoutes(
       });
     }
     const mode: Mode = (req.query as { mode?: string }).mode === 'register' ? 'register' : 'login';
-    await getPaymentMode(db);
+    const paymentMode = await getPaymentMode(db);
     // Login pedido por uma plataforma: guarda qual, para voltar a ela se o caminho se perder.
     const clientId = String(interaction.params.client_id ?? '');
     if (clientId && clientId !== ACCOUNT_CLIENT_ID) {
       reply.header('set-cookie', returnCookie(clientId, limits.production ?? false));
+    }
+    // Modo pago: conta nova nasce no checkout, então o cadastro vai direto para os planos, sem tela no meio.
+    if (mode === 'register' && paymentMode === 'paid') {
+      return reply
+        .header('cache-control', 'no-store')
+        .redirect(`/subscribe?lang=${encodeURIComponent(localeOf(req, interaction))}`, 303);
     }
     return reply
       .type('text/html')
