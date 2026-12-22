@@ -17,8 +17,7 @@ import { renderBillingEmail } from '../src/mail/billing-templates.js';
 import {
   Browser,
   location,
-  loginAndGetCode,
-  pkcePair,
+  loginSession,
   seedPublicClient,
   seedUser,
   startHarness,
@@ -159,7 +158,7 @@ async function mails(email: string, template: string) {
 }
 async function browserFor(email: string): Promise<Browser> {
   const b = new Browser(h.base);
-  await loginAndGetCode(h, b, { challenge: pkcePair().challenge, email });
+  await loginSession(h, b, { email });
   return b;
 }
 async function linkUser(email: string, customer: string, subscription: Record<string, unknown>) {
@@ -537,8 +536,17 @@ describe('planos à venda', () => {
          from billing_prices pr where pr.stripe_product_id = $1 on conflict do nothing`,
       [TEST_MODE_PASS_PRODUCT],
     );
-    const html = await (await new Browser(h.base).request('/subscribe?lang=pt-BR')).text();
-    expect(html).toContain('Euro / Europa');
-    expect(html.match(/economize (\d+)%/g)).toEqual(['economize 16%']);
+    // Página pública: só preço com mercado inequívoco (explícito ou pelo rótulo da Stripe) aparece; USD sem
+    // rótulo fica fora (não dá para saber se é EUA ou LATAM) e a economia mostrada é a do mercado certo.
+    const html = await (
+      await new Browser(h.base).request('/subscribe?lang=pt-BR&region=EU')
+    ).text();
+    expect(html).toContain('data-market="EU"');
+    expect(html).toContain('value="price_eurY"');
+    expect(html).not.toContain('price_usdUsY');
+    expect(html).not.toContain('price_usdLaY');
+    const pcts = html.match(/economize (\d+)%/g) ?? [];
+    expect(pcts.length).toBeGreaterThan(0);
+    expect(new Set(pcts)).toEqual(new Set(['economize 16%']));
   });
 });

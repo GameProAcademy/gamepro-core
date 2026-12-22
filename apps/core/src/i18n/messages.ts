@@ -2,6 +2,8 @@ import type { Locale } from '../identity/users.js';
 import { LOCALES } from '../identity/users.js';
 
 const pt_BR = {
+  platformAdminProtected:
+    'Conta de administrador: o acesso às plataformas é permanente e protegido. Ela não pode ser desativada nem excluída.',
   faceitRegisterTitle: 'Criar conta com FACEIT',
   faceitRegisterLead:
     'Sua conta FACEIT tem o e-mail {email} confirmado. Confira o apelido e aceite os Termos para criar o seu GamePro ID: você entra pela FACEIT e pode criar uma senha depois.',
@@ -243,6 +245,8 @@ type Messages = typeof pt_BR;
 
 const pt_PT: Messages = {
   ...pt_BR,
+  platformAdminProtected:
+    'Conta de administrador: o acesso às plataformas é permanente e protegido. Não pode ser desativada nem eliminada.',
   faceitRegisterTitle: 'Criar conta com FACEIT',
   faceitRegisterLead:
     'A sua conta FACEIT tem o e-mail {email} confirmado. Confirme a alcunha e aceite os Termos para criar o seu GamePro ID: entra pela FACEIT e pode criar uma palavra-passe depois.',
@@ -451,6 +455,8 @@ const pt_PT: Messages = {
 };
 
 const en: Messages = {
+  platformAdminProtected:
+    'Administrator account: platform access is permanent and protected. It cannot be deactivated or deleted.',
   faceitRegisterTitle: 'Create account with FACEIT',
   faceitRegisterLead:
     'Your FACEIT account has the confirmed e-mail {email}. Check your nickname and accept the Terms to create your GamePro ID: you sign in with FACEIT and can set a password later.',
@@ -690,6 +696,8 @@ const en: Messages = {
 };
 
 const es: Messages = {
+  platformAdminProtected:
+    'Cuenta de administrador: el acceso a las plataformas es permanente y protegido. No se puede desactivar ni eliminar.',
   faceitRegisterTitle: 'Crear cuenta con FACEIT',
   faceitRegisterLead:
     'Tu cuenta de FACEIT tiene el correo {email} confirmado. Revisa tu apodo y acepta los Términos para crear tu GamePro ID: entras con FACEIT y puedes crear una contraseña después.',
@@ -932,6 +940,8 @@ const es: Messages = {
 };
 
 const fr: Messages = {
+  platformAdminProtected:
+    'Compte administrateur : l’accès aux plateformes est permanent et protégé. Il ne peut être ni désactivé ni supprimé.',
   faceitRegisterTitle: 'Créer un compte avec FACEIT',
   faceitRegisterLead:
     "Votre compte FACEIT a l'e-mail confirmé {email}. Vérifiez votre pseudo et acceptez les Conditions pour créer votre GamePro ID : vous vous connectez avec FACEIT et pourrez définir un mot de passe plus tard.",

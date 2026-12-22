@@ -13,6 +13,7 @@ import {
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { LOCALE_COOKIE, safeNext } from '../lib/request-context.js';
 import { registerViewer } from '../admin/viewer.js';
+import { rolesOf } from '../billing/rbac.js';
 import { isCountry } from '../i18n/countries.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
@@ -577,6 +578,7 @@ ${hudCard(
     reactivated: { kind: 'success', key: 'platformReactivatedOk' },
     deleting: { kind: 'success', key: 'platformDeletingOk' },
     confirm: { kind: 'error', key: 'platformDeleteConfirm' },
+    admin_protected: { kind: 'error', key: 'platformAdminProtected' },
   };
   const statusBadge = (locale: Locale, status: PlatformStatus | null) => {
     const map: Record<string, [string, MessageKey]> = {
@@ -594,14 +596,16 @@ ${hudCard(
     locale: Locale,
     rows: PlatformAccount[],
     notice?: { kind: 'error' | 'success'; key: MessageKey },
+    adminAccount = false,
   ): string {
     const tr = (k: MessageKey) => escapeHtml(t(locale, k));
     const q = `?lang=${encodeURIComponent(locale)}`;
     const cards = rows
       .map((r) => {
         const st = r.status;
-        const actions =
-          st === 'active' || st === 'provisioning'
+        const actions = adminAccount
+          ? `<p class="hint" data-admin-protected>${tr('platformAdminProtected')}</p>`
+          : st === 'active' || st === 'provisioning'
             ? `<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/deactivate${q}"><button class="btn btn-ghost" type="submit">${tr('platformDeactivate')}</button></form>
 <details class="danger-zone"><summary>${tr('platformDelete')}</summary>
 <form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/delete${q}">
@@ -640,10 +644,16 @@ ${cards || `<p class="empty-state">${tr('platformsNone')}</p>`}`;
     const code = (req.query as { done?: unknown }).done;
     const notice = typeof code === 'string' ? PLATFORM_NOTICES[code] : undefined;
     const rows = await listPlatformAccounts(db, user.id);
+    const adminAccount = (await rolesOf(db, user.id)).includes('super_admin');
     return send(
       reply,
       200,
-      page(locale, 'platforms', t(locale, 'platformsTitle'), platforms(locale, rows, notice)),
+      page(
+        locale,
+        'platforms',
+        t(locale, 'platformsTitle'),
+        platforms(locale, rows, notice, adminAccount),
+      ),
     );
   });
 
@@ -662,6 +672,21 @@ ${cards || `<p class="empty-state">${tr('platformsNone')}</p>`}`;
       const current = rows.find((r) => r.app_key === appKey);
       if (!action.success || !current || !opts.platformEvent) return reply.code(404).send();
       const lang = `lang=${encodeURIComponent(localeFor(req, user))}`;
+      // Conta admin: acesso eterno e protegido — nunca desativa nem exclui conta de plataforma.
+      if (action.data !== 'reactivate' && (await rolesOf(db, user.id)).includes('super_admin')) {
+        await audit(db, {
+          actorUserId: user.id,
+          actorType: 'user',
+          action: `account.platform_${action.data}`,
+          targetType: 'application',
+          targetId: appKey,
+          outcome: 'denied',
+          ip: req.ip,
+          userAgent: req.headers['user-agent'] ?? null,
+          metadata: { reason: 'admin_protected' },
+        });
+        return reply.redirect(`/account/platforms?done=admin_protected&${lang}`, 303);
+      }
       if (
         action.data === 'delete' &&
         (req.body as { confirm?: unknown } | undefined)?.confirm !== 'yes'

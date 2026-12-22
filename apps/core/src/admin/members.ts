@@ -808,6 +808,7 @@ ${hudCard(
     const self = u.id === s.user.id;
     const protectedTarget = Boolean(extra?.roles) && !s.roles.includes('super_admin');
     const canAct = manage && !self && !protectedTarget;
+    const adminTarget = (extra?.roles ?? '').split(', ').includes('super_admin');
     const act = (
       path: string,
       label: string,
@@ -842,6 +843,7 @@ ${
 }
 ${self ? alertBox('info', a('Esta é a sua conta: ações administrativas sobre ela ficam desativadas.')) : ''}
 ${protectedTarget ? alertBox('info', a('Membro da equipe: só um super administrador pode agir sobre esta conta.')) : ''}
+${adminTarget ? alertBox('info', a('Conta de administrador: acesso eterno e protegido, sem prazo nem pagamento. Não pode ser bloqueada nem excluída, e o e-mail não é alterado.')) : ''}
 ${statTiles([
   { icon: 'target', label: a('Status'), value: statusBadge(u.status), tone: blocked ? 't' : 'ok' },
   {
@@ -883,9 +885,11 @@ ${
         canAct
           ? `<div class="action-grid">
   ${
-    blocked
-      ? act('unblock', a('Desbloquear conta'), 'btn')
-      : `<form class="block-form" method="post" action="${BASE}/members/${e(u.public_id)}/block" data-confirm="${e(a('Bloquear {name}? A pessoa perde o acesso na hora.', { name: u.display_name }))}">${hidden(s)}<div class="field"><label for="reason">${a('Motivo do bloqueio')}</label><textarea id="reason" name="reason" required maxlength="500" placeholder="${a('Ex.: chargeback, abuso, pedido do titular')}"></textarea></div><button class="btn btn-danger" type="submit">${a('Bloquear conta')}</button></form>`
+    adminTarget
+      ? ''
+      : blocked
+        ? act('unblock', a('Desbloquear conta'), 'btn')
+        : `<form class="block-form" method="post" action="${BASE}/members/${e(u.public_id)}/block" data-confirm="${e(a('Bloquear {name}? A pessoa perde o acesso na hora.', { name: u.display_name }))}">${hidden(s)}<div class="field"><label for="reason">${a('Motivo do bloqueio')}</label><textarea id="reason" name="reason" required maxlength="500" placeholder="${a('Ex.: chargeback, abuso, pedido do titular')}"></textarea></div><button class="btn btn-danger" type="submit">${a('Bloquear conta')}</button></form>`
   }
   ${act('revoke-sessions', a('Encerrar sessões ({n})', { n: sessions.length }), 'btn btn-ghost', a('Encerrar todas as sessões e tokens deste membro?'))}
   ${act('send-reset', a('Enviar redefinição de senha'))}
@@ -1315,6 +1319,9 @@ ${hudCard(a('Novo client'), form, { icon: 'bolt' })}`;
     req: FastifyRequest;
   }) => Promise<{ ok?: string; err?: string }>;
 
+  /** Ações que nunca valem para a conta admin (acesso eterno protegido). */
+  const ADMIN_LOCKED_ACTIONS = new Set(['block', 'app-access']);
+
   function action(path: string, perm: Permission, handler: Handler, allowSelfAndStaff = false) {
     app.post(
       `${BASE}/members/:pid/${path}`,
@@ -1340,6 +1347,15 @@ ${hudCard(a('Novo client'), form, { icon: 'bolt' })}`;
               err: a('Só um super administrador pode agir sobre membros da equipe.'),
             });
           }
+        }
+        // Conta admin (super_admin): acesso eterno e protegido — ninguém bloqueia nem tira acesso dela.
+        if (ADMIN_LOCKED_ACTIONS.has(path) && roles.includes('super_admin')) {
+          await adminAudit(g.s, req, `admin.member.${path}`, u.id, 'denied', {
+            reason: 'admin_protected',
+          });
+          return back(reply, `${BASE}/members/${u.public_id}`, {
+            err: a('Conta de administrador: protegida, não pode ser bloqueada nem perder acesso.'),
+          });
         }
         const result = await handler({ s: g.s, u, body: g.body, req });
         return back(reply, `${BASE}/members/${u.public_id}`, result);
@@ -1546,8 +1562,12 @@ ${hudCard(a('Novo client'), form, { icon: 'bolt' })}`;
       let skipped = 0;
       for (const u of targets) {
         const roles = await rolesOf(db, u.id);
-        // Mesmas regras da ficha: nunca a própria conta; equipe só com super_admin.
-        if (u.id === g.s.user.id || (roles.length && !superAdmin)) {
+        // Mesmas regras da ficha: nunca a própria conta; equipe só com super_admin; conta admin nunca.
+        if (
+          u.id === g.s.user.id ||
+          (roles.length && !superAdmin) ||
+          roles.includes('super_admin')
+        ) {
           skipped++;
           continue;
         }

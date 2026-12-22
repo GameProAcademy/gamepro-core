@@ -217,6 +217,20 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     es: 'Esta es tu cuenta: las acciones administrativas sobre ella están desactivadas.',
     fr: "C'est votre compte : les actions d'administration y sont désactivées.",
   },
+  'Conta de administrador: acesso eterno e protegido, sem prazo nem pagamento. Não pode ser bloqueada nem excluída, e o e-mail não é alterado.':
+    {
+      en: 'Administrator account: permanent, protected access with no expiry or payment. It cannot be blocked or deleted, and its email is not changed.',
+      es: 'Cuenta de administrador: acceso eterno y protegido, sin plazo ni pago. No se puede bloquear ni eliminar, y el correo no se cambia.',
+      fr: "Compte administrateur : accès permanent et protégé, sans échéance ni paiement. Il ne peut être ni bloqué ni supprimé, et son e-mail n'est pas modifié.",
+      'pt-PT':
+        'Conta de administrador: acesso eterno e protegido, sem prazo nem pagamento. Não pode ser bloqueada nem eliminada, e o e-mail não é alterado.',
+    },
+  'Conta de administrador: protegida, não pode ser bloqueada nem perder acesso.': {
+    en: 'Administrator account: protected, it cannot be blocked or lose access.',
+    es: 'Cuenta de administrador: protegida, no se puede bloquear ni perder el acceso.',
+    fr: "Compte administrateur : protégé, il ne peut être ni bloqué ni perdre l'accès.",
+    'pt-PT': 'Conta de administrador: protegida, não pode ser bloqueada nem perder o acesso.',
+  },
   'Membro da equipe: só um super administrador pode agir sobre esta conta.': {
     en: 'Staff member: only a super administrator can act on this account.',
     es: 'Miembro del equipo: solo un superadministrador puede actuar sobre esta cuenta.',

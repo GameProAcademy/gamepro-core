@@ -195,7 +195,8 @@ describe('/subscribe por região', () => {
     expect(r.market).toBe('LATAM');
     expect(r.first).toContain('price_laM');
     expect(r.first).not.toContain('price_usM');
-    expect(r.html).toContain('price_usM');
+    // O outro mercado fica a um clique (link da região), sem misturar preços na mesma tela.
+    expect(r.html).toContain('region=US');
   });
   it('visitante dos EUA vê o preço dos EUA primeiro', async () => {
     const r = await featured('US');

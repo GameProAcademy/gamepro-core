@@ -222,6 +222,37 @@ export async function loginAndGetCode(
   return { code, state: url.searchParams.get('state') };
 }
 
+/**
+ * Entra no GamePro ID e para quando a sessão central existe — volte o app com code (Passe vigente) ou pare no
+ * portão de acesso pago (200 com o motivo e a ida para /subscribe). Para testes que só precisam da sessão do ID.
+ */
+export async function loginSession(
+  h: Harness,
+  browser: Browser,
+  opts: { email: string; password?: string; clientId?: string },
+): Promise<void> {
+  let res = await browser.request(
+    authorizeUrl({
+      client_id: opts.clientId ?? 'cs2pro-web',
+      code_challenge: pkcePair().challenge,
+    }),
+  );
+  let loc = location(res);
+  const uid = new URL(loc, h.base).pathname.split('/')[2] ?? '';
+  await browser.request(loc);
+  res = await browser.post(`/interaction/${uid}/login`, {
+    email: opts.email,
+    password: opts.password ?? PASSWORD,
+  });
+  if (res.status !== 303) throw new Error(`login ${res.status}`);
+  loc = location(res);
+  for (let i = 0; i < 6 && !loc.startsWith(REDIRECT); i++) {
+    res = await browser.request(loc);
+    if (res.status !== 303) return;
+    loc = location(res);
+  }
+}
+
 export async function tokenRequest(h: Harness, body: Record<string, string>): Promise<Response> {
   return fetch(`${h.base}/oauth/token`, {
     method: 'POST',
