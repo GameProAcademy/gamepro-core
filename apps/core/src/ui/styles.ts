@@ -150,7 +150,13 @@ const SHELL = `
 .pw-reveal svg{width:18px;height:18px}
 .pw-reveal .eye-off,.pw-reveal[aria-pressed="true"] .eye-on{display:none}
 .pw-reveal[aria-pressed="true"] .eye-off{display:block}
-.btn-launch{width:auto;min-width:160px}
+.platform-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 6px}
+.platform-actions>*{min-width:0}
+.platform-actions form .btn,.platform-actions>.btn{width:100%;height:100%}
+.platform-actions .btn{padding-inline:12px;white-space:nowrap}
+@media (min-width:640px){.platform-actions{grid-template-columns:repeat(2,220px)}}
+@media (max-width:420px){.platform-actions{gap:8px}.platform-actions .btn{font-size:13px;letter-spacing:.08em;padding-inline:8px}}
+@media (max-width:360px){.platform-actions .btn{font-size:12px;letter-spacing:.04em;padding-inline:6px}}
 .btn-brand{display:inline-flex;align-items:center;justify-content:center;gap:10px}
 .btn-brand .brand-mark{width:20px;height:20px;flex:none}`;
 
