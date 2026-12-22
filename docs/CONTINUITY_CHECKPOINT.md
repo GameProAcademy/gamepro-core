@@ -3,6 +3,12 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Atualização 22/12/2026
+
+- #95: botão **Acessar** em Minhas plataformas (abre a plataforma em nova guia; endereço = origem do
+  `initiate_login_uri` do client ativo; só com conta ativa ou conta admin; 5 idiomas). Produção em `da5884f`
+  (deploy `d68843b8`, aprovado pelo dono às 00:33 BRT).
+
 ## Atualização 21/12/2026 (Missão 4.0, pedidos do dono das 21:35 BRT)
 
 - **Modo pago ligado em produção** desde 22/12 00:11 UTC (Admin → Pagamento Global). `BILLING_LEGACY_EMAILS=true`
