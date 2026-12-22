@@ -9,7 +9,7 @@
   `initiate_login_uri` do client ativo; só com conta ativa ou conta admin; 5 idiomas). Produção em `da5884f`
   (deploy `d68843b8`, aprovado pelo dono às 00:33 BRT).
 - #97: botões dos cards lado a lado. Produção em `59c6b60` (deploy `b1d9300b`, aprovado às 01:21 BRT).
-- #98 (`bd1aa9b`, só staging até aprovação): Minha assinatura só com os planos do mercado da pessoa (sem
+- #98, produção em `bd1aa9b` (deploy `f8754ee0`, aprovado às 01:37 BRT): Minha assinatura só com os planos do mercado da pessoa (sem
   "Outros países e moedas"); Foto do perfil + País e Nome + Nick lado a lado no desktop.
 
 ## Atualização 21/12/2026 (Missão 4.0, pedidos do dono das 21:35 BRT)
