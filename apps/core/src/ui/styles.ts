@@ -150,6 +150,7 @@ const SHELL = `
 .pw-reveal svg{width:18px;height:18px}
 .pw-reveal .eye-off,.pw-reveal[aria-pressed="true"] .eye-on{display:none}
 .pw-reveal[aria-pressed="true"] .eye-off{display:block}
+.btn-launch{width:auto;min-width:160px}
 .btn-brand{display:inline-flex;align-items:center;justify-content:center;gap:10px}
 .btn-brand .brand-mark{width:20px;height:20px;flex:none}`;
 

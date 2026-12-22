@@ -28,6 +28,7 @@ const pt_BR = {
     'Conta inativa: você não entra nesta plataforma até reativar. Seus dados continuam lá.',
   platformDeletedLead:
     'Seus dados nesta plataforma foram excluídos. Você pode criar uma conta nova nela quando quiser.',
+  platformOpen: 'Acessar',
   platformDeactivate: 'Inativar',
   platformReactivate: 'Reativar',
   platformRecreate: 'Criar conta de novo',
@@ -271,6 +272,7 @@ const pt_PT: Messages = {
     'Conta inativa: não entra nesta plataforma até reativar. Os seus dados continuam lá.',
   platformDeletedLead:
     'Os seus dados nesta plataforma foram eliminados. Pode criar uma conta nova quando quiser.',
+  platformOpen: 'Aceder',
   platformDeactivate: 'Inativar',
   platformReactivate: 'Reativar',
   platformRecreate: 'Criar conta de novo',
@@ -481,6 +483,7 @@ const en: Messages = {
     "Inactive account: you can't sign in to this platform until you reactivate it. Your data stays there.",
   platformDeletedLead:
     'Your data on this platform was deleted. You can create a new account on it any time.',
+  platformOpen: 'Open',
   platformDeactivate: 'Deactivate',
   platformReactivate: 'Reactivate',
   platformRecreate: 'Create account again',
@@ -722,6 +725,7 @@ const es: Messages = {
     'Cuenta inactiva: no entras en esta plataforma hasta reactivarla. Tus datos siguen allí.',
   platformDeletedLead:
     'Tus datos en esta plataforma se eliminaron. Puedes crear una cuenta nueva cuando quieras.',
+  platformOpen: 'Acceder',
   platformDeactivate: 'Desactivar',
   platformReactivate: 'Reactivar',
   platformRecreate: 'Crear cuenta de nuevo',
@@ -966,6 +970,7 @@ const fr: Messages = {
     'Compte inactif : vous ne pouvez pas vous connecter à cette plateforme avant de le réactiver. Vos données restent.',
   platformDeletedLead:
     'Vos données sur cette plateforme ont été supprimées. Vous pouvez y créer un nouveau compte quand vous voulez.',
+  platformOpen: 'Accéder',
   platformDeactivate: 'Désactiver',
   platformReactivate: 'Réactiver',
   platformRecreate: 'Recréer le compte',

@@ -282,12 +282,17 @@ export interface PlatformAccount {
   status: PlatformStatus | null;
   last_result: string | null;
   status_changed_at: string | null;
+  /** Endereço público da plataforma (origem do `initiate_login_uri` do client ativo), para o botão "Acessar". */
+  launch_uri: string | null;
 }
 
 /** Plataformas (com client de eventos) e o estado da conta da pessoa em cada uma. */
 export async function listPlatformAccounts(db: Db, userId: string): Promise<PlatformAccount[]> {
   return db.query<PlatformAccount>(
-    `select a.app_key, a.name, pa.status, pa.last_result, pa.status_changed_at
+    `select a.app_key, a.name, pa.status, pa.last_result, pa.status_changed_at,
+            (select c.initiate_login_uri from oauth_clients c
+              where c.application_key = a.app_key and c.status = 'active' and c.initiate_login_uri is not null
+              order by c.client_id limit 1) as launch_uri
        from billing_applications a
        left join user_product_accounts pa on pa.app_key = a.app_key and pa.user_id = $1
       where exists (select 1 from oauth_clients c where c.application_key = a.app_key

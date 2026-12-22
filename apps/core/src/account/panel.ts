@@ -622,11 +622,21 @@ ${hudCard(
               : st === 'deleted'
                 ? `<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/reactivate${q}"><button class="btn btn-ghost" type="submit">${tr('platformRecreate')}</button></form>`
                 : '';
+        // Atalho para a própria plataforma (nova guia), só com a conta ativa: a raiz do site, que entra pelo SSO.
+        let launch = '';
+        if (r.launch_uri && (st === 'active' || adminAccount)) {
+          try {
+            const origin = new URL(r.launch_uri).origin;
+            launch = `<p><a class="btn btn-launch" href="${escapeHtml(origin + '/')}" target="_blank" rel="noopener noreferrer" data-launch="${escapeHtml(r.app_key)}">${tr('platformOpen')} <span aria-hidden="true">↗</span></a></p>`;
+          } catch {
+            launch = '';
+          }
+        }
         return hudCard(
           r.name,
           `<p data-platform="${escapeHtml(r.app_key)}" data-status="${escapeHtml(st ?? 'none')}">${statusBadge(locale, st)}</p>
 <p class="hint">${tr(st === 'inactive' ? 'platformInactiveLead' : st === 'deleted' ? 'platformDeletedLead' : 'platformActiveLead')}</p>${st === 'active' && r.last_result === 'blocked' ? `<p class="alert alert-error" data-delete-blocked>${tr('platformDeleteBlocked')}</p>` : ''}${r.last_result === 'conflict' ? `<p class="alert alert-error">${tr('platformConflict')}</p>` : ''}
-${actions}`,
+${launch}${actions}`,
           { icon: 'layers', tag: r.app_key.toUpperCase() },
         );
       })
