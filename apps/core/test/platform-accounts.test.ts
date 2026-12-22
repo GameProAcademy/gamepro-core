@@ -274,6 +274,10 @@ describe('Minhas plataformas', () => {
       'href="https://insights.example/" target="_blank" rel="noopener noreferrer" data-launch="cs2pro"',
     );
     expect(withLaunch).toContain('>Open <span');
+    // "Acessar" e "Inativar" na mesma linha.
+    expect(withLaunch).toMatch(
+      /<div class="platform-actions"><a class="btn btn-launch"[^]*?deactivate[^]*?<\/form><\/div>/,
+    );
     const post = (path: string, body = '') =>
       b.request(path, {
         method: 'POST',

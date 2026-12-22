@@ -603,40 +603,45 @@ ${hudCard(
     const cards = rows
       .map((r) => {
         const st = r.status;
-        const actions = adminAccount
-          ? `<p class="hint" data-admin-protected>${tr('platformAdminProtected')}</p>`
+        const danger = `<details class="danger-zone"><summary>${tr('platformDelete')}</summary>
+<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/delete${q}">
+<p class="hint">${tr('platformDeleteLead')}</p>
+<label class="check"><input type="checkbox" name="confirm" value="yes" required> <span>${tr('platformDeleteCheck')}</span></label>
+<button class="btn btn-danger" type="submit">${tr('platformDeleteButton')}</button></form></details>`;
+        const action = (kind: string, cls: string, key: MessageKey) =>
+          `<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/${kind}${q}"><button class="${cls}" type="submit">${tr(key)}</button></form>`;
+        const primary = adminAccount
+          ? ''
           : st === 'active' || st === 'provisioning'
-            ? `<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/deactivate${q}"><button class="btn btn-ghost" type="submit">${tr('platformDeactivate')}</button></form>
-<details class="danger-zone"><summary>${tr('platformDelete')}</summary>
-<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/delete${q}">
-<p class="hint">${tr('platformDeleteLead')}</p>
-<label class="check"><input type="checkbox" name="confirm" value="yes" required> <span>${tr('platformDeleteCheck')}</span></label>
-<button class="btn btn-danger" type="submit">${tr('platformDeleteButton')}</button></form></details>`
+            ? action('deactivate', 'btn btn-ghost', 'platformDeactivate')
             : st === 'inactive'
-              ? `<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/reactivate${q}"><button class="btn" type="submit">${tr('platformReactivate')}</button></form>
-<details class="danger-zone"><summary>${tr('platformDelete')}</summary>
-<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/delete${q}">
-<p class="hint">${tr('platformDeleteLead')}</p>
-<label class="check"><input type="checkbox" name="confirm" value="yes" required> <span>${tr('platformDeleteCheck')}</span></label>
-<button class="btn btn-danger" type="submit">${tr('platformDeleteButton')}</button></form></details>`
+              ? action('reactivate', 'btn', 'platformReactivate')
               : st === 'deleted'
-                ? `<form method="post" action="/account/platforms/${encodeURIComponent(r.app_key)}/reactivate${q}"><button class="btn btn-ghost" type="submit">${tr('platformRecreate')}</button></form>`
+                ? action('reactivate', 'btn btn-ghost', 'platformRecreate')
                 : '';
+        const after = adminAccount
+          ? `<p class="hint" data-admin-protected>${tr('platformAdminProtected')}</p>`
+          : st === 'active' || st === 'provisioning' || st === 'inactive'
+            ? danger
+            : '';
         // Atalho para a própria plataforma (nova guia), só com a conta ativa: a raiz do site, que entra pelo SSO.
         let launch = '';
         if (r.launch_uri && (st === 'active' || adminAccount)) {
           try {
             const origin = new URL(r.launch_uri).origin;
-            launch = `<p><a class="btn btn-launch" href="${escapeHtml(origin + '/')}" target="_blank" rel="noopener noreferrer" data-launch="${escapeHtml(r.app_key)}">${tr('platformOpen')} <span aria-hidden="true">↗</span></a></p>`;
+            launch = `<a class="btn btn-launch" href="${escapeHtml(origin + '/')}" target="_blank" rel="noopener noreferrer" data-launch="${escapeHtml(r.app_key)}">${tr('platformOpen')} <span aria-hidden="true">↗</span></a>`;
           } catch {
             launch = '';
           }
         }
+        // Botões lado a lado (desktop e celular); a exclusão fica abaixo, separada.
+        const row =
+          launch || primary ? `<div class="platform-actions">${launch}${primary}</div>` : '';
         return hudCard(
           r.name,
           `<p data-platform="${escapeHtml(r.app_key)}" data-status="${escapeHtml(st ?? 'none')}">${statusBadge(locale, st)}</p>
 <p class="hint">${tr(st === 'inactive' ? 'platformInactiveLead' : st === 'deleted' ? 'platformDeletedLead' : 'platformActiveLead')}</p>${st === 'active' && r.last_result === 'blocked' ? `<p class="alert alert-error" data-delete-blocked>${tr('platformDeleteBlocked')}</p>` : ''}${r.last_result === 'conflict' ? `<p class="alert alert-error">${tr('platformConflict')}</p>` : ''}
-${launch}${actions}`,
+${row}${after}`,
           { icon: 'layers', tag: r.app_key.toUpperCase() },
         );
       })
