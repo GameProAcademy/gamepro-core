@@ -157,16 +157,11 @@ export function registerSubscriptionAccountRoutes(
     const head = `<thead><tr><th>${tr(locale, 'plans')}</th><th>${tr(locale, 'market')}</th><th>${tr(locale, 'amount')}</th><th></th></tr></thead>`;
     const table = (list: typeof prices) =>
       `<div class="table-wrap"><table class="data">${head}<tbody>${list.map(row).join('\n')}</tbody></table></div>`;
-    // O servidor mostra primeiro o preço do mercado da pessoa; os demais ficam recolhidos (a Stripe confirma
-    // o país no endereço de cobrança). Sem preço no mercado, mostra todos.
+    // Só os preços do mercado da pessoa (país de cobrança/perfil → IP → EUA; pedido do dono, 22/12/2026).
+    // Sem preço nesse mercado, mostra todos para não deixar a página sem plano.
     const mine = prices.filter((p) => p.market === region);
     if (!mine.length) return table(prices);
-    const others = prices.filter((p) => p.market !== region);
-    return `<div data-market="${escapeHtml(region)}"><h3 class="sub-title">${tr(locale, 'priceForRegion')}</h3>${table(mine)}</div>${
-      others.length
-        ? `<details class="other-markets"><summary>${tr(locale, 'otherMarkets')}</summary>${table(others)}</details>`
-        : ''
-    }`;
+    return `<div data-market="${escapeHtml(region)}"><h3 class="sub-title">${tr(locale, 'priceForRegion')}</h3>${table(mine)}</div>`;
   }
 
   const postButton = (

@@ -445,6 +445,11 @@ body.app .nav-item.active svg{filter:drop-shadow(0 0 6px oklch(0.9 0.19 131 / 80
 .stat-tile .st-v .big{font:700 30px/1 var(--font-display);letter-spacing:.02em}
 
 /* Cartões HUD */
+/* Foto do perfil + País lado a lado; Nome e nick lado a lado (desktop) */
+.card-pair{display:grid;grid-template-columns:1fr;gap:inherit}
+.card-pair>.card-block{margin:0}
+.name-pair{display:grid;grid-template-columns:1fr;gap:14px}
+@media (min-width:1024px){.card-pair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}.name-pair{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
 body.app .card-block{max-width:none;position:relative;background:linear-gradient(160deg,oklch(0.19 0.014 252 / 85%),oklch(0.155 0.012 252 / 85%));transition:border-color .35s,box-shadow .35s}
 body.app .card-block:hover{border-color:oklch(0.9 0.19 131 / 30%);box-shadow:0 0 40px -24px oklch(0.9 0.19 131 / 60%)}
 body.app .card-block::before{content:"";position:absolute;left:-1px;top:14px;bottom:14px;width:2px;background:linear-gradient(180deg,transparent,var(--primary),transparent);opacity:.6}
