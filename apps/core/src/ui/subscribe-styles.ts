@@ -48,8 +48,7 @@ export const SUBSCRIBE_CSS = `
 .pp-billed{margin:6px 0 clamp(10px,2vh,20px);color:var(--muted-foreground);font-size:13px}
 .pp-feats{list-style:none;padding:0;margin:0 0 clamp(12px,2.2vh,22px);display:grid;gap:clamp(6px,1.1vh,10px);font-size:15px}
 .pp-bonus span{color:var(--primary);font-weight:600}
-.pp-cta{width:100%;min-height:52px;border:0;border-radius:12px;cursor:pointer;font:700 15px/1 var(--font-display);letter-spacing:.12em;text-transform:uppercase;background:var(--gradient-primary);color:var(--primary-foreground);box-shadow:0 10px 30px -12px oklch(0.9 0.19 131 / 70%);transition:transform .15s,filter .15s}
-.pp-cta:hover{transform:translateY(-1px);filter:brightness(1.07)}
+.pp-cta{width:100%;min-height:52px;border:0;border-radius:12px;cursor:pointer;font:700 15px/1 var(--font-display);letter-spacing:.12em;text-transform:uppercase;background:var(--gradient-primary);color:var(--primary-foreground);box-shadow:0 10px 30px -12px oklch(0.9 0.19 131 / 70%);position:relative;overflow:hidden;isolation:isolate;transition:transform .18s cubic-bezier(.2,.8,.3,1.2),filter .18s,box-shadow .18s}
 .pp-cta:focus-visible{outline:2px solid var(--foreground);outline-offset:3px}
 .pp-region{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted-foreground);position:relative}
 .pp-regions summary{cursor:pointer;color:var(--foreground);text-decoration:underline;text-underline-offset:3px;list-style:none}
@@ -58,7 +57,22 @@ export const SUBSCRIBE_CSS = `
 .pp-region-list a{color:var(--foreground);text-decoration:none;padding:8px 10px;border-radius:8px}
 .pp-region-list a:hover{background:var(--muted)}
 .pp-empty{color:var(--muted-foreground)}
-@media (prefers-reduced-motion:reduce){.pp-cta,.pp-intervals .pp-card{transition:none}}
+/* Efeitos dos botões: brilho que atravessa e aura no plano em destaque; subir no hover, afundar no clique. */
+.pp-cta::after{content:"";position:absolute;z-index:-1;top:0;bottom:0;left:0;width:45%;background:linear-gradient(100deg,transparent,oklch(1 0 0 / 60%),transparent);transform:translateX(-120%) skewX(-18deg);pointer-events:none}
+.pp-cta:hover{transform:translateY(-3px) scale(1.015);filter:brightness(1.08);box-shadow:0 16px 36px -10px oklch(0.9 0.19 131 / 85%)}
+.pp-cta:hover::after{animation:pp-shine .75s ease-out}
+.pp-cta:active,.pp-login:active{transform:translateY(1px) scale(.975);transition-duration:.06s}
+.pp-featured .pp-cta:not(:hover),#bill-y:checked~.pp-cards .pp-card-y .pp-cta:not(:hover),#bill-m:checked~.pp-cards .pp-card-m .pp-cta:not(:hover){animation:pp-aura 2.8s ease-in-out infinite}
+.pp-featured .pp-cta:not(:hover)::after,#bill-y:checked~.pp-cards .pp-card-y .pp-cta:not(:hover)::after,#bill-m:checked~.pp-cards .pp-card-m .pp-cta:not(:hover)::after{animation:pp-shine-loop 3.6s ease-in-out infinite}
+.pp-login{transition:transform .18s,border-color .18s,color .18s,box-shadow .18s}
+.pp-login:hover{transform:translateY(-2px);box-shadow:0 0 22px -6px oklch(0.9 0.19 131 / 60%)}
+.pp-toggle label{transition:color .18s,transform .12s}
+.pp-toggle label:hover{color:var(--foreground)}
+.pp-toggle label:active{transform:scale(.95)}
+@keyframes pp-shine{to{transform:translateX(340%) skewX(-18deg)}}
+@keyframes pp-shine-loop{0%,55%{transform:translateX(-120%) skewX(-18deg)}85%,100%{transform:translateX(340%) skewX(-18deg)}}
+@keyframes pp-aura{0%,100%{box-shadow:0 10px 30px -12px oklch(0.9 0.19 131 / 60%)}50%{box-shadow:0 10px 40px -6px oklch(0.9 0.19 131 / 95%)}}
+@media (prefers-reduced-motion:reduce){.pp-body *,.pp-body *::before,.pp-body *::after{animation:none!important;transition:none!important}}
 @media (max-width:900px){
   .pp-main{grid-template-columns:1fr;align-content:center;gap:clamp(8px,1.6vh,18px)}
   .pp-hero{text-align:center;display:flex;flex-direction:column;align-items:center}
