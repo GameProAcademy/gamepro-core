@@ -267,19 +267,19 @@ ${hudCard(
 ${hudCard(
   t(locale, 'profileNamesTitle'),
   `<form class="names-form" method="post" action="/account/profile/names?lang=${encodeURIComponent(locale)}" data-profile-names>
-    ${nameFields(locale, { name: user.display_name, nick: user.game_nick })}
+    <div class="name-pair">${nameFields(locale, { name: user.display_name, nick: user.game_nick })}</div>
     <button class="btn btn-ghost" type="submit">${tr('profileNamesSave')}</button>
   </form>`,
   { icon: 'users', tag: 'LOADOUT' },
 )}
-${hudCard(
-  t(locale, 'avatarTitle'),
-  `<div class="avatar-edit">${hexAvatar(user.display_name, 'lg', photo)}<div class="avatar-actions"><p class="hint">${tr('avatarHint')}</p>
+<div class="card-pair">${hudCard(
+      t(locale, 'avatarTitle'),
+      `<div class="avatar-edit">${hexAvatar(user.display_name, 'lg', photo)}<div class="avatar-actions"><p class="hint">${tr('avatarHint')}</p>
   <label class="btn btn-ghost avatar-pick">${tr('avatarChoose')}<input type="file" accept="image/jpeg,image/png,image/webp" data-avatar-upload="/account/avatar" data-err-invalid="${tr('avatarInvalid')}" data-err-large="${tr('avatarTooLarge')}" data-max="${AVATAR_MAX_BYTES}" hidden></label>
   ${photo ? `<form method="post" action="/account/avatar/delete?lang=${encodeURIComponent(locale)}"><button class="btn btn-ghost" type="submit">${tr('avatarRemove')}</button></form>` : ''}
   <p class="hint" role="status" data-avatar-status></p></div></div>`,
-  { icon: 'id', tag: 'SKIN', id: 'foto' },
-)}
+      { icon: 'id', tag: 'SKIN', id: 'foto' },
+    )}
 ${hudCard(
   t(locale, 'countryLabel'),
   `<form class="country-form" method="post" action="/account/profile/country?lang=${encodeURIComponent(locale)}">
@@ -287,7 +287,7 @@ ${hudCard(
     <button class="btn btn-ghost" type="submit">${tr('countrySave')}</button>
   </form>`,
   { icon: 'globe', tag: 'MID' },
-)}`;
+)}</div>`;
   }
 
   function security(
