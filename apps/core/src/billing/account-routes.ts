@@ -770,17 +770,10 @@ ${faq}`;
     if (s && (await getPaymentMode(db)) === 'free')
       return reply.redirect(`/account/subscription?lang=${encodeURIComponent(locale)}`, 303);
     if ((await getPaymentMode(db)) === 'free') {
-      // Modo gratuito: sem checkout; a conta é criada pelo cadastro do GamePro ID.
-      return send(
-        reply,
-        200,
-        page(
-          locale,
-          `<div class="panel-head"><span class="eyebrow">GamePro</span><h1>${tr(locale, 'plans')}</h1></div>
-<p class="hint" data-free-mode>${escapeHtml(paymentModeText(locale, 'freeActive'))}</p>
-<a class="btn" href="/account/login?lang=${encodeURIComponent(locale)}">${tr(locale, 'signInToSubscribe')}</a>`,
-        ),
-      );
+      // Modo gratuito: os planos somem; quem chega aqui vai direto ao cadastro (formulário ou FACEIT).
+      return reply
+        .header('cache-control', 'no-store')
+        .redirect(`/register?lang=${encodeURIComponent(locale)}`, 303);
     }
     // Página pública de planos (uma dobra, cards lado a lado). ?region=XX troca o mercado mostrado.
     const q = req.query as { region?: unknown };
