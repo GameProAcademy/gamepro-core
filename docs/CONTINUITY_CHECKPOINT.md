@@ -5,6 +5,12 @@
 
 ## Atualização 22/12/2026
 
+- **Conta admin entra em produto reservado** (`identity/app-access.ts`, origem `admin`): super_admin ativo tem acesso a
+  todo produto que não esteja `disabled`, sem exceção individual. Pedido do dono (22/12 11:03 BRT) para administrar o
+  Lobby antes da abertura. `user_admin` e demais funções não herdam. Sem migration.
+- **GamePro Lobby** no ar em `https://lobby.gamepro.gg` (repo `gamepro-lobby`): client público `gamepro-lobby-web`,
+  produto `lobby` ainda `reserved`; DDvgYO e 0jeANK entram por exceção individual.
+
 - #95: botão **Acessar** em Minhas plataformas (abre a plataforma em nova guia; endereço = origem do
   `initiate_login_uri` do client ativo; só com conta ativa ou conta admin; 5 idiomas). Produção em `da5884f`
   (deploy `d68843b8`, aprovado pelo dono às 00:33 BRT).

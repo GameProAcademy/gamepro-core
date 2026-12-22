@@ -12,7 +12,13 @@ export const ACCOUNT_APP = 'gamepro-account';
 
 export type LaunchStatus = 'enabled' | 'reserved' | 'disabled';
 export type AccessSource =
-  'account_app' | 'unknown_app' | 'global_disabled' | 'override' | 'default' | 'user_disabled';
+  | 'account_app'
+  | 'unknown_app'
+  | 'global_disabled'
+  | 'admin'
+  | 'override'
+  | 'default'
+  | 'user_disabled';
 
 export interface AppAccess {
   appKey: string;
@@ -35,12 +41,20 @@ export interface ProductAccessRow extends ProductRow {
   override_set_by: string | null;
 }
 
+/** Conta admin: papel super_admin vigente, conta ativa. Espera o id da conta em $1. */
+const IS_SUPER_ADMIN = `exists (select 1 from admin_role_assignments r
+    join users ru on ru.id = r.user_id and ru.status = 'active'
+   where r.user_id = $1 and r.role = 'super_admin' and r.revoked_at is null)`;
+
+/** Produto desligado barra todos. A conta admin entra nos demais, inclusive reservados (é quem prepara o lançamento). */
 function decide(
   launch: LaunchStatus,
   defaultAccess: boolean,
   override: boolean | null,
+  superAdmin: boolean,
 ): { allowed: boolean; source: AccessSource } {
   if (launch === 'disabled') return { allowed: false, source: 'global_disabled' };
+  if (superAdmin) return { allowed: true, source: 'admin' };
   if (override !== null) return { allowed: override, source: 'override' };
   return { allowed: launch === 'enabled' && defaultAccess, source: 'default' };
 }
@@ -52,15 +66,16 @@ export async function appAccessFor(db: Db, userId: string, appKey: string): Prom
     launch_status: LaunchStatus;
     default_access: boolean;
     allowed: boolean | null;
+    super_admin: boolean;
   }>(
-    `select a.launch_status, a.default_access, o.allowed
+    `select a.launch_status, a.default_access, o.allowed, ${IS_SUPER_ADMIN} as super_admin
        from billing_applications a
        left join user_app_access o on o.app_key = a.app_key and o.user_id = $1
       where a.app_key = $2`,
     [userId, appKey],
   );
   if (!row) return { appKey, allowed: false, source: 'unknown_app' };
-  const decision = decide(row.launch_status, row.default_access, row.allowed);
+  const decision = decide(row.launch_status, row.default_access, row.allowed, row.super_admin);
   // A própria pessoa inativou ou excluiu a conta desta plataforma no painel: não entra até reativar.
   if (decision.allowed && (await platformBlocked(db, userId, appKey))) {
     return { appKey, allowed: false, source: 'user_disabled' };
@@ -73,8 +88,8 @@ export async function listAppAccess(
   db: Db,
   userId: string,
 ): Promise<(ProductAccessRow & { allowed: boolean; source: AccessSource })[]> {
-  const rows = await db.query<ProductAccessRow>(
-    `select a.app_key, a.name, a.launch_status, a.default_access, a.sort_order,
+  const rows = await db.query<ProductAccessRow & { super_admin: boolean }>(
+    `select ${IS_SUPER_ADMIN} as super_admin, a.app_key, a.name, a.launch_status, a.default_access, a.sort_order,
             o.allowed as override_allowed, o.reason as override_reason, o.set_at as override_set_at,
             (select p.display_name from user_profiles p where p.user_id = o.set_by) as override_set_by
        from billing_applications a
@@ -82,9 +97,9 @@ export async function listAppAccess(
       order by a.sort_order, a.app_key`,
     [userId],
   );
-  return rows.map((r) => ({
+  return rows.map(({ super_admin, ...r }) => ({
     ...r,
-    ...decide(r.launch_status, r.default_access, r.override_allowed),
+    ...decide(r.launch_status, r.default_access, r.override_allowed, super_admin),
   }));
 }
 

@@ -1507,6 +1507,12 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     es: 'excepción individual: {reason}',
     fr: 'exception individuelle : {reason}',
   },
+  'conta admin: acesso permanente': {
+    en: 'admin account: permanent access',
+    es: 'cuenta de administrador: acceso permanente',
+    fr: 'compte administrateur : accès permanent',
+    'pt-PT': 'conta admin: acesso permanente',
+  },
   'regra padrão (produto reservado)': {
     en: 'default rule (reserved product)',
     es: 'regla predeterminada (producto reservado)',
