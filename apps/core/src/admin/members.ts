@@ -937,11 +937,13 @@ ${hudCard(
   <div class="access-name"><span class="access-title"><strong>${e(p.name)}</strong>${p.allowed ? `<span class="badge badge-ok">${a('Liberado')}</span>` : `<span class="badge badge-warn">${a('Sem acesso')}</span>`}</span><span class="hint">${e(
     p.source === 'global_disabled'
       ? a('produto desligado para todos')
-      : p.source === 'override'
-        ? a('exceção individual: {reason}', { reason: p.override_reason ?? '' })
-        : p.launch_status === 'reserved'
-          ? a('regra padrão (produto reservado)')
-          : a('regra padrão'),
+      : p.source === 'admin'
+        ? a('conta admin: acesso permanente')
+        : p.source === 'override'
+          ? a('exceção individual: {reason}', { reason: p.override_reason ?? '' })
+          : p.launch_status === 'reserved'
+            ? a('regra padrão (produto reservado)')
+            : a('regra padrão'),
   )}</span></div>${
     manageApps && canAct
       ? `<form class="access-form" method="post" action="${BASE}/members/${e(u.public_id)}/app-access">${hidden(s)}<input type="hidden" name="app" value="${e(p.app_key)}">

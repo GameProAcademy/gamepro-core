@@ -2,7 +2,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { grantRole } from '../src/billing/rbac.js';
 import { createClient } from '../src/identity/clients.js';
-import { appAccessFor, setAppAccess, setProductRule } from '../src/identity/app-access.js';
+import {
+  appAccessFor,
+  listAppAccess,
+  setAppAccess,
+  setProductRule,
+} from '../src/identity/app-access.js';
 import {
   Browser,
   PASSWORD,
@@ -105,6 +110,40 @@ describe('regra de decisão', () => {
       source: 'unknown_app',
     });
     expect((await appAccessFor(h.db, id, 'gamepro-account')).allowed).toBe(true);
+  });
+
+  it('conta admin entra em produto reservado, mesmo com exceção de bloqueio; user_admin não herda isso', async () => {
+    const boss = ids.boss ?? '';
+    expect(await appAccessFor(h.db, boss, 'lobby')).toMatchObject({
+      allowed: true,
+      source: 'admin',
+    });
+    expect((await listAppAccess(h.db, boss)).find((p) => p.app_key === 'lobby')).toMatchObject({
+      allowed: true,
+      source: 'admin',
+    });
+    expect((await appAccessFor(h.db, ids.admin ?? '', 'lobby')).allowed).toBe(false);
+    expect((await appAccessFor(h.db, boss, 'unknown-product')).allowed).toBe(false);
+    const change = { userId: boss, appKey: 'lobby', reason: 'teste', actorId: boss };
+    await setAppAccess(h.db, { ...change, choice: 'deny' });
+    expect((await appAccessFor(h.db, boss, 'lobby')).allowed).toBe(true);
+    await setAppAccess(h.db, { ...change, choice: 'default' });
+  });
+
+  it('produto desligado ou conta suspensa barram a conta admin', async () => {
+    const boss = ids.boss ?? '';
+    const rule = { appKey: 'lobby', defaultAccess: false, reason: 'teste', actorId: boss };
+    await setProductRule(h.db, { ...rule, launchStatus: 'disabled' });
+    expect(await appAccessFor(h.db, boss, 'lobby')).toMatchObject({
+      allowed: false,
+      source: 'global_disabled',
+    });
+    await setProductRule(h.db, { ...rule, launchStatus: 'reserved' });
+    const off = await seedUser(h, 'suspended-admin@example.com');
+    await grantRole(h.db, off, 'super_admin', null);
+    expect((await appAccessFor(h.db, off, 'lobby')).allowed).toBe(true);
+    await h.db.query(`update users set status = 'suspended' where id = $1`, [off]);
+    expect((await appAccessFor(h.db, off, 'lobby')).allowed).toBe(false);
   });
 
   it('exceção exige motivo; remover a exceção volta à regra padrão; histórico guarda antes e depois', async () => {
@@ -214,6 +253,12 @@ describe('autorização OIDC', () => {
       reason: 'volta',
       actorId: ids.boss ?? '',
     });
+  });
+
+  it('conta admin recebe o code de um produto reservado sem exceção individual', async () => {
+    const b = new Browser(h.base);
+    const out = await authorizeOutcome(b, 'lobby-web', pkcePair().challenge, 'boss@example.com');
+    expect(out.searchParams.get('code')).toBeTruthy();
   });
 
   it('client de produto desconhecido nunca recebe code', async () => {
