@@ -1,19 +1,11 @@
 /** Estilos da página pública /subscribe (billing/subscribe-page.ts); entra no /assets/id.css. */
 export const SUBSCRIBE_CSS = `
-.pp-body{margin:0;height:100dvh;overflow:hidden;background:var(--background-deep);color:var(--foreground);font-family:var(--font-sans);display:flex;flex-direction:column}
+.pp-body{margin:0;min-height:100dvh;overflow-x:hidden;background:var(--background-deep);color:var(--foreground);font-family:var(--font-sans);display:flex;flex-direction:column}
 .pp-bg{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden}
 .pp-glow{position:absolute;width:70vmax;height:70vmax;right:-18vmax;top:-30vmax;background:radial-gradient(closest-side,oklch(0.9 0.19 131 / 22%),transparent 70%);filter:blur(10px)}
 .pp-grid{position:absolute;inset:0;background-image:linear-gradient(oklch(1 0 0 / 4%) 1px,transparent 1px),linear-gradient(90deg,oklch(1 0 0 / 4%) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse at 70% 40%,#000 20%,transparent 75%)}
-.pp-top{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:clamp(10px,2vh,22px) clamp(16px,4vw,56px)}
+.pp-top{position:relative;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:clamp(10px,2vh,22px) clamp(16px,4vw,56px)}
 .pp-top .brand-logo{height:26px;width:auto}
-.pp-langs{position:relative}
-.pp-langs summary{list-style:none;cursor:pointer;font:700 12px/1 var(--font-display);letter-spacing:.1em;color:var(--foreground);padding:9px 12px;border:1px solid var(--border-strong);border-radius:10px;background:oklch(0.2 0.014 252 / 70%)}
-.pp-langs summary::-webkit-details-marker{display:none}
-.pp-langs summary::after{content:"▾";margin-left:8px;color:var(--muted-foreground)}
-.pp-lang-list{position:absolute;right:0;top:calc(100% + 6px);display:grid;min-width:170px;padding:6px;border-radius:12px;background:var(--card);border:1px solid var(--border-strong);box-shadow:var(--shadow-card);z-index:10}
-.pp-lang-list a{color:var(--foreground);text-decoration:none;padding:9px 10px;border-radius:8px;font-size:14px}
-.pp-lang-list a:hover{background:var(--muted)}
-.pp-lang-list a[aria-current]{color:var(--primary)}
 .pp-main{position:relative;z-index:1;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:center;gap:clamp(20px,4vw,64px);padding:0 clamp(16px,4vw,56px) clamp(10px,2.5vh,28px);max-width:1280px;width:100%;margin:0 auto;box-sizing:border-box}
 .pp-eyebrow{font:700 12px/1 var(--font-display);letter-spacing:.28em;text-transform:uppercase;color:var(--primary)}
 .pp-h1{font:700 clamp(28px,4.6vw,58px)/1.02 var(--font-display);letter-spacing:-.01em;margin:clamp(8px,1.6vh,16px) 0;text-wrap:balance}
@@ -22,7 +14,8 @@ export const SUBSCRIBE_CSS = `
 .pp-trust li,.pp-feats li{display:flex;gap:9px;align-items:center}
 .pp-ic{width:18px;height:18px;flex:none;color:var(--primary)}
 .pp-login{display:inline-flex;font:600 13px/1 var(--font-display);letter-spacing:.06em;text-transform:uppercase;color:var(--foreground);text-decoration:none;border:1px solid var(--border-strong);border-radius:10px;padding:12px 16px}
-.pp-signed{margin:0;font-size:13px;color:var(--muted-foreground);order:5}
+.pp-signed{margin:0;font-size:13px;color:var(--muted-foreground)}
+.pp-narrow{display:none}
 .pp-login:hover{border-color:var(--primary);color:var(--primary)}
 .pp-offer{display:flex;flex-direction:column;align-items:center;gap:clamp(10px,1.8vh,18px);min-width:0}
 .pp-radio{position:absolute;opacity:0;pointer-events:none}
@@ -71,7 +64,9 @@ export const SUBSCRIBE_CSS = `
   .pp-hero{text-align:center;display:flex;flex-direction:column;align-items:center}
   .pp-lead{display:none}
   .pp-trust{display:none}
-  .pp-login{order:5;padding:10px 14px;font-size:12px}
+  .pp-wide{display:none}
+  .pp-narrow{display:inline-flex}
+  .pp-login{padding:12px 14px;font-size:12px}
   .pp-h1{font-size:clamp(24px,7vw,34px);margin:6px 0 0}
   .pp-cards.pp-n2,.pp-cards.pp-n3{grid-template-columns:1fr}
   #bill-y:checked~.pp-cards .pp-card-m,#bill-m:checked~.pp-cards .pp-card-y{display:none}

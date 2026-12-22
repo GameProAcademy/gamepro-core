@@ -11,7 +11,7 @@
  */
 import type { Db } from '../db/db.js';
 import type { Locale } from '../identity/users.js';
-import { escapeHtml } from '../interaction/html.js';
+import { escapeHtml, languageSelector } from '../interaction/html.js';
 import { sellablePrices, type SellablePrice } from './catalog.js';
 import { MARKETS, marketFromNickname, type Market } from './region.js';
 
@@ -42,7 +42,6 @@ type Key =
   | 'feat_community'
   | 'perYearEq'
   | 'perYear'
-  | 'language'
   | 'signedInAs';
 
 const T: Record<Locale, Record<Key, string>> = {
@@ -59,7 +58,7 @@ const T: Record<Locale, Record<Key, string>> = {
     billedMonthly: 'Cobrado todo mês',
     cta: 'Assinar agora',
     popular: 'Mais escolhido',
-    bonus: 'Conteúdo bônus exclusivo da Academy',
+    bonus: 'Conteúdo bônus exclusivo',
     cancel: 'Cancele quando quiser',
     secure: 'Pagamento seguro pela Stripe',
     account: 'Seu GamePro ID é criado após o pagamento',
@@ -74,7 +73,6 @@ const T: Record<Locale, Record<Key, string>> = {
     feat_community: 'Comunidade GamePro',
     perYearEq: 'equivale a {amount}/mês',
     perYear: '/ano',
-    language: 'Idioma',
     signedInAs: 'Conectado como {email}',
   },
   'pt-PT': {
@@ -90,7 +88,7 @@ const T: Record<Locale, Record<Key, string>> = {
     billedMonthly: 'Cobrado todos os meses',
     cta: 'Subscrever agora',
     popular: 'Mais escolhido',
-    bonus: 'Conteúdo bónus exclusivo da Academy',
+    bonus: 'Conteúdo bónus exclusivo',
     cancel: 'Cancele quando quiser',
     secure: 'Pagamento seguro pela Stripe',
     account: 'O seu GamePro ID é criado após o pagamento',
@@ -105,7 +103,6 @@ const T: Record<Locale, Record<Key, string>> = {
     feat_community: 'Comunidade GamePro',
     perYearEq: 'equivale a {amount}/mês',
     perYear: '/ano',
-    language: 'Idioma',
     signedInAs: 'Ligado como {email}',
   },
   en: {
@@ -121,7 +118,7 @@ const T: Record<Locale, Record<Key, string>> = {
     billedMonthly: 'Billed every month',
     cta: 'Subscribe now',
     popular: 'Most popular',
-    bonus: 'Exclusive Academy bonus content',
+    bonus: 'Exclusive bonus content',
     cancel: 'Cancel anytime',
     secure: 'Secure payment by Stripe',
     account: 'Your GamePro ID is created after payment',
@@ -136,7 +133,6 @@ const T: Record<Locale, Record<Key, string>> = {
     feat_community: 'GamePro Community',
     perYearEq: 'that’s {amount}/mo',
     perYear: '/year',
-    language: 'Language',
     signedInAs: 'Signed in as {email}',
   },
   es: {
@@ -152,7 +148,7 @@ const T: Record<Locale, Record<Key, string>> = {
     billedMonthly: 'Cobrado cada mes',
     cta: 'Suscribirme',
     popular: 'Más elegido',
-    bonus: 'Contenido extra exclusivo de la Academy',
+    bonus: 'Contenido extra exclusivo',
     cancel: 'Cancela cuando quieras',
     secure: 'Pago seguro con Stripe',
     account: 'Tu GamePro ID se crea después del pago',
@@ -167,7 +163,6 @@ const T: Record<Locale, Record<Key, string>> = {
     feat_community: 'Comunidad GamePro',
     perYearEq: 'equivale a {amount}/mes',
     perYear: '/año',
-    language: 'Idioma',
     signedInAs: 'Conectado como {email}',
   },
   fr: {
@@ -183,7 +178,7 @@ const T: Record<Locale, Record<Key, string>> = {
     billedMonthly: 'Facturé chaque mois',
     cta: 'Je m’abonne',
     popular: 'Le plus choisi',
-    bonus: 'Contenu bonus exclusif de l’Academy',
+    bonus: 'Contenu bonus exclusif',
     cancel: 'Résiliable à tout moment',
     secure: 'Paiement sécurisé par Stripe',
     account: 'Votre GamePro ID est créé après le paiement',
@@ -198,7 +193,6 @@ const T: Record<Locale, Record<Key, string>> = {
     feat_community: 'Communauté GamePro',
     perYearEq: 'soit {amount}/mois',
     perYear: '/an',
-    language: 'Langue',
     signedInAs: 'Connecté en tant que {email}',
   },
 };
@@ -414,23 +408,11 @@ export function subscribePageHtml(opts: {
         `<a href="/subscribe?lang=${lang}&amp;region=${m}">${escapeHtml(regionName(m, locale))}</a>`,
     )
     .join('');
-  const LANG_LABEL: Record<Locale, string> = {
-    'pt-BR': 'Português (BR)',
-    'pt-PT': 'Português (PT)',
-    en: 'English',
-    es: 'Español',
-    fr: 'Français',
-  };
-  const short = (l: Locale) =>
-    l === 'pt-BR' ? 'PT-BR' : l === 'pt-PT' ? 'PT-PT' : l.toUpperCase();
-  const langs = `<details class="pp-langs"><summary aria-label="${tx('language')}">${short(locale)}</summary><div class="pp-lang-list">${(
-    ['pt-BR', 'pt-PT', 'en', 'es', 'fr'] as const
-  )
-    .map(
-      (l) =>
-        `<a href="/subscribe?lang=${encodeURIComponent(l)}&amp;region=${market}" lang="${l}"${l === locale ? ' aria-current="true"' : ''}>${LANG_LABEL[l]}</a>`,
-    )
-    .join('')}</div></details>`;
+  // Entrar: no computador fica no texto à esquerda; no celular, embaixo dos planos (CSS mostra só um).
+  const access = (cls: string) =>
+    opts.signedInEmail
+      ? `<p class="pp-signed ${cls}" data-signed-in>${tx('signedInAs', { email: opts.signedInEmail })}</p>`
+      : `<a class="pp-login ${cls}" href="/account/login?lang=${lang}">${tx('haveAccount')}</a>`;
   return `<!doctype html>
 <html lang="${escapeHtml(locale)}">
 <head>
@@ -449,7 +431,7 @@ export function subscribePageHtml(opts: {
 <div class="pp-bg" aria-hidden="true"><span class="pp-glow"></span><span class="pp-grid"></span></div>
 <header class="pp-top">
   <a class="brand" href="/?lang=${lang}" aria-label="GamePro HUB ID"><img class="brand-logo" src="/assets/brand/gamepro-logo.png" alt="" width="130" height="28"></a>
-  ${langs}
+  ${languageSelector(locale)}
 </header>
 <main id="main" class="pp-main" data-subscribe-page>
   <section class="pp-hero">
@@ -461,11 +443,7 @@ export function subscribePageHtml(opts: {
       <li>${check}<span>${tx('secure')}</span></li>
       ${opts.signedInEmail ? '' : `<li>${check}<span>${tx('account')}</span></li>`}
     </ul>
-    ${
-      opts.signedInEmail
-        ? `<p class="pp-signed" data-signed-in>${tx('signedInAs', { email: opts.signedInEmail })}</p>`
-        : `<a class="pp-login" href="/account/login?lang=${lang}">${tx('haveAccount')}</a>`
-    }
+    ${access('pp-wide')}
   </section>
   <section class="pp-offer" aria-label="${tx('eyebrow')}" data-market="${market}">
     <input class="pp-radio" type="radio" name="bill" id="bill-y" checked>
@@ -479,6 +457,7 @@ export function subscribePageHtml(opts: {
       <span>${tx('region', { region: regionName(market, locale) })}</span>
       ${others ? `<details class="pp-regions"><summary>${tx('otherRegions')}</summary><div class="pp-region-list">${others}</div></details>` : ''}
     </div>
+    ${access('pp-narrow')}
   </section>
 </main>
 </body>
