@@ -2760,7 +2760,7 @@ ${hudCard(
           '',
           a('Enviar redefinição de senha'),
         ),
-        `<a class="btn btn-ghost btn-sm" href="/admin/members/${e(r.public_id)}">${e(a('Bloquear ou excluir'))}</a>`,
+        `<a class="btn btn-ghost btn-sm" href="/account/admin/members/${e(r.public_id)}">${e(a('Bloquear ou excluir'))}</a>`,
         quickPost(s, `${BASE}/legacy-access/${e(r.id)}/refresh`, '', a('Atualizar da Stripe')),
       ].join('');
     };
