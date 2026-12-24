@@ -244,10 +244,17 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
   const expectedMigrations = await migrationFiles(
     opts.migrationsDir ?? fileURLToPath(new URL('../../../db/migrations', import.meta.url)),
   );
+  // O Railway pergunta a cada 30 s, o tempo todo, e não só no deploy. Uma consulta por pergunta deixaria o banco
+  // acordado para sempre. Parado e com a última resposta boa, vale ela; sem confirmação ainda, ou depois de uma
+  // falha, sempre consulta.
+  let confirmed = false;
   app.get('/ready', async (_req, reply) => {
+    if (confirmed && opts.activity && !opts.activity.awake()) return { status: 'ready' };
+    confirmed = false;
     try {
       const pending = await pendingMigrations(db, expectedMigrations);
       if (pending.length) return reply.code(503).send({ status: 'migrations_pending' });
+      confirmed = true;
       return { status: 'ready' };
     } catch {
       return reply.code(503).send({ status: 'unavailable' });
