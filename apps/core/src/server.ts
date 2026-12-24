@@ -4,6 +4,7 @@ import { loadEnv, mailConfigFromEnv } from './env.js';
 import { createPgDb, sslFromEnv } from './db/pg.js';
 import { buildApp } from './app.js';
 import { createSender, drainOutbox } from './mail/outbox.js';
+import { createActivityGate } from './lib/activity.js';
 import { countryOfIp } from './lib/geoip.js';
 import {
   expireGracePeriods,
@@ -16,12 +17,15 @@ import type { BillingContext } from './billing/notify.js';
 
 const env = loadEnv();
 const db = createPgDb(env.DATABASE_URL, sslFromEnv(env));
-const { app, deliverPlatformEvents } = await buildApp(env, db);
+// Sem pedidos, as tarefas abaixo param de consultar o banco para ele poder dormir (lib/activity.ts).
+const activity = createActivityGate();
+const { app, deliverPlatformEvents } = await buildApp(env, db, { activity });
 
 // Worker de e-mail no mesmo processo (ADR-0001): só ativo com MAIL_TRANSPORT=smtp.
 const sender = createSender(mailConfigFromEnv(env));
 const mailTimer = sender
   ? setInterval(() => {
+      if (!activity.awake()) return;
       drainOutbox(db, sender).catch((err: unknown) => app.log.error({ err }, 'mail outbox'));
     }, 5_000)
   : undefined;
@@ -36,6 +40,7 @@ const billingCtx: BillingContext = {
 setTimeout(() => countryOfIp('1.1.1.1'), 1_000).unref();
 
 const billingTimer = setInterval(() => {
+  if (!activity.awake()) return;
   processPendingEvents(db, { graceDays: env.BILLING_GRACE_DAYS, ctx: billingCtx })
     .then(() => sendGraceReminders(db, new Date(), billingCtx))
     .then(() => expireGracePeriods(db, new Date(), billingCtx))
@@ -59,6 +64,7 @@ const firstReconcile = stripeApi
 
 // Avisos às plataformas (criar, inativar, reativar e excluir contas): reenvio do que ficou na fila.
 const platformTimer = setInterval(() => {
+  if (!activity.awake()) return;
   // Contas criadas pelo billing ganham conta nas plataformas antes da entrega (a foto dos direitos vai
   // de novo assim que a conta é criada lá).
   provisionEntitledUsers(db)

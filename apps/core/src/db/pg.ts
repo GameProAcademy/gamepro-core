@@ -84,5 +84,7 @@ export function createPgDb(connectionString: string, opts: { ssl: boolean; ca?: 
     max: 10,
     ssl: opts.ssl ? { rejectUnauthorized: true, ...(opts.ca ? { ca: opts.ca } : {}) } : undefined,
   });
+  // O banco pode encerrar conexões ociosas ao dormir; sem ouvinte, o erro derrubaria o processo.
+  pool.on('error', () => undefined);
   return wrap(pool, pool);
 }
