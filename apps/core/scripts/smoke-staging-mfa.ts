@@ -7,6 +7,8 @@
  * existem na memória do processo.
  *
  *   STAGING_URL=https://... tsx scripts/smoke-staging-mfa.ts
+ * O client `staging-smoke` não é de nenhum produto e o acesso é negado (ADR-0012). Usar SMOKE_CLIENT_ID=gamepro-account e
+ * SMOKE_REDIRECT=<STAGING_URL>/account/callback.
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -95,6 +97,8 @@ async function register(b: Browser, email: string, password: string) {
   await b.request(`/interaction/${uid}?mode=register`);
   const reg = await b.post(`/interaction/${uid}/register`, {
     displayName: 'MFA Smoke',
+    gameNick: 'MfaSmoke',
+    terms: 'on',
     email,
     password,
     locale: 'pt-BR',

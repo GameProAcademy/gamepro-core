@@ -195,5 +195,19 @@ atividade; parado, repete o último "sim". O deploy continua protegido: sem toda
 
 **O que se perde.** Com o Core parado, uma queda do banco só aparece no `/ready` no primeiro acesso ou na ronda seguinte.
 
-**Ainda não provado:** o banco dormindo no Neon. Continua valendo o passo 3 da seção 10: sem `suspend_compute` no staging,
-não publicar.
+## 13. Publicação, 24/12
+
+- **Staging em `0f48c0c`** (#103 e #104, deploy `00e46a97`): OIDC 14/14 e MFA/link 24/24. Primeiro `suspend_compute` da
+  história do projeto às 22:58:16 UTC, com o Railway chamando `/ready` a cada 30 s; `start_compute` às 23:01:01 (0,5 s) e
+  primeira página em 1,5 s, contra 0,15 a 0,2 s a quente. Nenhum log de nível 40 ou mais.
+- **O sono só veio 21 min depois dos testes**, por causa deles: 12 e-mails para `@example.com` falharam e as 5 tentativas
+  de cada um acordaram o banco, como a fila deve fazer. Um destinatário inválido em produção custa o mesmo.
+- **Smoke atualizado:** o cadastro passou a exigir nick e Termos, e o client `staging-smoke` é negado pelo acesso por produto
+  (ADR-0012, `unknown_app`). Rodar com `SMOKE_CLIENT_ID=gamepro-account` e
+  `SMOKE_REDIRECT=<STAGING_URL>/account/callback`.
+- **Observação de 24 h no staging:** dispensada pelo dono (19:30 BRT).
+- **Produção em `0f48c0c`** às 23:01 UTC (deploy `ec439d1f`, antes `45e4432`). Login real pelo Lobby às 23:04. Primeiro
+  `suspend_compute` às 23:14:46; login real com o banco dormindo às 23:18: `start_compute` em 0,5 s, `/oauth/authorize` em
+  0,9 s, 3,4 s do clique à página (o banco do Lobby também dormia). Nenhum log de nível 40 ou mais.
+- **Risco novo, provado:** robôs de busca abrem a tela de login (Googlebot às 23:07, Reflectionbot às 23:08) e cada visita
+  isolada deixa o banco ligado por uns 6 min. **Falta medir** quantas são por dia e o consumo real em 24 e 72 h.
