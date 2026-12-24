@@ -58,6 +58,10 @@ jobs:
         run: |
           pnpm --filter @gamepro/core migrate
           pnpm --filter @gamepro/core migrate
+      - name: Banco que dorme, quedas de conexão, cobrança e e-mails (tudo de mentira, menos o PostgreSQL)
+        env:
+          TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: pnpm --filter @gamepro/core test:pg
 
   secrets:
     runs-on: ubuntu-latest

@@ -3,6 +3,12 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Atualização 24/12/2026
+
+- **Cota do Neon**: as tarefas de fundo nunca deixam o banco dormir; produção (57,4 CU-h) e staging (58,4) esgotam as
+  100 CU-h em 31/12. Correção no PR #103, validada e **não publicada**: espera o dono. Provas, riscos, publicação e volta
+  em `docs/audits/2026-12-24-banco-em-repouso.md`.
+
 ## Atualização 22/12/2026
 
 - **Conta admin entra em produto reservado** (`identity/app-access.ts`, origem `admin`): super_admin ativo tem acesso a

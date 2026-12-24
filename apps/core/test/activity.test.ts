@@ -26,6 +26,34 @@ describe('tarefas de fundo deixam o banco dormir', () => {
     expect(gate.awake()).toBe(false);
   });
 
+  it('acorda na hora do próximo item agendado, uma vez, e a hora nova substitui a antiga', () => {
+    let t = 0;
+    const gate = createActivityGate(() => t);
+    t = AWAKE_MS;
+    gate.wakeAt(new Date(t + 600_000));
+    gate.wakeAt(new Date(t + 300_000));
+    t += 299_999;
+    expect(gate.awake()).toBe(false);
+    t += 1;
+    expect(gate.awake()).toBe(true);
+    t += SWEEP_MS;
+    expect(gate.awake()).toBe(false);
+    gate.wakeAt(null);
+    t += SWEEP_EVERY_MS - 1;
+    expect(gate.awake()).toBe(false);
+    t += 1;
+    expect(gate.awake()).toBe(true);
+  });
+
+  it('relógio que anda para trás ou salta não deixa as tarefas paradas', () => {
+    let t = 10 * SWEEP_EVERY_MS;
+    const gate = createActivityGate(() => t);
+    t -= 5 * SWEEP_EVERY_MS;
+    expect(gate.awake()).toBe(true);
+    t += 50 * SWEEP_EVERY_MS;
+    expect(gate.awake()).toBe(true);
+  });
+
   it('num dia sem pedidos, o banco fica acordado menos de 4 horas', () => {
     let t = 0;
     const gate = createActivityGate(() => t);

@@ -1,36 +1,60 @@
 /**
  * Economia do banco (Neon Free: 100 CU-h por mês; o banco só dorme após 5 min sem consultas).
  *
- * As tarefas de fundo consultavam o banco a cada 5–60 s, dia e noite, e o banco nunca dormia: ~186 CU-h
- * por mês, quase o dobro da cota. Quando a cota acaba, o Neon suspende o banco e o login de todos os
- * produtos para. Aqui as tarefas só rodam perto de um pedido de verdade (login, webhook da Stripe,
- * painel) e, sem pedidos, numa ronda por hora, que cuida do que depende só do relógio (carências,
- * lembretes, novas tentativas).
+ * As tarefas de fundo consultavam o banco a cada 5–60 s, dia e noite, e o banco nunca dormia: 186 CU-h em
+ * 31 dias, quase o dobro da cota. Quando a cota acaba, o Neon suspende o banco e o login de todos os
+ * produtos para. Aqui as tarefas só rodam em três momentos:
+ *  1. por 75 s após um pedido de verdade (login, webhook da Stripe, painel);
+ *  2. na hora em que vence o próximo item já agendado no banco (nova tentativa, carência, lembrete, prazo);
+ *  3. numa ronda por hora, rede de segurança para o que escapar dos dois anteriores.
+ *
+ * O estado vive só na memória, de propósito: todo início de processo conta como atividade, então um deploy
+ * ou uma queda nunca deixa as tarefas paradas.
  */
 export interface ActivityGate {
   /** Chegou um pedido que pode ter deixado trabalho na fila. */
   touch(): void;
+  /** Hora do próximo item agendado no banco (null = nenhum). Substitui a anterior. */
+  wakeAt(due: Date | null): void;
   /** As tarefas de fundo podem consultar o banco agora? */
   awake(): boolean;
 }
 
-export const AWAKE_MS = 3 * 60_000;
-export const SWEEP_EVERY_MS = 60 * 60_000;
-/** A ronda dura mais que o maior intervalo das tarefas (60 s): todas rodam nela. */
+/**
+ * Mais que o maior intervalo das tarefas (60 s): todas rodam pelo menos uma vez em cada janela. Não precisa de
+ * folga para novas tentativas, porque a hora delas é agendada. Cada segundo a mais custa banco ligado em
+ * cada visita.
+ */
+export const AWAKE_MS = 75_000;
 export const SWEEP_MS = 75_000;
+export const SWEEP_EVERY_MS = 60 * 60_000;
 
-export function createActivityGate(now: () => number = Date.now): ActivityGate {
+export interface GateTimes {
+  awake: number;
+  sweepEvery: number;
+  sweep: number;
+}
+
+export function createActivityGate(
+  now: () => number = Date.now,
+  times: GateTimes = { awake: AWAKE_MS, sweepEvery: SWEEP_EVERY_MS, sweep: SWEEP_MS },
+): ActivityGate {
   // O início do processo conta como atividade: o que ficou na fila antes do deploy sai logo.
-  let until = now() + AWAKE_MS;
+  let until = now() + times.awake;
+  let due: number | null = null;
   return {
     touch() {
-      until = Math.max(until, now() + AWAKE_MS);
+      until = Math.max(until, now() + times.awake);
+    },
+    wakeAt(at) {
+      due = at ? at.getTime() : null;
     },
     awake() {
       const t = now();
       if (t < until) return true;
-      if (t - until >= SWEEP_EVERY_MS) {
-        until = t + SWEEP_MS;
+      if ((due !== null && t >= due) || t - until >= times.sweepEvery) {
+        due = null;
+        until = t + times.sweep;
         return true;
       }
       return false;

@@ -8,7 +8,9 @@ interface Queryable {
   query(text: string, params?: unknown[]): Promise<{ rows: unknown[] }>;
 }
 
-function wrap(q: Queryable, pool: pg.Pool | null): Db {
+type Report = (err: Error) => void;
+
+function wrap(q: Queryable, pool: pg.Pool | null, report: Report): Db {
   const db: Db = {
     async query<T>(text: string, params: readonly SqlParam[] = []) {
       const res = await q.query(text, [...params]);
@@ -20,16 +22,28 @@ function wrap(q: Queryable, pool: pg.Pool | null): Db {
     async transaction(fn) {
       if (!pool) return fn(db);
       const client = await pool.connect();
+      // Fora do pool, a conexão não tem quem ouça o erro dela: sem isto, uma queda entre duas consultas
+      // da transação derrubaria o processo inteiro. O banco desfaz sozinho o que não foi confirmado.
+      let broken: Error | undefined;
+      const onError = (err: Error) => {
+        broken = err;
+        report(err);
+      };
+      client.on('error', onError);
       try {
         await client.query('begin');
-        const result = await fn(wrap(client, null));
+        const result = await fn(wrap(client, null, report));
         await client.query('commit');
         return result;
       } catch (err) {
-        await client.query('rollback');
+        // O erro que importa é o primeiro; se nem o rollback passa, a conexão não volta para o pool.
+        await client.query('rollback').catch((e: unknown) => {
+          broken ??= e instanceof Error ? e : new Error('rollback');
+        });
         throw err;
       } finally {
-        client.release();
+        client.removeListener('error', onError);
+        client.release(broken);
       }
     },
     async close() {
@@ -74,7 +88,26 @@ export function migrationDatabaseUrl(env: {
   return env.DATABASE_URL_UNPOOLED || env.DATABASE_URL;
 }
 
-export function createPgDb(connectionString: string, opts: { ssl: boolean; ca?: string }): Db {
+/**
+ * Uma linha por conexão perdida, com o código e a mensagem do banco. O objeto do erro não vai para o log:
+ * o `pg` pendura nele a conexão inteira.
+ */
+export function reportConnectionLost(err: Error & { code?: unknown }): void {
+  console.error(
+    JSON.stringify({
+      level: 50,
+      time: Date.now(),
+      msg: 'database connection lost',
+      code: typeof err.code === 'string' ? err.code : undefined,
+      error: err.message.slice(0, 200),
+    }),
+  );
+}
+
+export function createPgDb(
+  connectionString: string,
+  opts: { ssl: boolean; ca?: string; onConnectionLost?: (err: Error) => void },
+): Db {
   if (opts.ssl && /[?&]sslmode=/.test(connectionString)) {
     // node-pg deixa `sslmode` da URL sobrescrever a configuração abaixo; exigimos a nossa.
     throw new Error('Remova sslmode de DATABASE_URL; o TLS é configurado pelo Core');
@@ -84,7 +117,10 @@ export function createPgDb(connectionString: string, opts: { ssl: boolean; ca?: 
     max: 10,
     ssl: opts.ssl ? { rejectUnauthorized: true, ...(opts.ca ? { ca: opts.ca } : {}) } : undefined,
   });
-  // O banco pode encerrar conexões ociosas ao dormir; sem ouvinte, o erro derrubaria o processo.
-  pool.on('error', () => undefined);
-  return wrap(pool, pool);
+  // Conexão ociosa encerrada pelo banco (ele dormiu, reiniciou ou a rede caiu): o pool já a descartou e abre
+  // outra no próximo uso. Sem ouvinte, o Node derrubaria o processo. Consultas em andamento não passam por
+  // aqui: elas falham para quem as pediu.
+  const report = opts.onConnectionLost ?? reportConnectionLost;
+  pool.on('error', report);
+  return wrap(pool, pool, report);
 }
