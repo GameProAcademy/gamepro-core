@@ -9,6 +9,7 @@
     "build": "tsup",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:pg": "vitest run --config vitest.pg.config.ts",
     "migrate": "tsx src/db/migrate-cli.ts",
     "cli": "tsx src/cli.ts"
   },

@@ -1,3 +1,4 @@
+import { countsAsActivity, type ActivityGate } from './lib/activity.js';
 import { fileURLToPath } from 'node:url';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import formbody from '@fastify/formbody';
@@ -73,6 +74,8 @@ export interface BuildOptions {
   eventsFetch?: typeof fetch;
   /** Testes: cliente FACEIT falso (sem rede). */
   faceitClient?: FaceitClient;
+  /** Marca pedidos e diz se as tarefas de fundo podem consultar o banco (sem ele, sempre podem). */
+  activity?: ActivityGate;
 }
 
 const versioned = (req: { query: unknown }) =>
@@ -135,6 +138,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       createServer((req: IncomingMessage, res: ServerResponse) => {
         const host = (req.headers.host ?? '').split(':')[0]?.toLowerCase() ?? '';
         const path = req.url ?? '/';
+        if (countsAsActivity(path)) opts.activity?.touch();
         if (
           oldHosts.includes(host) &&
           !path.startsWith('/v1/stripe/webhook') &&
@@ -200,7 +204,10 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     clientOrigins = [...origins].sort();
   };
   await loadClientOrigins().catch(() => undefined);
-  const originsTimer = setInterval(() => void loadClientOrigins().catch(() => undefined), 60_000);
+  const originsTimer = setInterval(() => {
+    if (opts.activity && !opts.activity.awake()) return;
+    void loadClientOrigins().catch(() => undefined);
+  }, 60_000);
   originsTimer.unref();
   app.addHook('onClose', async () => clearInterval(originsTimer));
 

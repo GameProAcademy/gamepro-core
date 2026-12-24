@@ -1023,6 +1023,9 @@ export async function applyEvent(
   }
 }
 
+/** Chave da trava do processador de eventos (número fixo, sem outro uso no banco). */
+const EVENTS_LOCK = 710_103;
+
 /**
  * Processa eventos pendentes, um por transação. Falha → retentativa com backoff exponencial;
  * após `maxAttempts`, `dead` (dead-letter, reprocessável pelo Admin, com alerta). Nunca perde o evento bruto.
@@ -1041,6 +1044,16 @@ export async function processPendingEvents(
   const result = { processed: 0, ignored: 0, failed: 0 };
   for (let i = 0; i < limit; i++) {
     const outcome = await db.transaction(async (tx) => {
+      // Um processador por vez, em todos os processos. Só com `skip locked`, duas passadas ao mesmo tempo (troca
+      // de versão, banco lento ao acordar) aplicavam o evento N+1 antes do N, e o N era descartado como antigo:
+      // o estado final ficava certo, mas o aviso e o histórico daquele passo sumiam. A trava cai com a
+      // transação; se a conexão morrer sem avisar, o banco a encerra em 60 s.
+      const [turn] = await tx.query<{ mine: boolean }>(
+        `select pg_try_advisory_xact_lock($1) as mine,
+                set_config('idle_in_transaction_session_timeout', '60000', true)`,
+        [EVENTS_LOCK],
+      );
+      if (!turn?.mine) return 'empty' as const;
       const [row] = await tx.query<{ id: number; payload: StripeEvent; attempts: number }>(
         `select id, payload, attempts from stripe_webhook_events
           where status in ('received', 'failed') and next_attempt_at <= $1

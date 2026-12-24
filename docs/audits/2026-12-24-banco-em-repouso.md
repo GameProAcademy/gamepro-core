@@ -1,0 +1,179 @@
+# Banco em repouso: auditoria do PR #103 (24/12/2026)
+
+Objetivo: impedir que a cota do Neon Free (100 CU-h por projeto e mês) acabe e suspenda o banco do GamePro ID,
+sem atrasar nem perder login, cobrança, e-mail ou conta em plataforma.
+
+**Nada foi publicado.** Produção continua em `45e4432` (deploy `d903b4e1`). Todos os testes de escrita rodaram em
+PostgreSQL local, com Stripe, SMTP e plataformas de mentira. No banco de produção houve só leitura.
+
+## 1. Fatos medidos em produção
+
+| Fato                                                       | Valor                                                    | Fonte                                |
+| ---------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------ |
+| Consumo do período até 24/12 17:15 UTC                     | 206.508 CU-s = 57,4 CU-h                                 | Neon, projeto `steep-sound-93144951` |
+| Staging no mesmo momento                                   | 210.341 CU-s = 58,4 CU-h                                 | Neon, projeto `dawn-tooth-48165279`  |
+| O banco nunca dormiu desde 15/12 14:11 UTC                 | nenhuma suspensão na lista de operações                  | Neon, operações                      |
+| Outro banco da mesma organização (Lobby) dorme e acorda    | dorme 5 min 14–20 s após o último uso; liga em 0,3–1,2 s | Neon, 30 ciclos                      |
+| Inícios do banco do Core                                   | 0,4–3,5 s                                                | Neon, operações                      |
+| Minutos com algum pedido, de 17/12 18:00 a 24/12 17:14 UTC | 706 de 10.035 (7%), 4.073 pedidos                        | Railway, HTTP                        |
+| Webhooks da Stripe                                         | 57, todos aplicados na 1ª tentativa                      | `stripe_webhook_events`              |
+| Reconciliações                                             | 34, média 3,1 s, máximo 4,8 s                            | `billing_reconciliation_runs`        |
+| Avisos às plataformas                                      | 152 entregues, 0 pendentes                               | `product_events`                     |
+| Erros ou alertas no log desde 18/12                        | nenhum                                                   | Railway                              |
+
+Sem mudança, a cota acaba em **31/12, entre 12:36 e 19:47 UTC** (0,261 e 0,25 CU). Em janeiro, com o banco sempre
+ligado, 100 CU-h duram 400 h: até **17/01**.
+
+## 2. Tarefas que usam o banco
+
+"Pedido" é qualquer acesso, menos `/health`, `/ready`, `/assets`, favicon e robots.
+
+| Tarefa (código)                                        | Hoje           | Com o PR                                                              | Depende de                    | Atraso novo                                               | Impacto                                                            |
+| ------------------------------------------------------ | -------------- | --------------------------------------------------------------------- | ----------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------ |
+| E-mails (`drainOutbox`)                                | 5 s, sempre    | 5 s com a janela aberta                                               | Hostinger                     | nenhum após um pedido; nova tentativa sai na hora marcada | verificação, senha, MFA e cobrança iguais                          |
+| Eventos da Stripe (`processPendingEvents`)             | 10 s, sempre   | 10 s com a janela aberta; o próprio webhook abre                      | webhook                       | nenhum; se o banco dormia, o webhook espera ele ligar     | cobrança igual; se o banco falhar, resposta 500 e a Stripe reenvia |
+| Lembrete de carência (`sendGraceReminders`)            | 10 s, sempre   | idem, e acorda na hora do lembrete                                    | carências                     | segundos                                                  | aviso na hora                                                      |
+| Fim de carência (`expireGracePeriods`)                 | 10 s, sempre   | idem, e acorda no vencimento                                          | carências                     | segundos                                                  | acesso suspenso na hora                                            |
+| Liberação com prazo (`expireTimedGrants`)              | 10 s, sempre   | idem, e acorda no vencimento                                          | liberações manuais            | segundos                                                  | acesso termina na hora                                             |
+| Criar conta nas plataformas (`provisionEntitledUsers`) | 30 s, sempre   | 30 s com a janela aberta                                              | login, webhook                | nenhum                                                    | conta criada em até 30 s, como hoje                                |
+| Avisos às plataformas (`deliverDueEvents`)             | 30 s, sempre   | idem; o pedido tenta entregar na hora; nova tentativa na hora marcada | Academy, Insights, Lobby      | nenhum                                                    | direitos e bloqueios iguais                                        |
+| Repetir exclusão pendente (`recheckDeleting`)          | 30 s, após 1 h | na próxima janela ou ronda                                            | plataforma com exclusão lenta | até 1 h a mais                                            | hoje: 0 casos                                                      |
+| Origens dos clients (`app.ts`, `originsTimer`)         | 60 s, sempre   | 60 s com a janela aberta                                              | alteração feita fora do Admin | até 60 min, só para mudança direta no banco               | alteração pelo Admin vale na hora                                  |
+| Reconciliação (`reconcileSubscriptions`)               | 6 h            | 6 h, **fora** da janela, e 2 min após o início                        | Stripe, só leitura            | nenhum                                                    | acorda o banco 4 vezes por dia                                     |
+| Hora do próximo item (`nextDueAt`)                     | não existe     | uma consulta quando a janela fecha                                    | filas e prazos                | —                                                         | se falhar, vale a ronda                                            |
+| Ronda (`createActivityGate`)                           | não existe     | 75 s a cada 60 min sem uso                                            | relógio do processo           | —                                                         | rede de segurança                                                  |
+
+A janela dura 75 s após o último pedido e continua aberta enquanto alguma fila anda.
+
+O único atraso real é de trabalho **escrito direto no banco, sem passar pelo Core**: até 60 min. Além disso, o primeiro
+acesso depois do repouso espera o banco ligar (0,4–3,5 s medidos).
+
+## 3. Reconciliação da Stripe
+
+- Não impede o repouso: são 4 leituras por dia, de 3,1 s em média. Cada uma mantém o banco ligado por 5 min depois.
+- Custo: **1,6 CU-h por mês** (simulação com e sem ela: 57,9 e 56,3 CU-h em 30 dias).
+- Fica fora da janela de propósito: é ela que acha o que nenhum webhook contou.
+- Só faz `GET` na Stripe (teste "reconciliação com o banco dormindo").
+- O PR original deixava os avisos gerados por ela esperando a ronda. Agora ela conta como atividade ao terminar.
+
+## 4. Defeitos encontrados na revisão e corrigidos
+
+| Defeito                                                                                                                    | Desde quando   | Prova                                                               | Correção                                                            |
+| -------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Conexão derrubada pelo banco **encerra o servidor** (`Unhandled 'error' event`, saída 1)                                   | já em produção | reproduzido com o código atual                                      | erro registrado, conexão descartada, transação desfeita             |
+| Dois processadores juntos aplicam o evento N+1 antes do N: o estado final fica certo, mas o aviso e o histórico do N somem | já em produção | 8 de 10 rodadas perderam passos (29 de 31); com a correção, 0 de 10 | trava por transação: um processador por vez                         |
+| `pool.on('error', () => undefined)` escondia a queda                                                                       | PR original    | leitura do código                                                   | uma linha de log com código e mensagem, sem dados da conexão        |
+| Nova tentativa, carência e prazo esperavam a ronda (até 60 min)                                                            | PR original    | teste "item agendado"                                               | acorda na hora marcada                                              |
+| Item que vencia entre a última passada e o fim da janela esperava a ronda                                                  | esta revisão   | teste falha 3 de 3 sem a correção                                   | a pergunta inclui o que acabou de vencer e espera a tarefa em curso |
+| Fila maior que uma janela parava no meio                                                                                   | PR original    | teste falha sem a correção                                          | fila andando mantém a janela aberta                                 |
+
+## 5. Ordem, repetição e perda
+
+- **Perda.** O webhook só recebe 2xx depois de gravado. Banco fora do ar: 500, e a Stripe reenvia. A linha só muda de
+  estado na mesma transação dos efeitos.
+- **Repetição.** `stripe_event_id` único; avisos com chave por assinatura; `for update skip locked` em eventos e e-mails.
+- **Ordem.** Fila por `event_created, id`, um processador por vez; evento mais antigo que o último aplicado não volta o
+  estado.
+
+Limites que já existiam e **não** mudam com o PR:
+
+1. **E-mail é "pelo menos uma vez".** Se a conexão cair entre o aceite do provedor e a gravação, pode sair em dobro.
+2. **Evento que falha e é repetido depois de um mais novo** é descartado como antigo: o estado fica certo, o aviso
+   daquele passo pode não sair.
+3. **Eventos do mesmo segundo** são aplicados na ordem de chegada.
+4. **Reconciliação grava com a hora da aplicação.** Um evento criado nos segundos entre a leitura na Stripe e a gravação
+   pode ser tratado como antigo até a rodada seguinte (6 h). Merece correção própria.
+5. **O pool não tem prazo para obter conexão.**
+
+## 6. Testes
+
+- `pnpm verify`: 321 testes, lint, tipos, formato, auditoria de dependências e build.
+- `pnpm --filter @gamepro/core test:pg`: 15 testes com servidor, tarefas e PostgreSQL reais atrás de um proxy que dorme
+  e demora a ligar como o Neon. Rodam no CI (job `migrations-postgres`). Tempos comprimidos.
+- `test-pg/real-time.manual.ts`: servidor compilado, intervalos de produção e repouso de 5 min 15 s, por cerca de
+  75 min.
+
+| Pedido                                 | Teste                                                                     |
+| -------------------------------------- | ------------------------------------------------------------------------- |
+| Ciclo completo de repouso e volta      | "pedido, janela, parada, sono, primeiro acesso, retomada" e o ensaio real |
+| Deploy e reinício durante o repouso    | "cada início trata o que ficou na fila", "dois processos ao mesmo tempo"  |
+| A ronda não deixa tarefas paradas      | "a ronda pega o que ninguém anunciou" e o ensaio real                     |
+| Queda de conexão visível e recuperável | os três testes de "conexões"                                              |
+| Cobrança e e-mail                      | os cinco testes de "cobrança e e-mails, sem nada real"                    |
+
+Ensaio em tempo real de 24/12 (18:00–19:27 UTC, versão deste PR, banco local com repouso de 5 min 15 s):
+
+| Minuto | O que aconteceu                                                                        |
+| ------ | -------------------------------------------------------------------------------------- |
+| 0,0    | webhook 1 aceito e aplicado em 10,0 s                                                  |
+| 2,0    | reconciliação                                                                          |
+| 8,5    | banco dormiu                                                                           |
+| 10,5   | webhook 2 com o banco dormindo: HTTP 200 em 532 ms, já com o banco ligando, e aplicado |
+| 17     | deploy com o banco dormindo; evento 3, gravado com o servidor parado, saiu em 11,0 s   |
+| 19,2   | reconciliação 2 min após o início                                                      |
+| 25,7   | banco dormiu; evento 4 gravado direto no banco, sem nenhum aviso                       |
+| 80,5   | a ronda acordou o banco e aplicou o evento 4 (54,8 min depois)                         |
+| 87,0   | banco dormiu de novo; fim                                                              |
+
+Banco ligado em 30,2 de 87,0 min. Os quatro eventos foram aplicados. A Stripe de mentira recebeu 6 chamadas, todas `GET`.
+
+## 7. Consumo: simulação, não medição
+
+Pedidos reais de 7 dias (resolução de 1 min) passados pelo modelo da janela, com repouso após 5 min 15 s e 0,25 CU.
+
+| Cenário                          | Banco ligado | 30 dias  | 31 dias  |
+| -------------------------------- | ------------ | -------- | -------- |
+| Hoje (**medido**: nunca dorme)   | 100%         | 180      | 186      |
+| PR original, janela de 3 min     | 37%          | 67,8     | 70,1     |
+| **PR final, janela de 75 s**     | **32%**      | **57,9** | **59,8** |
+| Piso: só pedidos e reconciliação | 26%          | 47,3     | 48,8     |
+
+Com mais uso, visitas isoladas espalhadas entre 9h e 24h (31 dias, CU-h):
+
+| Visitas a mais por dia | PR original | PR final | Piso, sem as outras tarefas |
+| ---------------------- | ----------- | -------- | --------------------------- |
+| 25                     | 85,6        | 72,8     | 61,2                        |
+| 50                     | 96,6        | 82,8     | 71,0                        |
+| 100                    | 114,4       | **99,9** | 87,2                        |
+| 200                    | 132,7       | 121,0    | 109,3                       |
+
+**O PR resolve o uso de hoje, não o crescimento.** Com cerca de 100 visitas isoladas a mais por dia a cota volta a
+acabar, e perto de 200 nem sem tarefas ela bastaria. Abrir o Lobby ao público pede antes um plano pago no Neon.
+
+## 8. O que ainda não está provado
+
+- O banco do Core dormindo **no Neon**, com o pool do Core conectado. O pool fecha conexões ociosas em 10 s (padrão
+  do `pg`), e o Lobby dorme na mesma organização, mas só o staging prova.
+- O consumo real com o PR.
+- O tempo do primeiro login com o banco de produção frio.
+
+## 9. Riscos restantes
+
+1. Crescimento de uso (seção 7).
+2. Primeiro acesso após o repouso mais lento (segundos). O `/ready` consulta o banco, mas o Railway só o chama no deploy.
+3. O staging usa a mesma versão e tem cota própria, hoje mais gasta que a de produção.
+4. Escrita direta no banco espera até 60 min. Depois de mexer por SQL, abrir qualquer página do Core.
+
+## 10. Publicar
+
+Só com aprovação do dono, por versão (`docs/runbooks/production-release.md`).
+
+1. Mesclar o #103. O staging publica sozinho.
+2. Staging: `/health` com o commit novo, `/ready` 200, `smoke-staging.ts` e `smoke-staging-mfa.ts`.
+3. Deixar o staging parado por 10 min e conferir no Neon (`dawn-tooth-48165279`) uma operação `suspend_compute`. Abrir a
+   página de login e conferir `start_compute` e o tempo da resposta. **Sem a suspensão, não publicar.**
+4. Esperar 24 h e comparar o consumo do staging: precisa ficar bem abaixo de 6 CU-h por dia.
+5. O dono aprova o commit X. Railway: `connect-service-source` do `core-production` com o SHA completo X.
+6. Conferir `/health`, `/ready`, `/.well-known/openid-configuration`, JWKS, um login real e o log sem `level` 50.
+7. No Neon (`steep-sound-93144951`), a primeira suspensão em até 20 min sem uso. Consumo de novo após 1 h, 24 h e 72 h.
+
+Não há migration, segredo novo nem mudança de configuração.
+
+## 11. Voltar atrás
+
+Railway: `connect-service-source` do `core-production` com
+`45e44320a9bbf743e54eab1d472d72033e82c15a`. O banco não muda e as filas continuam de onde estavam; a versão anterior
+volta a consultar sem parar e a gastar 6 CU-h por dia.
+
+Voltar se: `/ready` falhar, houver `level` 50 repetido, evento `received` há mais de 5 min depois de um webhook, ou
+e-mail `pending` vencido há mais de 5 min depois de um pedido.
