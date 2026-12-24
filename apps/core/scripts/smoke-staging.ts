@@ -3,6 +3,8 @@
  * Uso: STAGING_URL=https://... SMOKE_CLIENT_ID=staging-smoke tsx scripts/smoke-staging.ts
  * Requer um client público cadastrado com redirect http://localhost:5173/callback (nunca é chamado:
  * só lemos o Location). Cria uma conta descartável em @example.com.
+ * O client `staging-smoke` não é de nenhum produto e o acesso é negado (ADR-0012). Usar SMOKE_CLIENT_ID=gamepro-account e
+ * SMOKE_REDIRECT=<STAGING_URL>/account/callback.
  */
 import { randomBytes } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -65,6 +67,8 @@ check(
 
 const reg = await browser.post(`/interaction/${uid}/register`, {
   displayName: 'Smoke Test',
+  gameNick: 'SmokeTest',
+  terms: 'on',
   email,
   password: randomBytes(18).toString('base64url'),
   locale: 'pt-BR',

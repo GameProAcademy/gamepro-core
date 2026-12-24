@@ -5,11 +5,10 @@
 
 ## Atualização 24/12/2026
 
-- **Cota do Neon**: as tarefas de fundo nunca deixam o banco dormir; produção (57,4 CU-h) e staging (58,4) esgotam as
-  100 CU-h em 31/12. #103 mesclado às 19:09 BRT com aprovação do dono (`cd9aac4`, só no staging). **Não foi para
-  produção**: o Railway chama `/ready` a cada 30 s e a consulta dele mantinha o banco acordado. Correção em PR próprio;
-  produção segue em `45e4432` até o staging mostrar `suspend_compute`. Provas, riscos, publicação e volta em
-  `docs/audits/2026-12-24-banco-em-repouso.md` (seção 12).
+- **Cota do Neon**: o banco agora dorme sem uso. #103 e #104 em **produção em `0f48c0c`** (deploy `ec439d1f`, 23:01 UTC,
+  aprovação do dono às 19:30 BRT). Primeira suspensão em produção às 23:14:46 UTC. Dezembro estava em 58,7 das 100 CU-h
+  antes da troca. **Medir o consumo em 25/12 e 27/12**; crescimento de uso ainda pede plano pago. Provas, riscos e volta em
+  `docs/audits/2026-12-24-banco-em-repouso.md` (seções 11 a 13).
 
 ## Atualização 22/12/2026
 
