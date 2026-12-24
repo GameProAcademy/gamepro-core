@@ -101,7 +101,21 @@ Limites que já existiam e **não** mudam com o PR:
 | Queda de conexão visível e recuperável | os três testes de "conexões"                                              |
 | Cobrança e e-mail                      | os cinco testes de "cobrança e e-mails, sem nada real"                    |
 
-<!-- ENSAIO -->
+Ensaio em tempo real de 24/12 (18:00–19:27 UTC, versão deste PR, banco local com repouso de 5 min 15 s):
+
+| Minuto | O que aconteceu                                                                        |
+| ------ | -------------------------------------------------------------------------------------- |
+| 0,0    | webhook 1 aceito e aplicado em 10,0 s                                                  |
+| 2,0    | reconciliação                                                                          |
+| 8,5    | banco dormiu                                                                           |
+| 10,5   | webhook 2 com o banco dormindo: HTTP 200 em 532 ms, já com o banco ligando, e aplicado |
+| 17     | deploy com o banco dormindo; evento 3, gravado com o servidor parado, saiu em 11,0 s   |
+| 19,2   | reconciliação 2 min após o início                                                      |
+| 25,7   | banco dormiu; evento 4 gravado direto no banco, sem nenhum aviso                       |
+| 80,5   | a ronda acordou o banco e aplicou o evento 4 (54,8 min depois)                         |
+| 87,0   | banco dormiu de novo; fim                                                              |
+
+Banco ligado em 30,2 de 87,0 min. Os quatro eventos foram aplicados. A Stripe de mentira recebeu 6 chamadas, todas `GET`.
 
 ## 7. Consumo: simulação, não medição
 
