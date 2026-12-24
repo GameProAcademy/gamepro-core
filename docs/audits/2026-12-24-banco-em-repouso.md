@@ -150,7 +150,8 @@ acabar, e perto de 200 nem sem tarefas ela bastaria. Abrir o Lobby ao público p
 ## 9. Riscos restantes
 
 1. Crescimento de uso (seção 7).
-2. Primeiro acesso após o repouso mais lento (segundos). O `/ready` consulta o banco, mas o Railway só o chama no deploy.
+2. Primeiro acesso após o repouso mais lento (segundos). (Aqui estava escrito que o Railway só
+   chama o `/ready` no deploy. **Era falso**: ver seção 12.)
 3. O staging usa a mesma versão e tem cota própria, hoje mais gasta que a de produção.
 4. Escrita direta no banco espera até 60 min. Depois de mexer por SQL, abrir qualquer página do Core.
 
@@ -177,3 +178,22 @@ volta a consultar sem parar e a gastar 6 CU-h por dia.
 
 Voltar se: `/ready` falhar, houver `level` 50 repetido, evento `received` há mais de 5 min depois de um webhook, ou
 e-mail `pending` vencido há mais de 5 min depois de um pedido.
+
+## 12. Correção de 24/12, 19h: o `/ready` mantinha o banco acordado
+
+**Provado.** O Railway chama `/ready` a cada 30 s, sempre, e não só no deploy: nos logs do `core-production`, cerca de
+120 pedidos por hora de 22/12 14:00 a 24/12 22:00 UTC, com `host: healthcheck.railway.app`. Cada um consultava o banco.
+O #103, mesclado em `cd9aac4` e no staging desde 22:10 UTC, não bastava: o banco não dormiria e o consumo não cairia. A
+auditoria errou ao afirmar o contrário sem olhar os logs, e nem os testes nem o ensaio em tempo real imitavam essa chamada.
+A produção não recebeu o #103.
+
+**Correção.** `/ready` consulta o banco até o primeiro "sim", sempre que a última consulta falhou e enquanto há
+atividade; parado, repete o último "sim". O deploy continua protegido: sem todas as migrations, 503.
+
+**Provas.** `idle-cycle.test.ts`: "a verificação do Railway… não impede o sono" falha sem a correção e passa com ela;
+"/ready só dispensa a consulta depois de um sim". O ensaio manual passou a chamar `/ready` a cada 30 s.
+
+**O que se perde.** Com o Core parado, uma queda do banco só aparece no `/ready` no primeiro acesso ou na ronda seguinte.
+
+**Ainda não provado:** o banco dormindo no Neon. Continua valendo o passo 3 da seção 10: sem `suspend_compute` no staging,
+não publicar.

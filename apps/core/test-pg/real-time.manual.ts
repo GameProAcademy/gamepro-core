@@ -43,6 +43,8 @@ const env = {
   STRIPE_WEBHOOK_SECRET: SECRET,
   STRIPE_SECRET_KEY: 'rk_test_dementira',
 };
+// O Railway pergunta a cada 30 s, o tempo todo.
+setInterval(() => void fetch(`${env.ISSUER}/ready`).catch(() => undefined), 30_000);
 const start = () => {
   const p = spawn('node', ['dist/server.js'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   const out = (b: Buffer) =>

@@ -274,6 +274,45 @@ describe('ciclo de inatividade', () => {
     expect(core.errors).toEqual([]);
   });
 
+  it('a verificação do Railway, repetida o tempo todo em /ready, não impede o sono', async () => {
+    const core = await boot();
+    const seen: number[] = [];
+    // Mais frequente que o sono do banco, como na produção (30 s contra 5 min).
+    const probe = setInterval(
+      () => void fetch(`${core.base}/ready`).then((r) => seen.push(r.status)),
+      IDLE / 10,
+    );
+    try {
+      await asleep();
+      const [queries, answers] = [neon.state.queriesAt.length, seen.length];
+      await sleep(IDLE * 2);
+      expect(neon.state.asleep).toBe(true);
+      expect(neon.state.queriesAt.length).toBe(queries);
+      expect(seen.length).toBeGreaterThan(answers + 10);
+      expect(new Set(seen)).toEqual(new Set([200]));
+    } finally {
+      clearInterval(probe);
+    }
+  });
+
+  it('/ready só dispensa a consulta depois de um sim: sem confirmação, ou após falha, pergunta ao banco', async () => {
+    const core = await boot();
+    const ready = async () => (await fetch(`${core.base}/ready`)).status;
+    // Nunca confirmado: consulta mesmo com o banco dormindo.
+    await asleep();
+    const wakes = neon.state.wakes;
+    expect(await ready()).toBe(200);
+    expect(neon.state.wakes).toBe(wakes + 1);
+    // Falhou durante a atividade: o "sim" anterior não vale mais, nem com tudo parado de novo.
+    await admin.exec('alter table schema_migrations rename to escondida');
+    core.activity.touch();
+    expect(await ready()).toBe(503);
+    await until('a janela fechar', () => !core.activity.awake());
+    expect(await ready()).toBe(503);
+    await admin.exec('alter table escondida rename to schema_migrations');
+    expect(await ready()).toBe(200);
+  });
+
   it('item agendado acorda o banco na hora certa, sem esperar a ronda', async () => {
     const core = await boot();
     await asleep();
