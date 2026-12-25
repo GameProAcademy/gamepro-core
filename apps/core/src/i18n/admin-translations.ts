@@ -1564,6 +1564,31 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
   },
   Sim: { en: 'Yes', es: 'Sí', fr: 'Oui' },
   Não: { en: 'No', es: 'No', fr: 'Non' },
+  'Cadastro e acesso': {
+    en: 'Sign-up and access',
+    es: 'Registro y acceso',
+    fr: 'Inscription et accès',
+    'pt-PT': 'Registo e acesso',
+  },
+  Grátis: { en: 'Free', es: 'Gratis', fr: 'Gratuit' },
+  'Pago (Passe GamePro)': {
+    en: 'Paid (GamePro Pass)',
+    es: 'De pago (Pase GamePro)',
+    fr: 'Payant (Pass GamePro)',
+  },
+  'Grátis: quem chega por este produto cria a conta na hora e entra sem o Passe. Pago: só entra quem tem o Passe GamePro.':
+    {
+      en: 'Free: people arriving through this product create an account right away and get in without the Pass. Paid: only GamePro Pass holders get in.',
+      es: 'Gratis: quien llega por este producto crea la cuenta al momento y entra sin el Pase. De pago: solo entra quien tiene el Pase GamePro.',
+      fr: 'Gratuit : les personnes qui arrivent par ce produit créent leur compte aussitôt et entrent sans le Pass. Payant : seuls les détenteurs du Pass GamePro entrent.',
+      'pt-PT':
+        'Grátis: quem chega por este produto cria a conta na hora e entra sem o Passe. Pago: só entra quem tem o Passe GamePro.',
+    },
+  'O Pagamento Global está desligado: todos os produtos estão grátis até ele ser ligado.': {
+    en: 'Global Payment is off: every product is free until it is turned on.',
+    es: 'El Pago Global está apagado: todos los productos son gratis hasta que se active.',
+    fr: "Le Paiement global est désactivé : tous les produits sont gratuits jusqu'à son activation.",
+  },
   'Salvar regra': {
     en: 'Save rule',
     es: 'Guardar regla',

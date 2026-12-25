@@ -104,7 +104,7 @@ const ECOSYSTEM_LINKS: { href: string; label: string; key?: MessageKey }[] = [
   { href: 'https://gamepro.network/', label: 'Insights' },
   { href: 'https://gamepro.network/', label: 'Times', key: 'topTeams' },
   { href: 'https://gamepro.academy/', label: 'Academy' },
-  { href: 'https://gamepro.gg', label: 'Lobby' },
+  { href: 'https://lobby.gamepro.gg/', label: 'Lobby' },
 ];
 
 function topbar(locale: Locale): string {

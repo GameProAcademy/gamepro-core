@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { sendVerificationEmail } from '../account/routes.js';
 import { sessionUser } from '../billing/account-routes.js';
 import { effectiveEntitlements } from '../billing/entitlements.js';
+import { getPaymentMode, type PaymentMode } from '../billing/payment-mode.js';
 import {
   createClient,
   rotateClientSecret,
@@ -989,9 +990,10 @@ ${hudCard(
       name: string;
       launch_status: LaunchStatus;
       default_access: boolean;
+      pricing: PaymentMode;
       overrides: number;
     }>(
-      `select a.app_key, a.name, a.launch_status, a.default_access,
+      `select a.app_key, a.name, a.launch_status, a.default_access, a.pricing,
               (select count(*)::int from user_app_access o where o.app_key = a.app_key) as overrides
          from billing_applications a order by a.sort_order, a.app_key`,
     );
@@ -1007,18 +1009,23 @@ ${hudCard(
               (select p.display_name from user_profiles p where p.user_id = h.actor_id) as actor
          from application_settings_history h order by h.occurred_at desc limit 30`,
     );
+    const mode = await getPaymentMode(db, { fresh: true });
+    const priceLabel = (v: PaymentMode) => (v === 'free' ? a('Grátis') : a('Pago (Passe GamePro)'));
     const statusLabel = (st: LaunchStatus) =>
       st === 'enabled' ? a('Ligado') : st === 'reserved' ? a('Reservado') : a('Desligado');
     const body = `${hudHead(`${a('Administração')} // ${a('Produtos')}`, a('Acesso aos produtos'))}${flash(req)}
 <p class="hint">${a('Ligado + acesso padrão: toda conta ativa entra. Reservado: só quem tiver exceção individual. Desligado: ninguém entra.')}</p>
+<p class="hint">${a('Grátis: quem chega por este produto cria a conta na hora e entra sem o Passe. Pago: só entra quem tem o Passe GamePro.')}</p>
+${mode === 'free' ? alertBox('info', a('O Pagamento Global está desligado: todos os produtos estão grátis até ele ser ligado.')) : ''}
 ${rows
   .map((r) =>
     hudCard(
-      `${e(r.name)} · ${statusLabel(r.launch_status)}`,
+      `${e(r.name)} · ${statusLabel(r.launch_status)} · ${priceLabel(r.pricing)}`,
       `<p class="hint">${a('Exceções individuais: {n}', { n: r.overrides })}</p>
 <form class="form-grid" method="post" action="${BASE}/products/${e(r.app_key)}">${hidden(s)}
   <div class="field"><label for="st-${e(r.app_key)}">${a('Estado')}</label><select id="st-${e(r.app_key)}" name="status">${(['enabled', 'reserved', 'disabled'] as const).map((st) => `<option value="${st}"${st === r.launch_status ? ' selected' : ''}>${statusLabel(st)}</option>`).join('')}</select></div>
   <div class="field"><label for="df-${e(r.app_key)}">${a('Acesso padrão para novas e atuais contas')}</label><select id="df-${e(r.app_key)}" name="default"><option value="yes"${r.default_access ? ' selected' : ''}>${a('Sim')}</option><option value="no"${r.default_access ? '' : ' selected'}>${a('Não')}</option></select></div>
+  <div class="field"><label for="pr-${e(r.app_key)}">${a('Cadastro e acesso')}</label><select id="pr-${e(r.app_key)}" name="pricing">${(['free', 'paid'] as const).map((v) => `<option value="${v}"${v === r.pricing ? ' selected' : ''}>${priceLabel(v)}</option>`).join('')}</select></div>
   <div class="field"><label for="rs-${e(r.app_key)}">${a('Motivo')}</label><input id="rs-${e(r.app_key)}" name="reason" required maxlength="500"></div>
   <div class="form-actions"><button class="btn btn-ghost" type="submit">${a('Salvar regra')}</button></div></form>`,
       { icon: 'layers' },
@@ -1039,6 +1046,7 @@ ${hudCard(
   const ruleSchema = z.object({
     status: z.enum(['enabled', 'reserved', 'disabled']),
     default: z.enum(['yes', 'no']),
+    pricing: z.enum(['free', 'paid']).optional(),
     reason: z.string().trim().min(1).max(500),
   });
   app.post(
@@ -1056,6 +1064,7 @@ ${hudCard(
           appKey,
           launchStatus: parsed.data.status,
           defaultAccess: parsed.data.default === 'yes',
+          pricing: parsed.data.pricing,
           reason: parsed.data.reason,
           actorId: g.s.user.id,
         });
