@@ -51,6 +51,19 @@ export interface CoreApp {
   refreshClientOrigins: () => Promise<void>;
 }
 
+const ROBOTS_DISALLOW = [
+  '/oauth/',
+  '/interaction/',
+  '/account',
+  '/auth/',
+  '/login',
+  '/register',
+  '/welcome',
+  '/checkout/',
+  '/locale/',
+  '/v1/',
+];
+
 const BASE_SECURITY_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
@@ -138,7 +151,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       createServer((req: IncomingMessage, res: ServerResponse) => {
         const host = (req.headers.host ?? '').split(':')[0]?.toLowerCase() ?? '';
         const path = req.url ?? '/';
-        if (countsAsActivity(path)) opts.activity?.touch();
+        if (countsAsActivity(req)) opts.activity?.touch();
         if (
           oldHosts.includes(host) &&
           !path.startsWith('/v1/stripe/webhook') &&
@@ -290,6 +303,18 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       .header('cache-control', versioned(req) ? 'public, max-age=31536000, immutable' : 'no-cache')
       .header('x-content-type-options', 'nosniff')
       .send(ID_JS),
+  );
+  // Entrar e gerir a conta não são páginas de busca, e cada visita de robô a elas grava no banco e o deixa ligado
+  // por mais de 5 min. A página inicial e os planos continuam abertos.
+  app.get('/robots.txt', async (_req, reply) =>
+    reply
+      .type('text/plain')
+      .header('cache-control', 'public, max-age=86400')
+      .send(
+        ['User-agent: *', ...ROBOTS_DISALLOW.map((p) => `Disallow: ${p}`), 'Allow: /', ''].join(
+          '\n',
+        ),
+      ),
   );
   app.get('/favicon.ico', async (_req, reply) => {
     const img = await loadImage('icon/favicon.ico');

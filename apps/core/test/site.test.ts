@@ -198,4 +198,15 @@ describe('imagens da marca', () => {
     expect(body).toContain('src="/assets/brand/gamepro-logo.png"');
     expect(body).toContain('>HUB ID</span>');
   });
+
+  it('robots.txt fecha login e conta para buscadores e deixa início e planos abertos', async () => {
+    const r = await fetch(`${h.base}/robots.txt`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toContain('text/plain');
+    const lines = (await r.text()).split('\n');
+    for (const p of ['/oauth/', '/interaction/', '/account', '/register', '/login'])
+      expect(lines).toContain(`Disallow: ${p}`);
+    expect(lines).toContain('Allow: /');
+    expect(lines.some((l) => l === 'Disallow: /' || l.includes('/subscribe'))).toBe(false);
+  });
 });

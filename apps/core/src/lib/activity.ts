@@ -62,6 +62,25 @@ export function createActivityGate(
   };
 }
 
-/** Pedidos que não tocam o banco nem deixam trabalho: verificações de saúde e arquivos. */
-export const countsAsActivity = (path: string): boolean =>
-  !/^\/(?:health|ready|assets\/|favicon|robots\.txt)/.test(path);
+/** Verificações de saúde e arquivos: não tocam o banco nem deixam trabalho. */
+const STATIC = /^\/(?:health|ready|assets\/|favicon|robots\.txt)/;
+/** Únicos caminhos em que um GET sem sessão pode deixar algo na fila (volta da FACEIT, da compra, APIs). */
+const ANONYMOUS_WORK =
+  /^\/(?:oauth\/(?!jwks)|v1\/|auth\/|welcome|checkout\/|account(?!\/login)(?:\/|\?|$))/;
+
+/**
+ * O pedido pode deixar trabalho para as tarefas de fundo? Robô de busca e scanner só fazem GET, sem cookie:
+ * abrem a página, não deixam nada na fila e não precisam acordar o banco. Na dúvida, conta; o que escapar
+ * sai na ronda de hora em hora.
+ */
+export const countsAsActivity = (req: {
+  url?: string | undefined;
+  method?: string | undefined;
+  headers: { cookie?: string | undefined; authorization?: string | undefined };
+}): boolean => {
+  const path = req.url ?? '/';
+  if (STATIC.test(path)) return false;
+  const read = req.method === 'GET' || req.method === 'HEAD';
+  if (!read || req.headers.cookie || req.headers.authorization) return true;
+  return ANONYMOUS_WORK.test(path);
+};
