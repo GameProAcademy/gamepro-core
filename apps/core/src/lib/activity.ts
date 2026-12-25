@@ -18,6 +18,8 @@ export interface ActivityGate {
   wakeAt(due: Date | null): void;
   /** As tarefas de fundo podem consultar o banco agora? */
   awake(): boolean;
+  /** Muda a cada atividade ou ronda. Igual = nada aconteceu no processo desde a última vez. */
+  stamp(): number;
 }
 
 /**
@@ -46,6 +48,7 @@ export function createActivityGate(
     touch() {
       until = Math.max(until, now() + times.awake);
     },
+    stamp: () => until,
     wakeAt(at) {
       due = at ? at.getTime() : null;
     },

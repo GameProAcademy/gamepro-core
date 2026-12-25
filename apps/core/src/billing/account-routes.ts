@@ -23,6 +23,7 @@ import { formatMoney } from '../mail/billing-templates.js';
 import { formatDate } from '../mail/templates.js';
 import { sellablePrices } from './catalog.js';
 import { MARKETS, marketForCountry, referenceCountry, type Market } from './region.js';
+import type { PublicPlans } from './public-plans.js';
 import { planOffers, subscribePageHtml } from './subscribe-page.js';
 import { visitorCountry } from '../i18n/geo-locale.js';
 import {
@@ -82,6 +83,7 @@ export function registerSubscriptionAccountRoutes(
   provider: Provider,
   db: Db,
   rt: BillingRuntime,
+  publicPlans: PublicPlans,
 ): void {
   const issuerOrigin = new URL(rt.issuer).origin;
   const sameOrigin = (req: FastifyRequest) => sameOriginRequest(req, issuerOrigin);
@@ -764,7 +766,10 @@ ${faq}`;
       return reply.redirect(`/account/subscription?lang=${encodeURIComponent(locale)}`, 303);
     if (s && (await getPaymentMode(db)) === 'free')
       return reply.redirect(`/account/subscription?lang=${encodeURIComponent(locale)}`, 303);
-    if ((await getPaymentMode(db)) === 'free') {
+    const plans = s
+      ? { mode: await getPaymentMode(db), offers: await planOffers(db, rt.livemode) }
+      : await publicPlans.get();
+    if (plans.mode === 'free') {
       // Modo gratuito: os planos somem; quem chega aqui vai direto ao cadastro (formulário ou FACEIT).
       return reply
         .header('cache-control', 'no-store')
@@ -782,7 +787,7 @@ ${faq}`;
       subscribePageHtml({
         locale,
         market,
-        offers: await planOffers(db, rt.livemode),
+        offers: plans.offers,
         signedInEmail: s?.user.email ?? null,
         cssHref: `/assets/id.css?v=${CSS_VERSION}`,
         jsHref: `/assets/id.js?v=${JS_VERSION}`,

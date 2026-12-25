@@ -12,6 +12,8 @@
 - **Produção em `dc8f0aa`** (#109 e #110, deploy `6006fa63`, 25/12 04:45 UTC, aprovação do dono às 01:45 BRT; volta:
   `065582c`). Telas de `/account` sem sessão não acordam o banco; foto de direitos com trava por pessoa. Um robô que troca
   de IP ainda acorda o banco por `/subscribe` e `/oauth/authorize` (auditoria, seção 18).
+- **Página de planos servida da memória com o banco em repouso** (`billing/public-plans.ts`, auditoria, seção 19): na
+  `main`, produção à espera do dono.
 
 ## Atualização 22/12/2026
 

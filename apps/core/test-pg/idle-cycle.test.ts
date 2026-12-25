@@ -119,7 +119,7 @@ async function boot(opts: { stripe?: StripeApi; every?: Partial<typeof EVERY> } 
     BILLING_LEGACY_IMPORT: 'disabled',
   };
   const activity = createActivityGate(Date.now, TIMES);
-  const { app, deliverPlatformEvents } = await buildApp(env, db, { activity });
+  const { app, deliverPlatformEvents, beforeRest } = await buildApp(env, db, { activity });
   const mail = { transport: 'smtp' as const, smtpUrl: smtp.url, from: env.MAIL_FROM };
   const stopJobs = startJobs(
     {
@@ -135,6 +135,7 @@ async function boot(opts: { stripe?: StripeApi; every?: Partial<typeof EVERY> } 
       sender: createSender(mail),
       stripe: opts.stripe,
       deliverPlatformEvents,
+      beforeRest,
     },
     { ...EVERY, ...opts.every },
   );
@@ -530,6 +531,41 @@ describe('conexões', () => {
       'active',
       ...Array.from({ length: 30 }, (_, i) => (i % 2 ? 'active' : 'past_due')),
     ]);
+  });
+});
+
+describe('página pública de planos', () => {
+  it('robô não acorda o banco, e uma mudança aparece na visita seguinte', async () => {
+    const mode = (value: 'paid' | 'free') =>
+      admin.query(
+        `insert into billing_settings (key, value) values ('payment_mode', $1::jsonb)
+         on conflict (key) do update set value = excluded.value`,
+        [JSON.stringify(value)],
+      );
+    await mode('paid');
+    const core = await boot();
+    const visit = (headers: Record<string, string> = {}) =>
+      fetch(`${core.base}/subscribe?lang=pt-BR&region=BR`, { redirect: 'manual', headers });
+    await asleep();
+    const quiet = neon.state.queriesAt.length;
+    // Nem a primeira visita acorda: a cópia é tirada antes de o banco dormir.
+    for (let i = 0; i < 3; i++) expect((await visit()).status).toBe(200);
+    expect(neon.state.queriesAt.length).toBe(quiet);
+    expect(neon.state.asleep).toBe(true);
+    // O modo muda por fora desta página, com atividade no processo (painel, webhook): a cópia deixa de valer.
+    await mode('free');
+    core.activity.touch();
+    const changed = await visit();
+    expect([changed.status, changed.headers.get('location')]).toEqual([
+      303,
+      '/register?lang=pt-BR',
+    ]);
+    // E continua certa depois que o banco dorme de novo.
+    await asleep();
+    const before = neon.state.queriesAt.length;
+    expect((await visit()).headers.get('location')).toBe('/register?lang=pt-BR');
+    expect(neon.state.queriesAt.length).toBe(before);
+    expect(core.errors).toEqual([]);
   });
 });
 

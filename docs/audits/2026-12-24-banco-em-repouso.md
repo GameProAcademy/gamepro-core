@@ -317,3 +317,18 @@ desligado 10 min 57 s.
 
 **Conclusão:** a economia depende agora de barrar esse robô antes do Core ou de aceitar o custo no plano pago. No código
 ainda cabe servir `/subscribe` sem consultar o banco a cada visita; `/oauth/authorize` precisa dele.
+
+## 19. Página de planos sem acordar o banco (25/12)
+
+**Medido em produção com `dc8f0aa`, 04:45:52 a 06:01:16:** ligado 43 min em 75, ritmo de cerca de 104 CU-h por mês (antes
+das correções, 114). Os três despertares da segunda parte: 05:16:44, robô disfarçado em `/oauth/authorize`; 05:23:55,
+Googlebot em `/subscribe`, quatro visitas; 05:55:13, Googlebot em `/account/login` e `/oauth/authorize`.
+
+**Correção:** com o banco em repouso, `/subscribe` sem sessão usa a cópia tirada ao fim da última janela
+(`billing/public-plans.ts`). A cópia só vale enquanto nada aconteceu no processo: painel, webhook ou tarefa a invalidam, e
+com o banco em uso a página consulta sempre. A compra continua conferindo preço e modo no banco. Uma mudança feita direto
+no banco, fora do Core, aparece em até 1 h.
+
+**Hipótese a medir:** o Googlebot deixa `/account` e `/oauth` quando reler o `robots.txt`, publicado às 03:25 UTC.
+
+**Continua:** o robô disfarçado que começa logins grava no banco e só para se for barrado antes do Core.
