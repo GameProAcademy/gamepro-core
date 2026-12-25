@@ -211,3 +211,25 @@ atividade; parado, repete o último "sim". O deploy continua protegido: sem toda
   0,9 s, 3,4 s do clique à página (o banco do Lobby também dormia). Nenhum log de nível 40 ou mais.
 - **Risco novo, provado:** robôs de busca abrem a tela de login (Googlebot às 23:07, Reflectionbot às 23:08) e cada visita
   isolada deixa o banco ligado por uns 6 min. **Falta medir** quantas são por dia e o consumo real em 24 e 72 h.
+
+## 14. Primeira medição real, 24/12 23:14 a 25/12 00:44 UTC
+
+| Ambiente             | Período             | Ligado               | O que acordou                   | No ritmo medido, por mês |
+| -------------------- | ------------------- | -------------------- | ------------------------------- | ------------------------ |
+| Staging, sem visitas | 23:33:46 a 00:35:01 | 6 min 23 s em 61 min | só a ronda de hora em hora      | cerca de 19 CU-h         |
+| Produção             | 23:14:46 a 00:43:30 | 42 min em 89 min     | 6 despertares: 1 login, 5 robôs | cerca de 88 CU-h         |
+
+Amostra de hora e meia numa noite de Natal: é medida, mas não é média do mês.
+
+**Provado:** Googlebot (23:37, 23:54, 00:23, 00:35) e Reflectionbot (00:10) acordaram a produção. O Core não tinha
+`robots.txt` (404) e todo GET, até o que só devolve 400, abria a janela das tarefas de fundo.
+
+**Correção** (staging; produção espera o dono): `robots.txt` fecha login, conta, OAuth e cadastro; início e planos seguem
+abertos. GET sem cookie nem credencial deixa de contar como atividade, menos nos caminhos que podem deixar trabalho na
+fila (volta da FACEIT e da compra, `/welcome`, `/account`, OAuth, `/v1`). O que escapar sai na ronda.
+
+**Hipótese a medir:** com os robôs fora do login, a produção se aproxima do staging mais o uso real.
+
+**Eventos da Stripe em produção:** 57 recebidos, 57 processados na 1ª tentativa, 0 repetidos; reconciliação de 23:04 com
+107 registros e 0 diferença. Nenhum evento real chegou ainda com o banco dormindo: esse caso só tem prova no
+PostgreSQL de teste.

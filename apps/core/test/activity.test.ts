@@ -68,10 +68,43 @@ describe('tarefas de fundo deixam o banco dormir', () => {
     expect(awakeMs / 3_600_000).toBeLessThan(4);
   });
 
+  const get = (url: string, headers: Record<string, string> = {}, method = 'GET') =>
+    countsAsActivity({ url, method, headers });
+
   it('verificações de saúde e arquivos não contam como atividade; login e webhook contam', () => {
     for (const p of ['/health', '/ready', '/assets/id.js', '/favicon.ico', '/robots.txt'])
-      expect(countsAsActivity(p)).toBe(false);
-    for (const p of ['/', '/oauth/token', '/v1/stripe/webhook', '/account/admin'])
-      expect(countsAsActivity(p)).toBe(true);
+      expect(get(p, { cookie: 'x=1' })).toBe(false);
+    for (const p of ['/oauth/token', '/v1/stripe/webhook', '/interaction/x/login', '/welcome'])
+      expect(get(p, {}, 'POST')).toBe(true);
+  });
+
+  it('robô ou scanner (GET sem cookie) não abre a janela das tarefas; quem tem sessão abre', () => {
+    const pages = [
+      '/',
+      '/subscribe',
+      '/register',
+      '/account/login',
+      '/interaction/abc',
+      '/wp-login.php',
+    ];
+    for (const p of [...pages, '/.well-known/openid-configuration', '/oauth/jwks']) {
+      expect(get(p), p).toBe(false);
+      expect(get(p, {}, 'HEAD'), p).toBe(false);
+      expect(get(p, { cookie: '_session=1' }), p).toBe(true);
+    }
+  });
+
+  it('GET sem sessão que pode deixar trabalho na fila continua contando', () => {
+    for (const p of [
+      '/auth/faceit/callback?code=a&state=b',
+      '/checkout/done?session_id=cs_1',
+      '/welcome?token=t',
+      '/account',
+      '/account/verify-email?token=t',
+      '/account/billing/resolve?s=1',
+      '/oauth/authorize?client_id=x',
+      '/v1/me/entitlements',
+    ])
+      expect(get(p), p).toBe(true);
   });
 });
