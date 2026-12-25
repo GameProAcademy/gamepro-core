@@ -9,10 +9,9 @@
   aprovação do dono às 19:30 BRT). Primeira suspensão em produção às 23:14:46 UTC. Dezembro estava em 58,7 das 100 CU-h
   antes da troca. **Medir o consumo em 25/12 e 27/12**; crescimento de uso ainda pede plano pago. Provas, riscos e volta em
   `docs/audits/2026-12-24-banco-em-repouso.md` (seções 11 a 15).
-- **Produção em `065582c`** (#106 e #107, deploy `4e63f9b6`, 25/12 03:25 UTC, aprovação do dono às 00:24 BRT; volta:
-  `0f48c0c`). Resta uma brecha: robô que abre telas de `/account` sem sessão ainda acorda o banco. Correção na `main`,
-  produção à espera do dono (auditoria, seção 16).
-- **Foto de direitos em ordem**: trava por pessoa em `entitlement-events.ts` (auditoria, seção 17). Produção à espera do dono.
+- **Produção em `dc8f0aa`** (#109 e #110, deploy `6006fa63`, 25/12 04:45 UTC, aprovação do dono às 01:45 BRT; volta:
+  `065582c`). Telas de `/account` sem sessão não acordam o banco; foto de direitos com trava por pessoa. Um robô que troca
+  de IP ainda acorda o banco por `/subscribe` e `/oauth/authorize` (auditoria, seção 18).
 
 ## Atualização 22/12/2026
 
