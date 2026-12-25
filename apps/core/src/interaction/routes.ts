@@ -30,12 +30,7 @@ import {
 } from '../identity/faceit.js';
 import type { LegacyVerifier } from '../identity/legacy-auth.js';
 import { appAccessFor } from '../identity/app-access.js';
-import {
-  accessEndedReason,
-  accessEndedText,
-  freeSignupAllowed,
-  paidAccessBlocked,
-} from '../billing/access-gate.js';
+import { accessEndedReason, accessEndedText, paidAccessBlocked } from '../billing/access-gate.js';
 import {
   createMfaChallenge,
   MFA_CODE_TTL_MINUTES,
@@ -65,6 +60,7 @@ import {
 import { faceitMark } from '../ui/art.js';
 import { clearReturnCookie, returnCookie, returnTargetFor } from './return-to.js';
 import { getPaymentMode, paymentModeText } from '../billing/payment-mode.js';
+import { freeSignupAllowed } from '../billing/product-pricing.js';
 import { ACCOUNT_CLIENT_ID } from '../account/panel.js';
 
 type Interaction = Awaited<ReturnType<Provider['interactionDetails']>>;
@@ -225,8 +221,11 @@ export function registerInteractionRoutes(
   async function appOf(interaction: Interaction): Promise<AppView> {
     const client = await provider.Client.find(String(interaction.params.client_id));
     const key = String(client?.metadata().gamepro_application ?? '');
-    const signupOpen = (await getPaymentMode(db)) !== 'paid' || (await freeSignupAllowed(db, key));
-    return { name: client?.clientName ?? 'GamePro', key, signupOpen };
+    return {
+      name: client?.clientName ?? 'GamePro',
+      key,
+      signupOpen: await freeSignupAllowed(db, key),
+    };
   }
 
   /** Aviso de conta nova: no modo pago, o cadastro grátis só cria conta no produto gratuito que o pediu. */

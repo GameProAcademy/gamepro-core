@@ -98,11 +98,20 @@ export async function setPaymentMode(
     );
     // Todas as plataformas conectadas (as mesmas que recebem contas e direitos).
     const targets = await platformTargets(tx);
+    const free = new Set(
+      (
+        await tx.query<{ app_key: string }>(
+          `select app_key from billing_applications where pricing = 'free'`,
+        )
+      ).map((r) => r.app_key),
+    );
     for (const t of targets) {
+      // Produto marcado como grátis no Admin continua grátis com o Pagamento Global ligado.
+      const mode: PaymentMode = free.has(t.app_key) ? 'free' : input.mode;
       await tx.query(
         `insert into product_events (client_id, app_key, user_id, type, data)
          values ($1, $2, null, 'commercial.mode', $3)`,
-        [t.client_id, t.app_key, JSON.stringify({ payment_mode: input.mode, version })],
+        [t.client_id, t.app_key, JSON.stringify({ payment_mode: mode, version })],
       );
     }
     return { previous, changed, version, notified: targets.length };

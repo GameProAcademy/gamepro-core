@@ -5,12 +5,21 @@
 
 ## Atualização 25/12/2026
 
-- **Cadastro grátis pelo Lobby** (pedido do dono, 25/12 05:54 BRT: "o lobby é grátis, ponha um botão de cadastro"): com o
-  Pagamento Global ligado, `freeSignupAllowed` (`billing/access-gate.ts`) abre o cadastro (formulário e FACEIT) só quando
-  o login começou no produto `lobby`, `enabled`, com acesso padrão e fora do catálogo pago. A conta nasce só no Lobby
-  (`account.provision` vai só para ele); Insights e Academy continuam barrados por `paidAccessBlocked`. Sem migration.
-  **Produção em `bd22420`** (#114, deploy `e228506f`, 25/12 09:23 UTC, aprovação do dono às 06:18 BRT; volta: `8b67224`).
-  Os cards de `/subscribe` ainda citam "GamePro Community" como item do Passe: decisão do dono pendente.
+- **Lobby aberto ao público** às 07:52 UTC, pelo Admin: `lobby` passou de `reserved` para `enabled` com acesso padrão
+  (ordem do dono às 04:31 BRT). Volta: `reserved` no mesmo lugar.
+- **Produção em `bd22420`** (#114, deploy `e228506f`, 25/12 09:23 UTC, aprovação do dono às 06:18 BRT; volta: `8b67224`):
+  cadastro grátis pelo Lobby já funciona. O #115 (abaixo) está na `main`, **ainda fora da produção**, à espera do dono.
+- **Grátis ou pago por produto** (pedido do dono às 05:49 BRT): coluna `billing_applications.pricing` (migration 0031,
+  aditiva; só o Lobby nasce `free`), regra em `billing/product-pricing.ts`, seletor "Cadastro e acesso" em
+  Admin › Produtos, só para super_admin, com motivo e histórico.
+  - Vale com o Pagamento Global ligado; desligado, tudo é grátis.
+  - Produto grátis, ligado e com acesso padrão: quem chega por ele cria a conta na hora (formulário ou FACEIT) e entra sem
+    Passe; `account.provision` vai só para esse produto (#114). Academy, Insights e o painel continuam mandando conta nova para `/subscribe`.
+  - Produto pago fora de qualquer plano (o Lobby, se virar pago): entra quem tiver qualquer Passe vigente.
+  - Trocar o preço avisa só a plataforma afetada (`commercial.mode`, que ela já entende). `/v1/commercial` segue global.
+  - Voltar o código não exige voltar a migration: a versão anterior ignora a coluna.
+- O atalho "Lobby" do topo leva a `https://lobby.gamepro.gg/`, e o client do Lobby ganhou `initiate_login_uri`: aparece o
+  botão Acessar em Minhas plataformas.
 
 ## Atualização 24/12/2026
 

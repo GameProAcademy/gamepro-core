@@ -14,11 +14,12 @@ import type { Db } from '../db/db.js';
 import type { Locale } from '../identity/users.js';
 import { effectiveEntitlements } from './entitlements.js';
 import { getPaymentMode } from './payment-mode.js';
+import { productPricing } from './product-pricing.js';
 
 export type AccessEndedReason = 'payment' | 'canceled' | 'manual' | 'none';
 
-/** O produto é vendido pelo catálogo (tem direito em algum plano ativo)? Produto fora do catálogo não paga. */
-async function isPaidProduct(db: Db, appKey: string): Promise<boolean> {
+/** O produto tem direito próprio em algum plano ativo? */
+async function inCatalog(db: Db, appKey: string): Promise<boolean> {
   const [row] = await db.query<{ ok: boolean }>(
     `select exists (select 1 from gamepro_plan_entitlements e
                       join gamepro_plans p on p.id = e.plan_id and p.status = 'active'
@@ -28,32 +29,15 @@ async function isPaidProduct(db: Db, appKey: string): Promise<boolean> {
   return Boolean(row?.ok);
 }
 
-/**
- * Produtos gratuitos por decisão do dono (25/12/2026: "o lobby é grátis, ponha um botão de cadastro"). Lista
- * fechada: um produto pago com o plano desativado por um momento nunca abre o cadastro por engano.
- */
-const FREE_SIGNUP_APPS: ReadonlySet<string> = new Set(['lobby']);
-
-/**
- * Com o Pagamento Global ligado, a conta nova sem compra só é aceita quando o login começou num produto
- * gratuito, lançado e fora do catálogo pago. A conta criada entra só nele: os demais seguem barrados por
- * `paidAccessBlocked`.
- */
-export async function freeSignupAllowed(db: Db, appKey: string): Promise<boolean> {
-  if (!FREE_SIGNUP_APPS.has(appKey)) return false;
-  const [row] = await db.query<{ ok: boolean }>(
-    `select (launch_status = 'enabled' and default_access) as ok from billing_applications where app_key = $1`,
-    [appKey],
-  );
-  return Boolean(row?.ok) && !(await isPaidProduct(db, appKey));
-}
-
 /** true = a conta não pode entrar neste produto por falta de Passe (modo pago, produto pago, sem direito). */
 export async function paidAccessBlocked(db: Db, userId: string, appKey: string): Promise<boolean> {
   if (!appKey) return false;
   if ((await getPaymentMode(db)) !== 'paid') return false;
-  if (!(await isPaidProduct(db, appKey))) return false;
-  return (await effectiveEntitlements(db, userId, appKey)).length === 0;
+  // Fora da lista de produtos (o painel do GamePro ID) ou marcado como grátis no Admin: não paga.
+  if ((await productPricing(db, appKey))?.pricing !== 'paid') return false;
+  // Produto pago que ainda não está em nenhum plano: vale qualquer Passe vigente.
+  const app = (await inCatalog(db, appKey)) ? appKey : undefined;
+  return (await effectiveEntitlements(db, userId, app)).length === 0;
 }
 
 /** Por que o acesso acabou (para a mensagem): pagamento, cancelamento, fim da liberação manual ou sem plano. */

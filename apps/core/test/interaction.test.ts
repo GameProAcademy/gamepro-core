@@ -48,7 +48,7 @@ describe('telas de interação', () => {
       ['Insights', 'https://gamepro.network/'],
       ['Équipes', 'https://gamepro.network/'],
       ['Academy', 'https://gamepro.academy/'],
-      ['Lobby', 'https://gamepro.gg'],
+      ['Lobby', 'https://lobby.gamepro.gg/'],
     ]) {
       expect(html).toContain(
         `<a class="chip chip-link" href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`,

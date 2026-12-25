@@ -3,8 +3,9 @@
  * compra abre só para quem vem do Lobby; os produtos pagos continuam fechados para essa conta.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { freeSignupAllowed, paidAccessBlocked } from '../src/billing/access-gate.js';
+import { paidAccessBlocked } from '../src/billing/access-gate.js';
 import { resetPaymentModeCache } from '../src/billing/payment-mode.js';
+import { freeSignupAllowed } from '../src/billing/product-pricing.js';
 import { createClient } from '../src/identity/clients.js';
 import {
   Browser,
@@ -127,14 +128,11 @@ describe('cadastro grátis pelo Lobby no modo pago', () => {
       expect(await freeSignupAllowed(h.db, 'lobby')).toBe(false);
     }
     await setLobby('enabled');
-    await h.db.query(
-      `insert into gamepro_plan_entitlements (plan_id, app_key, entitlement_key)
-       select id, 'lobby', 'all_access' from gamepro_plans where slug = 'passe'`,
-    );
+    await h.db.query(`update billing_applications set pricing = 'paid' where app_key = 'lobby'`);
     const { browser, uid } = await open('gamepro-lobby-web');
     const res = await browser.post(`/interaction/${uid}/register`, signup('vendido@example.com'));
     expect(res.status).toBe(403);
-    await h.db.query(`delete from gamepro_plan_entitlements where app_key = 'lobby'`);
+    await h.db.query(`update billing_applications set pricing = 'free' where app_key = 'lobby'`);
     expect(await freeSignupAllowed(h.db, 'cs2pro')).toBe(false);
     expect(await freeSignupAllowed(h.db, 'community')).toBe(false);
   });
