@@ -3,6 +3,14 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Atualização 25/12/2026
+
+- **Cadastro grátis pelo Lobby** (pedido do dono, 25/12 05:54 BRT: "o lobby é grátis, ponha um botão de cadastro"): com o
+  Pagamento Global ligado, `freeSignupAllowed` (`billing/access-gate.ts`) abre o cadastro (formulário e FACEIT) só quando
+  o login começou no produto `lobby`, `enabled`, com acesso padrão e fora do catálogo pago. A conta nasce só no Lobby
+  (`account.provision` vai só para ele); Insights e Academy continuam barrados por `paidAccessBlocked`. Sem migration.
+  **Ainda não publicado**: depende da aprovação do dono.
+
 ## Atualização 24/12/2026
 
 - **Cota do Neon**: o banco agora dorme sem uso. #103 e #104 em **produção em `0f48c0c`** (deploy `ec439d1f`, 23:01 UTC,
