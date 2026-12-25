@@ -213,6 +213,9 @@ describe('/subscribe pública', () => {
       expect(html).toContain(`lang="${lang}"`);
       expect(html).not.toContain('class="sidebar');
       expect(html).toMatch(/economi|save|ahorra|poupe|−\d+/);
+      // Dono, 25/12/2026: a comunidade saiu da página; no lugar, "Lobby GamePro" nos dois cards.
+      expect(html.match(/<span>Lobby GamePro<\/span>/g)).toHaveLength(2);
+      expect(html).not.toMatch(/comunidad|communit|communaut/i);
     }
   });
 

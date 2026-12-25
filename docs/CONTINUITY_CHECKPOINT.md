@@ -10,7 +10,9 @@
 - **Produção em `33ae25e`** (#114 e #115, deploy `96bb6e9e`, 25/12 09:41 UTC, aprovação do dono às 06:40 BRT; volta de
   código: `bd22420`). Migration 0031 aplicada: só o Lobby `free`. Cópia do banco antes dela: ramificação Neon
   `backup-antes-0031-2026-12-25` (`br-autumn-sea-avnshvgw`, sem compute); pode ser apagada quando o dono quiser.
-  Os cards de `/subscribe` ainda citam "GamePro Community" como item do Passe: decisão do dono pendente.
+- **Planos sem "GamePro Community"** (pedido do dono, 25/12 13:07 BRT): em `/subscribe` e nos acessos da conta, o direito
+  `community` do Passe aparece como "Lobby GamePro" nos 5 idiomas; a frase de abertura não cita mais a comunidade. Só texto:
+  a chave `community`, os planos e os preços não mudaram.
 - **Grátis ou pago por produto** (pedido do dono às 05:49 BRT): coluna `billing_applications.pricing` (migration 0031,
   aditiva; só o Lobby nasce `free`), regra em `billing/product-pricing.ts`, seletor "Cadastro e acesso" em
   Admin › Produtos, só para super_admin, com motivo e histórico.
