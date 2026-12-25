@@ -1,5 +1,6 @@
 import { FONT_FACES } from './fonts.js';
 import { SUBSCRIBE_CSS } from './subscribe-styles.js';
+import { WEBAPP_CSS } from '../webapp/styles.js';
 
 /**
  * Design system GamePro Core — derivado do Visual Game Language (VGL) do CS2 PRO
@@ -628,4 +629,5 @@ export const ID_CSS = [
   APP,
   ADMIN_UI,
   SUBSCRIBE_CSS,
+  WEBAPP_CSS,
 ].join('\n');

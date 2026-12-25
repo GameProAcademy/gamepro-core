@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import type { Locale } from '../identity/users.js';
 import { ID_CSS } from '../ui/styles.js';
 import { ID_JS } from '../ui/script.js';
+import { APP_JS } from '../webapp/client.js';
+import { at } from '../webapp/texts.js';
 import type { MessageKey } from '../i18n/messages.js';
 import { LANGUAGE_NAMES, t } from '../i18n/messages.js';
 import { heroRadar, hexAvatar, icon, stateIcon, type Icon } from '../ui/art.js';
@@ -17,6 +19,7 @@ export { ID_CSS } from '../ui/styles.js';
  * navegador nunca combina HTML novo com CSS/JS antigo guardado em cache.
  */
 export const CSS_VERSION = createHash('sha256').update(ID_CSS).digest('hex').slice(0, 12);
+const APP_JS_VERSION = createHash('sha256').update(APP_JS).digest('hex').slice(0, 12);
 export const JS_VERSION = createHash('sha256').update(ID_JS).digest('hex').slice(0, 12);
 
 const ENTITIES: Record<string, string> = {
@@ -35,7 +38,7 @@ function tr(locale: Locale, key: MessageKey, vars?: Record<string, string>): str
   return escapeHtml(t(locale, key, vars));
 }
 
-function document(
+export function pageDocument(
   title: string,
   lang: string,
   content: string,
@@ -58,7 +61,9 @@ ${refreshTo ? `<meta http-equiv="refresh" content="${refreshSeconds};url=${escap
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="/assets/icon/favicon-32.png">
 <link rel="apple-touch-icon" href="/assets/icon/apple-touch-icon.png">
+<link rel="manifest" href="/app.webmanifest">
 <script src="/assets/id.js?v=${JS_VERSION}" defer></script>
+<script src="/assets/app.js?v=${APP_JS_VERSION}" data-skip="/app,/interaction,/welcome,/checkout,/account/password,/account/verify-email" defer></script>
 </head>
 <body${variant === 'app' ? ' class="app"' : ''}>
 <a class="skip" href="#main">${lang.startsWith('pt') ? 'Ir para o conteúdo' : lang === 'es' ? 'Ir al contenido' : lang === 'fr' ? 'Aller au contenu' : 'Skip to content'}</a>
@@ -117,6 +122,7 @@ function topbar(locale: Locale): string {
     ).join('')}
     <span class="chip"><span class="chip-dot" aria-hidden="true"></span>${tr(locale, 'statusOnline')}</span>
   </nav>
+  <button class="chip app-chip" type="button" data-gp-app-install hidden>${icon('download')}<span data-gp-app-label>${escapeHtml(at(locale, 'menu'))}</span></button>
   ${languageSelector(locale)}</div>
 </header>`;
 }
@@ -149,7 +155,7 @@ function hero(locale: Locale): string {
 
 /** Tela de autenticação: hero tático à esquerda, painel do formulário à direita (empilha no mobile). */
 export function authPage(opts: { locale: Locale; title: string; panel: string }): string {
-  return document(
+  return pageDocument(
     opts.title,
     opts.locale,
     `${topbar(opts.locale)}
@@ -166,7 +172,7 @@ export function homePage(locale: Locale): string {
   const l = encodeURIComponent(locale);
   const app = (name: string, key: MessageKey) =>
     `<li><span class="app-name">${escapeHtml(name)}</span><span class="app-desc">${tr(locale, key)}</span></li>`;
-  return document(
+  return pageDocument(
     'GamePro ID',
     locale,
     `${topbar(locale)}
@@ -213,7 +219,7 @@ export function statePage(opts: {
     ? `<p class="hint" role="status">${tr(opts.locale, 'returningToApp', { app: opts.returnTo.name })}</p><div class="state-actions"><a class="btn" href="${escapeHtml(opts.returnTo.url)}" data-return-to-app>${tr(opts.locale, 'backToAppNamed', { app: opts.returnTo.name })}${icon('arrow', 'arrow')}</a></div>`
     : '';
   const actions = back || (opts.actions ?? signInAgainButton(opts.locale));
-  return document(
+  return pageDocument(
     opts.heading,
     opts.locale,
     `${topbar(opts.locale)}
@@ -280,7 +286,7 @@ export function accountPage(opts: {
       })
       .join('\n    ')}`
     : '';
-  return document(
+  return pageDocument(
     opts.title,
     opts.locale,
     `${topbar(opts.locale)}
@@ -293,6 +299,7 @@ export function accountPage(opts: {
     ${item('security', '/account/security', tr(opts.locale, 'navSecurity'), 'shield')}
     ${item('platforms', '/account/platforms', tr(opts.locale, 'navPlatforms'), 'layers')}
     ${item('subscription', '/account/subscription', escapeHtml(bt(opts.locale, 'nav')), 'card')}
+    <button class="nav-item" type="button" data-gp-app-install hidden>${icon('download')}<span data-gp-app-label>${escapeHtml(at(opts.locale, 'menu'))}</span></button>
     ${staff}
     <a class="nav-item nav-exit" href="${escapeHtml(opts.signOutHref)}">${icon('power')}<span>${tr(opts.locale, 'signOut')}</span></a>
   </nav>
@@ -306,7 +313,7 @@ ${footer(opts.locale)}`,
 
 /** Página simples (compatibilidade): mesmo shell, conteúdo livre num painel. */
 export function page(title: string, body: string, lang: Locale = 'pt-BR'): string {
-  return document(
+  return pageDocument(
     title,
     lang,
     `${topbar(lang)}<main id="main" class="compact"><section class="panel hud-corners rise">${body}</section></main>${footer(lang)}`,
