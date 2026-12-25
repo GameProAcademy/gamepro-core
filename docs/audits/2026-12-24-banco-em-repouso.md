@@ -332,3 +332,15 @@ no banco, fora do Core, aparece em até 1 h.
 **Hipótese a medir:** o Googlebot deixa `/account` e `/oauth` quando reler o `robots.txt`, publicado às 03:25 UTC.
 
 **Continua:** o robô disfarçado que começa logins grava no banco e só para se for barrado antes do Core.
+
+## 20. `8b67224` em produção, 25/12 06:34 UTC
+
+Deploy `2457de40`, autorizado pelo dono às 03:33 BRT. Cinco endereços com 200, webhook sem assinatura recusado, login real
+pelo Lobby, página de planos idêntica byte a byte à anterior, nenhum erro nem aviso no log até 07:16.
+
+**Provado:** o banco dormiu às 06:43:16. Às 06:45:41, cinco visitas a `/subscribe`, de três mercados e em cinco idiomas,
+trouxeram os preços certos sem o acordar. O mesmo valeu para um navegador automático na página inicial (06:48:51) e para o
+Googlebot em `/subscribe` (06:58:54). Quem o acordou foi uma pessoa conectada, às 07:04:13.
+
+**Medido, da publicação a 07:16:04:** ligado 16 min em 42, ritmo de cerca de 70 CU-h por mês (114 antes das correções). É
+amostra curta, de madrugada, e o robô que começa logins não apareceu nela.

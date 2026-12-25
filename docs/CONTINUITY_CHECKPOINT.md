@@ -9,11 +9,10 @@
   aprovação do dono às 19:30 BRT). Primeira suspensão em produção às 23:14:46 UTC. Dezembro estava em 58,7 das 100 CU-h
   antes da troca. **Medir o consumo em 25/12 e 27/12**; crescimento de uso ainda pede plano pago. Provas, riscos e volta em
   `docs/audits/2026-12-24-banco-em-repouso.md` (seções 11 a 15).
-- **Produção em `dc8f0aa`** (#109 e #110, deploy `6006fa63`, 25/12 04:45 UTC, aprovação do dono às 01:45 BRT; volta:
-  `065582c`). Telas de `/account` sem sessão não acordam o banco; foto de direitos com trava por pessoa. Um robô que troca
-  de IP ainda acorda o banco por `/subscribe` e `/oauth/authorize` (auditoria, seção 18).
-- **Página de planos servida da memória com o banco em repouso** (`billing/public-plans.ts`, auditoria, seção 19): na
-  `main`, produção à espera do dono.
+- **Produção em `8b67224`** (#109, #110 e #112, deploy `2457de40`, 25/12 06:34 UTC, aprovação do dono às 03:33 BRT;
+  volta: `dc8f0aa`). Telas de `/account` e `/subscribe` sem sessão não acordam o banco; foto de direitos com trava por
+  pessoa. Falta barrar o robô que começa logins por `/oauth/authorize`: depende do dono, na Cloudflare ou com o plano pago
+  do Neon (auditoria, seções 16 a 20).
 
 ## Atualização 22/12/2026
 
