@@ -28,6 +28,26 @@ async function isPaidProduct(db: Db, appKey: string): Promise<boolean> {
   return Boolean(row?.ok);
 }
 
+/**
+ * Produtos gratuitos por decisão do dono (25/12/2026: "o lobby é grátis, ponha um botão de cadastro"). Lista
+ * fechada: um produto pago com o plano desativado por um momento nunca abre o cadastro por engano.
+ */
+const FREE_SIGNUP_APPS: ReadonlySet<string> = new Set(['lobby']);
+
+/**
+ * Com o Pagamento Global ligado, a conta nova sem compra só é aceita quando o login começou num produto
+ * gratuito, lançado e fora do catálogo pago. A conta criada entra só nele: os demais seguem barrados por
+ * `paidAccessBlocked`.
+ */
+export async function freeSignupAllowed(db: Db, appKey: string): Promise<boolean> {
+  if (!FREE_SIGNUP_APPS.has(appKey)) return false;
+  const [row] = await db.query<{ ok: boolean }>(
+    `select (launch_status = 'enabled' and default_access) as ok from billing_applications where app_key = $1`,
+    [appKey],
+  );
+  return Boolean(row?.ok) && !(await isPaidProduct(db, appKey));
+}
+
 /** true = a conta não pode entrar neste produto por falta de Passe (modo pago, produto pago, sem direito). */
 export async function paidAccessBlocked(db: Db, userId: string, appKey: string): Promise<boolean> {
   if (!appKey) return false;
