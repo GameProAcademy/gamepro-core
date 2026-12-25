@@ -10,7 +10,9 @@
 - Antes, produção em `33ae25e` (#114 e #115, deploy `96bb6e9e`, 25/12 09:41 UTC, aprovação do dono às 06:40 BRT; volta de
   código: `bd22420`). Migration 0031 aplicada: só o Lobby `free`. Cópia do banco antes dela: ramificação Neon
   `backup-antes-0031-2026-12-25` (`br-autumn-sea-avnshvgw`, sem compute); pode ser apagada quando o dono quiser.
-- **Produção em `5141b1f`** (#118, deploy `d907694e`, 25/12 16:16 UTC; volta: `33ae25e`), sem migration.
+- **Produção em `c1ad5b5`** (#120, deploy `6a978122`, 25/12 16:46 UTC, aprovação do dono às 13:46 BRT; volta: `5141b1f`),
+  sem migration.
+- Antes, produção em `5141b1f` (#118, deploy `d907694e`, 25/12 16:16 UTC; volta: `33ae25e`), sem migration.
 - **Planos no celular** (pedido do dono, 25/12 13:19 BRT): até 900px, o Mensal vem primeiro e marcado, os cards deslizam com
   o dedo (`scroll-snap`) e um pedaço do Anual fica à vista na direita; o alternador acompanha nos dois sentidos (`ui/script.ts`).
   `isPhone` marca o Mensal já no HTML. No computador nada mudou: lado a lado, Anual em destaque.
