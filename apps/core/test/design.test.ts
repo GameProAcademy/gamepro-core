@@ -67,7 +67,7 @@ describe('design system GamePro/CS2', () => {
       expect([
         'https://gamepro.network/',
         'https://gamepro.academy/',
-        'https://gamepro.gg',
+        'https://lobby.gamepro.gg/',
       ]).toContain(m[1]);
       expect(m[0]).toContain('rel="noopener noreferrer"');
     }

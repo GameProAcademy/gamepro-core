@@ -59,7 +59,8 @@ import {
 } from './html.js';
 import { faceitMark } from '../ui/art.js';
 import { clearReturnCookie, returnCookie, returnTargetFor } from './return-to.js';
-import { cachedPaymentMode, getPaymentMode, paymentModeText } from '../billing/payment-mode.js';
+import { paymentModeText } from '../billing/payment-mode.js';
+import { freeSignupAllowed } from '../billing/product-pricing.js';
 import { ACCOUNT_CLIENT_ID } from '../account/panel.js';
 
 type Interaction = Awaited<ReturnType<Provider['interactionDetails']>>;
@@ -168,10 +169,15 @@ export function registerInteractionRoutes(
     platformEvent?: (userId: string, type: 'account.provision') => Promise<void>;
   },
 ): void {
+  /** De onde a pessoa vem, e se por ali a conta nova só nasce com o Passe. */
+  interface FromApp {
+    name: string;
+    paid: boolean;
+  }
   const form = (
     uid: string,
     locale: Locale,
-    appName: string,
+    from: FromApp,
     mode: Mode,
     error?: MessageKey,
     email = '',
@@ -180,13 +186,13 @@ export function registerInteractionRoutes(
     renderForm(
       uid,
       locale,
-      appName,
+      from.name,
       mode,
       error,
       email,
       country,
       Boolean(limits.faceit),
-      cachedPaymentMode() === 'paid',
+      from.paid,
     );
   /**
    * Tela de login vencida, já usada ou de outra aba (ex.: segundo clique em "Entrar"). Se o login
@@ -222,9 +228,13 @@ export function registerInteractionRoutes(
     return resolveLocale(typeof ui === 'string' ? ui : undefined, req.headers['accept-language']);
   }
 
-  async function appName(interaction: Interaction): Promise<string> {
+  async function fromApp(interaction: Interaction): Promise<FromApp> {
     const client = await provider.Client.find(String(interaction.params.client_id));
-    return client?.clientName ?? 'GamePro';
+    const appKey = String(client?.metadata().gamepro_application ?? '');
+    return {
+      name: client?.clientName ?? 'GamePro',
+      paid: !(await freeSignupAllowed(db, appKey)),
+    };
   }
 
   async function finish(req: FastifyRequest, reply: FastifyReply, result: InteractionResults) {
@@ -375,14 +385,14 @@ export function registerInteractionRoutes(
       });
     }
     const mode: Mode = (req.query as { mode?: string }).mode === 'register' ? 'register' : 'login';
-    const paymentMode = await getPaymentMode(db);
+    const from = await fromApp(interaction);
     // Login pedido por uma plataforma: guarda qual, para voltar a ela se o caminho se perder.
     const clientId = String(interaction.params.client_id ?? '');
     if (clientId && clientId !== ACCOUNT_CLIENT_ID) {
       reply.header('set-cookie', returnCookie(clientId, limits.production ?? false));
     }
-    // Modo pago: conta nova nasce no checkout, então o cadastro vai direto para os planos, sem tela no meio.
-    if (mode === 'register' && paymentMode === 'paid') {
+    // Produto pago: conta nova nasce no checkout, então o cadastro vai direto para os planos, sem tela no meio.
+    if (mode === 'register' && from.paid) {
       return reply
         .header('cache-control', 'no-store')
         .redirect(`/subscribe?lang=${encodeURIComponent(localeOf(req, interaction))}`, 303);
@@ -390,15 +400,7 @@ export function registerInteractionRoutes(
     return reply
       .type('text/html')
       .send(
-        form(
-          uid,
-          localeOf(req, interaction),
-          await appName(interaction),
-          mode,
-          undefined,
-          '',
-          suggestedCountry(req),
-        ),
+        form(uid, localeOf(req, interaction), from, mode, undefined, '', suggestedCountry(req)),
       );
   });
 
@@ -436,7 +438,7 @@ export function registerInteractionRoutes(
       return reply
         .code(401)
         .type('text/html')
-        .send(form(uid, locale, await appName(interaction), 'login', key, email));
+        .send(form(uid, locale, await fromApp(interaction), 'login', key, email));
     }
     await linkPendingAfterSignIn(req, uid, result.user.id);
     if (result.user.mfa_email_enabled) {
@@ -450,7 +452,7 @@ export function registerInteractionRoutes(
         return reply
           .code(429)
           .type('text/html')
-          .send(form(uid, locale, await appName(interaction), 'login', 'mfaTooMany', email));
+          .send(form(uid, locale, await fromApp(interaction), 'login', 'mfaTooMany', email));
       }
       return reply.redirect(`/interaction/${encodeURIComponent(uid)}/mfa`, 303);
     }
@@ -810,8 +812,8 @@ export function registerInteractionRoutes(
         return expired(req, reply);
       }
       const locale = localeOf(req, interaction);
-      // Pagamento global ligado: cadastro público direto fechado (não depende da tela).
-      if ((await getPaymentMode(db)) === 'paid') {
+      // Produto pago: cadastro público direto fechado (não depende da tela).
+      if ((await fromApp(interaction)).paid) {
         await audit(db, {
           actorUserId: null,
           actorType: 'user',
@@ -824,7 +826,7 @@ export function registerInteractionRoutes(
         return reply
           .code(403)
           .type('text/html')
-          .send(form(uid, locale, await appName(interaction), 'register'));
+          .send(form(uid, locale, await fromApp(interaction), 'register'));
       }
       const parsed = registrationSchema.safeParse(req.body);
       const confirm = (req.body as { passwordConfirm?: unknown } | undefined)?.passwordConfirm;
@@ -842,7 +844,7 @@ export function registerInteractionRoutes(
             form(
               uid,
               locale,
-              await appName(interaction),
+              await fromApp(interaction),
               'register',
               mismatch
                 ? 'passwordMismatch'
@@ -892,7 +894,7 @@ export function registerInteractionRoutes(
             form(
               uid,
               locale,
-              await appName(interaction),
+              await fromApp(interaction),
               'register',
               'registrationFailed',
               parsed.data.email,
@@ -976,7 +978,7 @@ export function registerInteractionRoutes(
         return reply
           .code(400)
           .type('text/html')
-          .send(form(uid, locale, await appName(interaction), 'login', 'faceitFailed'));
+          .send(form(uid, locale, await fromApp(interaction), 'login', 'faceitFailed'));
       }
       const accountId = await faceitAccountOf(db, proven.subject);
       const user = accountId ? await findUserById(db, accountId) : undefined;
@@ -1019,12 +1021,12 @@ export function registerInteractionRoutes(
           }
         }
         if (pending?.email && pending.emailVerified && !emailTaken) {
-          // Pagamento global ligado: sem conta nova pela FACEIT (a conta nasce no checkout; a FACEIT é
-          // ligada depois, pelo fluxo atual). Modo gratuito: tela curta "Criar conta com FACEIT".
-          if ((await getPaymentMode(db)) === 'paid') {
+          // Produto pago: sem conta nova pela FACEIT (a conta nasce no checkout; a FACEIT é ligada depois,
+          // pelo fluxo atual). Grátis: tela curta "Criar conta com FACEIT".
+          if ((await fromApp(interaction)).paid) {
             return reply
               .type('text/html')
-              .send(form(uid, locale, await appName(interaction), 'register'));
+              .send(form(uid, locale, await fromApp(interaction), 'register'));
           }
           return reply.type('text/html').send(faceitRegisterForm(uid, locale, pending, req));
         }
@@ -1036,7 +1038,7 @@ export function registerInteractionRoutes(
             form(
               uid,
               locale,
-              await appName(interaction),
+              await fromApp(interaction),
               'login',
               emailTaken ? 'faceitEmailExists' : 'faceitNotLinked',
             ),
@@ -1046,7 +1048,7 @@ export function registerInteractionRoutes(
         return reply
           .code(403)
           .type('text/html')
-          .send(form(uid, locale, await appName(interaction), 'login', 'accountUnavailable'));
+          .send(form(uid, locale, await fromApp(interaction), 'login', 'accountUnavailable'));
       }
       if (user.mfa_email_enabled) {
         const sent = await sendSignInCode(user.id, user.email, user.preferred_locale, uid);
@@ -1054,7 +1056,7 @@ export function registerInteractionRoutes(
           return reply
             .code(429)
             .type('text/html')
-            .send(form(uid, locale, await appName(interaction), 'login', 'mfaTooMany'));
+            .send(form(uid, locale, await fromApp(interaction), 'login', 'mfaTooMany'));
         }
         return reply.redirect(`/interaction/${encodeURIComponent(uid)}/mfa`, 303);
       }
@@ -1115,7 +1117,7 @@ export function registerInteractionRoutes(
         return expired(req, reply);
       }
       const locale = localeOf(req, interaction);
-      if ((await getPaymentMode(db)) === 'paid') {
+      if ((await fromApp(interaction)).paid) {
         await audit(db, {
           actorUserId: null,
           actorType: 'user',
@@ -1128,14 +1130,14 @@ export function registerInteractionRoutes(
         return reply
           .code(403)
           .type('text/html')
-          .send(form(uid, locale, await appName(interaction), 'register'));
+          .send(form(uid, locale, await fromApp(interaction), 'register'));
       }
       const pending = await pendingFaceit(db, uid);
       if (!pending?.email || !pending.emailVerified) {
         return reply
           .code(400)
           .type('text/html')
-          .send(form(uid, locale, await appName(interaction), 'login', 'faceitFailed'));
+          .send(form(uid, locale, await fromApp(interaction), 'login', 'faceitFailed'));
       }
       const parsed = faceitRegisterSchema.safeParse(req.body);
       if (!parsed.success) {
@@ -1175,7 +1177,7 @@ export function registerInteractionRoutes(
         return reply
           .code(409)
           .type('text/html')
-          .send(form(uid, locale, await appName(interaction), 'login', 'faceitEmailExists'));
+          .send(form(uid, locale, await fromApp(interaction), 'login', 'faceitEmailExists'));
       }
       await linkPendingAfterSignIn(req, uid, result.userId);
       await limits.platformEvent?.(result.userId, 'account.provision').catch(() => undefined);

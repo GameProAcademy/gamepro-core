@@ -3,6 +3,22 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Atualização 25/12/2026
+
+- **Lobby aberto ao público** às 07:52 UTC, pelo Admin: `lobby` passou de `reserved` para `enabled` com acesso padrão
+  (ordem do dono às 04:31 BRT). Volta: `reserved` no mesmo lugar.
+- **Grátis ou pago por produto** (pedido do dono às 05:49 BRT): coluna `billing_applications.pricing` (migration 0031,
+  aditiva; só o Lobby nasce `free`), regra em `billing/product-pricing.ts`, seletor "Cadastro e acesso" em
+  Admin › Produtos, só para super_admin, com motivo e histórico.
+  - Vale com o Pagamento Global ligado; desligado, tudo é grátis.
+  - Produto grátis, ligado e com acesso padrão: quem chega por ele cria a conta na hora (formulário ou FACEIT) e entra sem
+    Passe. Academy, Insights e o painel continuam mandando conta nova para `/subscribe`.
+  - Produto pago fora de qualquer plano (o Lobby, se virar pago): entra quem tiver qualquer Passe vigente.
+  - Trocar o preço avisa só a plataforma afetada (`commercial.mode`, que ela já entende). `/v1/commercial` segue global.
+  - Voltar o código não exige voltar a migration: a versão anterior ignora a coluna.
+- O atalho "Lobby" do topo leva a `https://lobby.gamepro.gg/`, e o client do Lobby ganhou `initiate_login_uri`: aparece o
+  botão Acessar em Minhas plataformas.
+
 ## Atualização 24/12/2026
 
 - **Cota do Neon**: o banco agora dorme sem uso. #103 e #104 em **produção em `0f48c0c`** (deploy `ec439d1f`, 23:01 UTC,

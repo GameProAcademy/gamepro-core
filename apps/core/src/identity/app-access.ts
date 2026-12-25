@@ -1,4 +1,5 @@
 import { platformBlocked } from './platform-accounts.js';
+import { getPaymentMode, type PaymentMode } from '../billing/payment-mode.js';
 import type { Db } from '../db/db.js';
 
 /**
@@ -163,6 +164,8 @@ export async function setProductRule(
     appKey: string;
     launchStatus: LaunchStatus;
     defaultAccess: boolean;
+    /** Grátis ou pago com o Pagamento Global ligado. Sem valor, fica como está. */
+    pricing?: PaymentMode | undefined;
     reason: string;
     actorId: string;
   },
@@ -170,18 +173,27 @@ export async function setProductRule(
   const reason = input.reason.trim().slice(0, 500);
   if (!reason) throw new Error('reason_required');
   return db.transaction(async (tx) => {
-    const [cur] = await tx.query<{ launch_status: LaunchStatus; default_access: boolean }>(
-      'select launch_status, default_access from billing_applications where app_key = $1 for update',
+    const [cur] = await tx.query<{
+      launch_status: LaunchStatus;
+      default_access: boolean;
+      pricing: PaymentMode;
+    }>(
+      'select launch_status, default_access, pricing from billing_applications where app_key = $1 for update',
       [input.appKey],
     );
     if (!cur) throw new Error('unknown_app');
-    if (cur.launch_status === input.launchStatus && cur.default_access === input.defaultAccess) {
+    const pricing = input.pricing ?? cur.pricing;
+    if (
+      cur.launch_status === input.launchStatus &&
+      cur.default_access === input.defaultAccess &&
+      cur.pricing === pricing
+    ) {
       return { changed: false };
     }
     await tx.query(
-      `update billing_applications set launch_status = $2, default_access = $3, updated_at = now(), updated_by = $4
+      `update billing_applications set launch_status = $2, default_access = $3, updated_at = now(), updated_by = $4, pricing = $5
         where app_key = $1`,
-      [input.appKey, input.launchStatus, input.defaultAccess, input.actorId],
+      [input.appKey, input.launchStatus, input.defaultAccess, input.actorId, pricing],
     );
     await tx.query(
       `insert into application_settings_history (app_key, previous, next, reason, actor_id)
@@ -189,11 +201,27 @@ export async function setProductRule(
       [
         input.appKey,
         JSON.stringify(cur),
-        JSON.stringify({ launch_status: input.launchStatus, default_access: input.defaultAccess }),
+        JSON.stringify({
+          launch_status: input.launchStatus,
+          default_access: input.defaultAccess,
+          pricing,
+        }),
         reason,
         input.actorId,
       ],
     );
+    // A plataforma tem a própria trava de pagamento: recebe o modo dela, pelo aviso que já conhece.
+    if (cur.pricing !== pricing && (await getPaymentMode(tx, { fresh: true })) === 'paid') {
+      await tx.query(
+        `insert into product_events (client_id, app_key, user_id, type, data)
+         select client_id, application_key, null, 'commercial.mode',
+                jsonb_build_object('payment_mode', $2::text,
+                  'version', (extract(epoch from clock_timestamp()) * 1000000)::bigint::text)
+           from oauth_clients
+          where application_key = $1 and events_uri is not null and status = 'active'`,
+        [input.appKey, pricing],
+      );
+    }
     return { changed: true };
   });
 }
