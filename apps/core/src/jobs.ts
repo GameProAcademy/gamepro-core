@@ -33,6 +33,8 @@ export interface JobOptions {
   /** Sem chave da Stripe, não há reconciliação. */
   stripe: StripeApi | undefined;
   deliverPlatformEvents: () => Promise<number>;
+  /** Última coisa antes de parar de consultar o banco. */
+  beforeRest?: () => Promise<void>;
 }
 
 export const JOB_INTERVALS = {
@@ -131,6 +133,7 @@ export function startJobs(o: JobOptions, every = JOB_INTERVALS): () => void {
         nextDueAt(db, sender !== null, justMissed)
           .then((at) => activity.wakeAt(at))
           .catch(failed('next due'));
+        o.beforeRest?.().catch(failed('before rest'));
       }
     }, every.watch),
   );

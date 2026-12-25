@@ -12,6 +12,7 @@ import { localeForCountry, visitorCountry } from './i18n/geo-locale.js';
 import { readLocaleCookie, runWithRequest } from './lib/request-context.js';
 import { registerBillingRoutes } from './billing/routes.js';
 import { registerSubscriptionAccountRoutes } from './billing/account-routes.js';
+import { createPublicPlans } from './billing/public-plans.js';
 import { registerAdminRoutes } from './billing/admin-routes.js';
 import { registerCheckoutDone } from './billing/checkout-done.js';
 import { registerMembersAdmin } from './admin/members.js';
@@ -49,6 +50,8 @@ export interface CoreApp {
   deliverPlatformEvents: () => Promise<number>;
   /** Relê as origens dos clients para o CSP form-action (o servidor faz sozinho a cada minuto). */
   refreshClientOrigins: () => Promise<void>;
+  /** Guarda o que as páginas públicas mostram, antes de o banco dormir. */
+  beforeRest: () => Promise<void>;
 }
 
 const ROBOTS_DISALLOW = [
@@ -383,7 +386,8 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     livemode,
     box,
   });
-  registerSubscriptionAccountRoutes(app, provider, db, rt);
+  const publicPlans = createPublicPlans(db, rt.livemode, opts.activity);
+  registerSubscriptionAccountRoutes(app, provider, db, rt, publicPlans);
   registerCheckoutDone(app, db, rt);
   registerMembersAdmin(app, provider, db, {
     issuer: env.ISSUER,
@@ -409,6 +413,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     app,
     provider,
     refreshClientOrigins: () => loadClientOrigins(),
+    beforeRest: async () => void (await publicPlans.refresh()),
     deliverPlatformEvents: async () => {
       await recheckDeleting(db);
       return deliverPlatformEvents();

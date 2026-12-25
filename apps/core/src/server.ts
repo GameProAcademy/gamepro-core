@@ -12,7 +12,7 @@ const env = loadEnv();
 const db = createPgDb(env.DATABASE_URL, sslFromEnv(env));
 // Sem pedidos, as tarefas de fundo param de consultar o banco para ele poder dormir (lib/activity.ts).
 const activity = createActivityGate();
-const { app, deliverPlatformEvents } = await buildApp(env, db, { activity });
+const { app, deliverPlatformEvents, beforeRest } = await buildApp(env, db, { activity });
 
 // Carrega a base IP → país em segundo plano (só pré-seleciona o país no cadastro).
 setTimeout(() => countryOfIp('1.1.1.1'), 1_000).unref();
@@ -31,6 +31,7 @@ const stopJobs = startJobs({
   sender: createSender(ctx.mail),
   stripe: env.STRIPE_SECRET_KEY ? createStripeApi(env.STRIPE_SECRET_KEY) : undefined,
   deliverPlatformEvents,
+  beforeRest,
 });
 
 const shutdown = async () => {
