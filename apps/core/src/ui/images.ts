@@ -25,6 +25,20 @@ const IMAGES: Record<string, Entry> = {
   'icon/favicon-48.png': png('icon/favicon-48.png'),
   'icon/apple-touch-icon.png': png('icon/apple-touch-icon.png'),
   'icon/icon-192.png': png('icon/icon-192.png'),
+  // App GamePro (o navegador lê os ícones também quando a instalação parte de outro site).
+  'icon/app-192.png': png('icon/app-192.png', true),
+  'icon/app-512.png': png('icon/app-512.png', true),
+  'icon/app-maskable-512.png': png('icon/app-maskable-512.png', true),
+  'icon/app-shot-wide.jpg': {
+    file: 'icon/app-shot-wide.jpg',
+    crossOrigin: true,
+    type: 'image/jpeg',
+  },
+  'icon/app-shot-narrow.jpg': {
+    file: 'icon/app-shot-narrow.jpg',
+    crossOrigin: true,
+    type: 'image/jpeg',
+  },
   // Bandeiras (seletor de idioma e de país): as mesmas do CS2 PRO (flag-icons 7, MIT; ver
   // LICENSE-flag-icons.txt). Imagem SVG, e não emoji: o Windows não desenha bandeiras em emoji.
   ...Object.fromEntries(

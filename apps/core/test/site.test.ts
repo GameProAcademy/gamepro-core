@@ -44,10 +44,13 @@ describe('página inicial do GamePro ID', () => {
     expect(body).not.toContain('CS2 PRO');
     expect(body).not.toContain('Community');
     expect(body).not.toMatch(/style="/);
-    // Só o script externo do próprio domínio; nada inline.
+    // Só os dois scripts do próprio domínio (página e App GamePro); nada inline.
     const scripts = [...body.matchAll(/<script[^>]*>/gi)].map((m) => m[0]);
-    expect(scripts).toHaveLength(1);
+    expect(scripts).toHaveLength(2);
     expect(scripts[0]).toMatch(/^<script src="\/assets\/id\.js\?v=[0-9a-f]{12}" defer>$/);
+    expect(scripts[1]).toMatch(
+      /^<script src="\/assets\/app\.js\?v=[0-9a-f]{12}" data-skip="[\w/,-]+" defer>$/,
+    );
     expect(body).not.toMatch(/<script>|<script[^>]*>[^<]+<\/script>/i);
     expect(body).not.toContain('Route GET');
   });

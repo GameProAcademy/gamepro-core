@@ -66,7 +66,8 @@ export function createActivityGate(
 }
 
 /** Verificações de saúde e arquivos: não tocam o banco nem deixam trabalho. */
-const STATIC = /^\/(?:health|ready|assets\/|favicon|robots\.txt)/;
+const STATIC =
+  /^\/(?:health|ready|assets\/|favicon|robots\.txt|app\.webmanifest|app\/(?:sw\.js|install|offline)|\.well-known\/assetlinks)/;
 /**
  * Únicos caminhos em que um GET sem sessão pode deixar algo na fila (volta da FACEIT, da compra, APIs). Em
  * `/account`, sem sessão só há formulário, link de e-mail a confirmar ou ida ao login: o trabalho nasce no POST.

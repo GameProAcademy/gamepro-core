@@ -55,10 +55,13 @@ describe('telas de interação', () => {
       );
     }
     expect(html).not.toContain('>Community<');
-    // Só o script externo do próprio domínio; nada inline.
+    // Só scripts externos do próprio domínio (tela e App GamePro); nada inline.
     const scripts = [...html.matchAll(/<script[^>]*>/gi)].map((m) => m[0]);
-    expect(scripts).toHaveLength(1);
-    expect(scripts[0]).toMatch(/^<script src="\/assets\/id\.js\?v=[0-9a-f]{12}" defer>$/);
+    expect(scripts).toHaveLength(2);
+    for (const [i, name] of ['app', 'id'].entries())
+      expect(scripts[i]).toMatch(
+        new RegExp(`^<script src="/assets/${name}\\.js\\?v=[0-9a-f]{12}" defer[^>]*>$`),
+      );
     expect(html).not.toMatch(/<script>|<script[^>]*>[^<]+<\/script>/i);
     const csp = res.headers.get('content-security-policy') ?? '';
     expect(csp).toContain("default-src 'none'");

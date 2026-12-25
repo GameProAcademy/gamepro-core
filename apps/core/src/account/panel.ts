@@ -55,6 +55,8 @@ import { formatDate } from '../mail/templates.js';
 
 export const ACCOUNT_CLIENT_ID = 'gamepro-account';
 const STATE_COOKIE = 'gp_acct_state';
+/** Para onde ir depois do login do painel: só o valor 'app' (App GamePro). */
+const NEXT_COOKIE = 'gp_next';
 
 /** O painel da conta é um app OIDC first-party como qualquer outro: client público com PKCE. */
 export async function ensureAccountClient(db: Db, issuer: string): Promise<void> {
@@ -187,9 +189,11 @@ export function registerAccountPanel(
       code_challenge_method: 'S256',
       ui_locales: localeFor(req),
     });
-    if ((req.query as { mode?: unknown } | undefined)?.mode === 'register')
-      params.set('gp_mode', 'register');
-    return reply.header('set-cookie', cookie).redirect(`/oauth/authorize?${params}`, 303);
+    const q = req.query as { mode?: unknown; next?: unknown } | undefined;
+    if (q?.mode === 'register') params.set('gp_mode', 'register');
+    // Login aberto pelo App GamePro (/app): termina na escolha de área.
+    const next = `${NEXT_COOKIE}=${q?.next === 'app' ? 'app' : ''}; Path=/account; HttpOnly; SameSite=Lax; Max-Age=${q?.next === 'app' ? 1800 : 0}${opts.production ? '; Secure' : ''}`;
+    return reply.header('set-cookie', [cookie, next]).redirect(`/oauth/authorize?${params}`, 303);
   });
 
   app.get('/account/callback', async (req, reply) => {
@@ -204,7 +208,16 @@ export function registerAccountPanel(
       'set-cookie',
       `${STATE_COOKIE}=; Path=/account; Max-Age=0; HttpOnly; SameSite=Lax`,
     );
-    if (!ok || q.error) return reply.redirect('/account/login', 303);
+    const toApp = readCookie(req, NEXT_COOKIE) === 'app';
+    if (!ok || q.error) return reply.redirect(`/account/login${toApp ? '?next=app' : ''}`, 303);
+    if (toApp) {
+      reply.header('set-cookie', [
+        `${STATE_COOKIE}=; Path=/account; Max-Age=0; HttpOnly; SameSite=Lax`,
+        `${NEXT_COOKIE}=; Path=/account; Max-Age=0; HttpOnly; SameSite=Lax`,
+        clearReturnCookie(opts.production),
+      ]);
+      return reply.redirect('/app', 303);
+    }
     // Um login começado numa plataforma (Academy, CS2 INSIGHTS…) que se perdeu e terminou aqui: volta
     // para a plataforma, que entra sozinha com esta sessão.
     const target = await returnTargetFor(db, req);

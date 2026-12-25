@@ -30,6 +30,7 @@ import type { MailConfig } from './mail/outbox.js';
 import { registerInteractionRoutes } from './interaction/routes.js';
 import { supabaseVerifier, type LegacyVerifier } from './identity/legacy-auth.js';
 import { registerSiteRoutes } from './site/routes.js';
+import { registerWebApp } from './webapp/routes.js';
 import { SecretBox } from './lib/secret-box.js';
 import { migrationFiles, pendingMigrations } from './db/migrate.js';
 import { createProvider, isOidcPath } from './oidc/provider.js';
@@ -64,6 +65,7 @@ const ROBOTS_DISALLOW = [
   '/welcome',
   '/checkout/',
   '/locale/',
+  '/app/go/',
   '/v1/',
 ];
 
@@ -237,6 +239,8 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
         // Só o próprio domínio: o botão Entrar da página inicial busca o formulário de login sem recarregar.
         connectSrc: ["'self'"],
         fontSrc: ["'self'"],
+        manifestSrc: ["'self'"],
+        workerSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
         formAction: [
           "'self'",
@@ -402,6 +406,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     csrfKey: env.COOKIE_KEYS.split(',')[0] ?? env.COOKIE_KEYS,
     legacyImportEnabled: env.BILLING_LEGACY_IMPORT === 'enabled',
   });
+  registerWebApp(app, provider, db, { issuer: env.ISSUER, production });
   registerSiteRoutes(app);
   registerAccountRoutes(app, db, {
     issuer: env.ISSUER,

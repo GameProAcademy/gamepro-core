@@ -3,6 +3,19 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Atualização 25/12/2026 (noite): App GamePro
+
+- **Um só app (PWA) para Insights, Academy, Lobby e conta** (pedido do dono, 25/12 19:32 BRT). Código em `apps/core/src/webapp/`,
+  sem migration. O app é `https://id.gamepro.gg/app`: sem sessão pede o login e volta para a tela de áreas; com sessão abre
+  direto nela. `/app/install` instala; `/app/go/<área>` entra na plataforma.
+- As plataformas carregam `https://id.gamepro.gg/assets/app.js` (convite + "Instalar App" no menu). O convite volta a cada 2 dias,
+  mesmo fechado, por 30 dias desde a primeira vez, contado em cada site; some quando o app está instalado. Uso e atributos no
+  comentário do topo de `webapp/client.ts`.
+- Cada plataforma serve `/.well-known/web-app-origin-association` (com `https://id.gamepro.gg/app`) para o app abrir sem barra de
+  endereço no computador, e `/gamepro-app.webmanifest` para o Android saber que já está instalado. Origens em `PLATFORM_ORIGINS`.
+- Limites dos navegadores: no iPhone a instalação é manual (Compartilhar, Adicionar à Tela de Início); no celular, as plataformas em
+  outro domínio mostram uma barra fina com o endereço.
+
 ## Atualização 25/12/2026
 
 - **Lobby aberto ao público** às 07:52 UTC, pelo Admin: `lobby` passou de `reserved` para `enabled` com acesso padrão
