@@ -229,7 +229,7 @@ describe('/subscribe pública', () => {
       },
       { 'user-agent': 'Mozilla/5.0 (Linux; Android 10; K) Chrome/142.0 Mobile Safari/537.36' },
       { 'user-agent': 'Mozilla/5.0', 'sec-ch-ua-mobile': '?1' },
-    ]) {
+    ] as Record<string, string>[]) {
       const html = await page(headers);
       expect(html).toMatch(/id="bill-m"[^>]* checked>/);
       expect(html).not.toMatch(/id="bill-y"[^>]* checked>/);
