@@ -233,3 +233,19 @@ fila (volta da FACEIT e da compra, `/welcome`, `/account`, OAuth, `/v1`). O que 
 **Eventos da Stripe em produção:** 57 recebidos, 57 processados na 1ª tentativa, 0 repetidos; reconciliação de 23:04 com
 107 registros e 0 diferença. Nenhum evento real chegou ainda com o banco dormindo: esse caso só tem prova no
 PostgreSQL de teste.
+
+## 15. Próxima publicação em produção: preparada, à espera do dono
+
+- **O que muda:** #106 (robôs e `robots.txt`) e a atualização de `fastify`, `oidc-provider` e `@fastify/rate-limit`
+  (só correções). Sem migration, sem variável nova, sem segredo novo.
+- **Commit:** o merge deste PR na `main`, o mesmo que o staging estiver servindo. O SHA completo vai no pedido ao dono.
+- **Como:** fixar `core-production` nesse SHA (`docs/runbooks/production-release.md`).
+- **Depois de publicar:** `/health`, `/ready`, discovery, JWKS e `/robots.txt` com 200; webhook sem assinatura recusado;
+  login real pelo Lobby; nenhum erro no log; `suspend_compute` em até 10 min sem uso; nas 24 h seguintes, contar os
+  despertares por visita anônima (esperado: só a ronda de hora em hora, logins e eventos).
+- **Voltar:** fixar em `0f48c0c2a6d9cc77fc7edab352c9d70918909e0d`.
+- **Staging em `b794a75`** (deploy `a40ecc83`, 25/12 00:59 UTC): os cinco endereços com 200, webhook sem assinatura
+  recusado, login 14/14.
+
+**Medição de 24 h:** começa em 25/12 00:48 UTC, com 216.111 s de computação em staging e 212.966 s em produção. Antes
+disso, qualquer número por mês é projeção.

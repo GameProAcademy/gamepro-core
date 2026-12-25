@@ -16,15 +16,15 @@
   "dependencies": {
     "@fastify/formbody": "^9.0.2",
     "@fastify/helmet": "^13.2.1",
-    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/rate-limit": "^11.3.1",
     "@fontsource/chakra-petch": "5.3.1",
     "@fontsource/ibm-plex-sans": "5.3.1",
     "@ip-location-db/geo-whois-asn-country": "2.3.2026061719",
     "@node-rs/argon2": "^2.0.2",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "jose": "^6.3.1",
     "nodemailer": "10.6.7",
-    "oidc-provider": "^9.16.1",
+    "oidc-provider": "^9.16.3",
     "pg": "^8.23.1",
     "sharp": "^0.35.6",
     "zod": "^4.6.7"
@@ -38,6 +38,6 @@
     "@types/pg": "^8.15.6",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   }
 }
