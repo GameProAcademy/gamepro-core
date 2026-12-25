@@ -9,7 +9,7 @@
   aprovação do dono às 19:30 BRT). Primeira suspensão em produção às 23:14:46 UTC. Dezembro estava em 58,7 das 100 CU-h
   antes da troca. **Medir o consumo em 25/12 e 27/12**; crescimento de uso ainda pede plano pago. Provas, riscos e volta em
   `docs/audits/2026-12-24-banco-em-repouso.md` (seções 11 a 15).
-- **#106 em staging, produção à espera do dono**: robôs de busca acordavam o banco de produção (5 dos 6 despertares da
+- **#106 e #107 em staging (`065582c`), produção à espera do dono**: robôs de busca acordavam o banco de produção (5 dos 6 despertares da
   primeira hora e meia). Publicação preparada na seção 15.
 
 ## Atualização 22/12/2026

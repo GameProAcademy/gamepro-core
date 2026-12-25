@@ -238,14 +238,24 @@ PostgreSQL de teste.
 
 - **O que muda:** #106 (robôs e `robots.txt`) e a atualização de `fastify`, `oidc-provider` e `@fastify/rate-limit`
   (só correções). Sem migration, sem variável nova, sem segredo novo.
-- **Commit:** o merge deste PR na `main`, o mesmo que o staging estiver servindo. O SHA completo vai no pedido ao dono.
+- **Commit:** `065582cdfb511890d2556323d9c04e04afa9438d` (#106 e #107). Merges seguintes só com documentos não mudam o código.
 - **Como:** fixar `core-production` nesse SHA (`docs/runbooks/production-release.md`).
 - **Depois de publicar:** `/health`, `/ready`, discovery, JWKS e `/robots.txt` com 200; webhook sem assinatura recusado;
   login real pelo Lobby; nenhum erro no log; `suspend_compute` em até 10 min sem uso; nas 24 h seguintes, contar os
   despertares por visita anônima (esperado: só a ronda de hora em hora, logins e eventos).
 - **Voltar:** fixar em `0f48c0c2a6d9cc77fc7edab352c9d70918909e0d`.
-- **Staging em `b794a75`** (deploy `a40ecc83`, 25/12 00:59 UTC): os cinco endereços com 200, webhook sem assinatura
-  recusado, login 14/14.
+- **Staging em `065582c`** (deploy `a376472d`, 25/12 01:25 UTC): os cinco endereços com 200, webhook sem assinatura
+  recusado, login 14/14, MFA e link 24/24, nenhum erro nem aviso no log.
 
-**Medição de 24 h:** começa em 25/12 00:48 UTC, com 216.111 s de computação em staging e 212.966 s em produção. Antes
-disso, qualquer número por mês é projeção.
+**Prova da correção no Neon real, staging, 25/12:** o banco dormiu às 02:14:16. Às 02:18:31, onze visitas sem cookie com
+nome de Googlebot (`/robots.txt`, `/locale/es`, quatro de `/interaction/…`, `/login`, `/account/login`, `/`, `/ready`,
+`/admin`) não o acordaram: nenhum `start_compute` até 02:20:07, quando uma entrada OIDC de verdade o acordou em 0,4 s e
+respondeu em 1,0 s. `/subscribe` acorda, porque lê preços e modo de pagamento.
+
+**Produção sem a correção, 24/12 23:14:46 a 25/12 02:07:46:** ligada 90 min em 173, ritmo de cerca de 95 CU-h por mês.
+Boa parte das visitas é de robôs, declarados (Googlebot, Reflectionbot) ou disfarçados de navegador: o mesmo endereço de
+`/interaction/…` pedido por quatro IPs de países diferentes em 9 s.
+
+**Medição de 24 h:** de 25/12 02:20 a 26/12 02:20 UTC, somando os intervalos entre `start_compute` e `suspend_compute`.
+O contador `compute_time_seconds` do Neon atrasa (parado por mais de 1 h em 25/12, com o banco ligado), então serve só de
+conferência. Até lá, todo número por mês é projeção.
