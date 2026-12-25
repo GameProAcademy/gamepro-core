@@ -297,3 +297,23 @@ juntos. O código é de 21/12 (`000f235`) e está em produção.
 **Não provado:** que tenha acontecido com alguém. A janela é de milésimos de segundo.
 
 **Correção:** trava por pessoa ao tirar a foto, até gravar (`billing/entitlement-events.ts`). Sem migration.
+
+## 18. `dc8f0aa` em produção, 25/12 04:45 UTC
+
+Deploy `6006fa63`, autorizado pelo dono às 01:45 BRT. Cinco endereços com 200, webhook sem assinatura recusado, login real
+pelo Lobby, nenhum erro nem aviso no log até 05:17. Corrida da seção 17: 64 pares de pessoa e plataforma conferidos em
+produção, só leitura, 0 divergentes e 0 versões trocadas.
+
+**Medido, sem consulta nem acesso nosso depois das 04:47:45:** da publicação (04:45:52) a 05:16:44, ligado 19 min 55 s e
+desligado 10 min 57 s.
+
+**Provado:**
+
+- As telas corrigidas não acordam mais: às 05:16:37 e 05:16:40 um robô abriu `/account` e `/account/login` com o banco
+  dormindo, e ele só acordou às 05:16:44, no `/oauth/authorize`.
+- O que manteve o banco ligado foi `/subscribe` (04:51:49, 04:56:56 e 04:59:21) e `/oauth/authorize` (04:50:10, de robô, e
+  04:59:12, de uma pessoa).
+- Um mesmo robô troca de IP a cada pedido e se apresenta como navegador. `robots.txt` não o detém.
+
+**Conclusão:** a economia depende agora de barrar esse robô antes do Core ou de aceitar o custo no plano pago. No código
+ainda cabe servir `/subscribe` sem consultar o banco a cada visita; `/oauth/authorize` precisa dele.
