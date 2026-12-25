@@ -376,6 +376,13 @@ function planCard(o: PlanOffer, locale: Locale, featured: boolean): string {
 </article>`;
 }
 
+/** O pedido veio de um celular? Só decide qual plano nasce marcado; na dúvida, computador (Anual). */
+export function isPhone(headers: Record<string, unknown>): boolean {
+  return (
+    headers['sec-ch-ua-mobile'] === '?1' || /Mobi|iPhone/i.test(String(headers['user-agent'] ?? ''))
+  );
+}
+
 /** HTML da página (documento completo, CSS no /assets/id.css). */
 export function subscribePageHtml(opts: {
   locale: Locale;
@@ -385,6 +392,8 @@ export function subscribePageHtml(opts: {
   jsHref: string;
   /** Conta do GamePro ID já conectada (sem Passe vigente): a compra fica nela; some o botão de entrar. */
   signedInEmail?: string | null;
+  /** Celular (pelo navegador): o Mensal vem marcado, já no HTML, sem piscar. O id.js acerta pela largura real. */
+  phone?: boolean;
 }): string {
   const { locale } = opts;
   const tx = (k: Key, v: Record<string, string> = {}) => escapeHtml(subscribeText(locale, k, v));
@@ -446,8 +455,8 @@ export function subscribePageHtml(opts: {
     ${access('pp-wide')}
   </section>
   <section class="pp-offer" aria-label="${tx('eyebrow')}" data-market="${market}">
-    <input class="pp-radio" type="radio" name="bill" id="bill-y" checked>
-    <input class="pp-radio" type="radio" name="bill" id="bill-m">
+    <input class="pp-radio" type="radio" name="bill" id="bill-y" autocomplete="off"${opts.phone ? '' : ' checked'}>
+    <input class="pp-radio" type="radio" name="bill" id="bill-m" autocomplete="off"${opts.phone ? ' checked' : ''}>
     <div class="pp-toggle" role="group">
       <label for="bill-m">${tx('monthly')}</label>
       <label for="bill-y">${tx('yearly')}${maxPct ? ` <span class="pp-toggle-save">${tx('save', { pct: String(maxPct) })}</span>` : ''}</label>

@@ -24,7 +24,7 @@ import { formatDate } from '../mail/templates.js';
 import { sellablePrices } from './catalog.js';
 import { MARKETS, marketForCountry, referenceCountry, type Market } from './region.js';
 import type { PublicPlans } from './public-plans.js';
-import { planOffers, subscribePageHtml } from './subscribe-page.js';
+import { isPhone, planOffers, subscribePageHtml } from './subscribe-page.js';
 import { visitorCountry } from '../i18n/geo-locale.js';
 import {
   createCheckout,
@@ -789,6 +789,7 @@ ${faq}`;
         market,
         offers: plans.offers,
         signedInEmail: s?.user.email ?? null,
+        phone: isPhone(req.headers),
         cssHref: `/assets/id.css?v=${CSS_VERSION}`,
         jsHref: `/assets/id.js?v=${JS_VERSION}`,
       }),
