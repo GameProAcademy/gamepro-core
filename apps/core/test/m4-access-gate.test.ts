@@ -206,7 +206,7 @@ describe('/subscribe pública', () => {
       expect(html).toContain('data-subscribe-page');
       expect(html).toContain('data-interval="month"');
       expect(html).toContain('data-interval="year"');
-      expect(html).toContain('id="bill-y" checked');
+      expect(html).toMatch(/id="bill-y"[^>]* checked>/);
       expect(html).toContain('value="price_gateM"');
       expect(html).toContain('value="price_gateY"');
       expect(html).toContain(cta);
@@ -217,6 +217,31 @@ describe('/subscribe pública', () => {
       expect(html.match(/<span>Lobby GamePro<\/span>/g)).toHaveLength(2);
       expect(html).not.toMatch(/comunidad|communit|communaut/i);
     }
+  });
+
+  it('no celular o Mensal nasce marcado e vem primeiro; no computador, o Anual segue marcado', async () => {
+    const page = async (headers: Record<string, string>) =>
+      (await fetch(`${h.base}/subscribe?lang=pt-BR&region=BR`, { headers })).text();
+    for (const headers of [
+      {
+        'user-agent':
+          'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) Mobile/15E148 Safari/604.1',
+      },
+      { 'user-agent': 'Mozilla/5.0 (Linux; Android 10; K) Chrome/142.0 Mobile Safari/537.36' },
+      { 'user-agent': 'Mozilla/5.0', 'sec-ch-ua-mobile': '?1' },
+    ] as Record<string, string>[]) {
+      const html = await page(headers);
+      expect(html).toMatch(/id="bill-m"[^>]* checked>/);
+      expect(html).not.toMatch(/id="bill-y"[^>]* checked>/);
+      expect(html.indexOf('data-interval="month"')).toBeLessThan(
+        html.indexOf('data-interval="year"'),
+      );
+    }
+    const desktop = await page({
+      'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0',
+    });
+    expect(desktop).toMatch(/id="bill-y"[^>]* checked>/);
+    expect(desktop).not.toMatch(/id="bill-m"[^>]* checked>/);
   });
 
   it('seletor de idiomas igual ao da página inicial: bandeiras, mantém a região e troca o idioma', async () => {

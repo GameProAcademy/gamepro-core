@@ -5,6 +5,7 @@
  * - país: `<select data-flag-select>` vira uma caixa com busca e bandeiras SVG (o Windows não desenha
  *   bandeira em emoji);
  * - senha: barra de força e confirmação ao vivo (`data-password-meter`);
+ * - planos no celular: o dedo e o alternador Mensal/Anual andam juntos (`.pp-intervals`);
  * - entrar pela página inicial troca o painel pelo formulário de login sem recarregar (`data-swap-login`).
  */
 export const ID_JS = String.raw`(() => {
@@ -249,6 +250,36 @@ export const ID_JS = String.raw`(() => {
     }
   };
   enhance(document);
+
+  // Planos (/subscribe) no celular: os cards deslizam na horizontal, começando pelo Mensal. Deslizar marca o
+  // plano no alternador; tocar no alternador desliza até o card. No computador os dois ficam lado a lado.
+  const track = document.querySelector('.pp-intervals');
+  const month = document.getElementById('bill-m');
+  const year = document.getElementById('bill-y');
+  if (track && month && year) {
+    const phone = window.matchMedia('(max-width:900px)');
+    let moving = 0;
+    const slide = () => track.scrollWidth - track.clientWidth;
+    const start = () => { track.scrollLeft = 0; (phone.matches ? month : year).checked = true; };
+    start();
+    phone.addEventListener('change', start);
+    const mark = () => {
+      if (moving || !phone.matches || slide() < 8) return;
+      (track.scrollLeft > slide() / 2 ? year : month).checked = true;
+    };
+    track.addEventListener('scroll', mark, { passive: true });
+    const free = () => { clearTimeout(moving); moving = 0; };
+    track.addEventListener('pointerdown', free, { passive: true });
+    for (const radio of [month, year]) {
+      radio.addEventListener('change', () => {
+        if (!phone.matches || slide() < 8) return;
+        free();
+        moving = setTimeout(() => { moving = 0; mark(); }, 700);
+        const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        track.scrollTo({ left: radio === year ? slide() : 0, behavior: still ? 'auto' : 'smooth' });
+      });
+    }
+  }
 
   // Entrar sem recarregar a página: na inicial, o painel sai devagar e o formulário de login entra no mesmo
   // lugar (o hero fica). Sem JS, com movimento reduzido ou se algo falhar, o link segue o caminho normal.

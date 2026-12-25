@@ -18,7 +18,7 @@ export const SUBSCRIBE_CSS = `
 .pp-narrow{display:none}
 .pp-login:hover{border-color:var(--primary);color:var(--primary)}
 .pp-offer{display:flex;flex-direction:column;align-items:center;gap:clamp(10px,1.8vh,18px);min-width:0}
-.pp-radio{position:absolute;opacity:0;pointer-events:none}
+.pp-radio{position:absolute;width:1px;height:1px;min-height:0;margin:0;padding:0;opacity:0;pointer-events:none}
 .pp-toggle{display:inline-flex;padding:4px;border-radius:999px;background:oklch(0.2 0.014 252 / 80%);border:1px solid var(--border);backdrop-filter:blur(8px)}
 .pp-toggle label{cursor:pointer;font:700 13px/1 var(--font-display);letter-spacing:.06em;text-transform:uppercase;padding:10px 16px;border-radius:999px;color:var(--muted-foreground);display:inline-flex;gap:8px;align-items:center;user-select:none}
 .pp-toggle-save{font:700 10px/1 var(--font-sans);text-transform:none;letter-spacing:0;padding:4px 7px;border-radius:999px;background:oklch(0.9 0.19 131 / 18%);color:var(--primary)}
@@ -83,9 +83,14 @@ export const SUBSCRIBE_CSS = `
   .pp-login{padding:12px 14px;font-size:12px}
   .pp-h1{font-size:clamp(24px,7vw,34px);margin:6px 0 0}
   .pp-cards.pp-n2,.pp-cards.pp-n3{grid-template-columns:1fr}
-  #bill-y:checked~.pp-cards .pp-card-m,#bill-m:checked~.pp-cards .pp-card-y{display:none}
-  .pp-intervals .pp-card{transform:none!important}
+  /* Mensal e Anual em fila: desliza com o dedo e um pedaço do próximo card fica à vista na lateral. */
+  .pp-cards.pp-intervals{--pp-edge:clamp(16px,4vw,56px);display:flex;gap:12px;width:calc(100% + 2*var(--pp-edge));box-sizing:border-box;margin:-14px calc(-1*var(--pp-edge)) -36px;padding:14px var(--pp-edge) 36px;scroll-padding-inline:var(--pp-edge);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
+  .pp-cards.pp-intervals::-webkit-scrollbar{display:none}
+  .pp-intervals .pp-card{flex:0 0 min(420px,calc(100% - 40px));display:flex;flex-direction:column;scroll-snap-align:start;scroll-snap-stop:always;transform:none!important}
+  .pp-intervals .pp-card form{margin-top:auto}
   }
 @media (max-width:900px) and (min-height:760px){.pp-lead{display:block;font-size:14px;margin:8px 0 0}}
+@media (max-width:389px){.pp-intervals .pp-card .pp-save{display:none}.pp-intervals .pp-amount{font-size:28px}}
+@media (max-width:900px) and (max-height:700px){.pp-intervals .pp-card{padding-block:14px}.pp-intervals .pp-feats{font-size:14px;gap:4px;margin-bottom:12px}.pp-intervals .pp-billed{margin-bottom:8px}.pp-intervals .pp-cta{min-height:48px}}
 @media (max-height:640px){.pp-trust,.pp-lead{display:none}.pp-feats{font-size:13px}.pp-amount{font-size:34px}.pp-cta{min-height:44px}}
 `;
