@@ -12,6 +12,8 @@ import { APP_TEXTS, type AppText } from './texts.js';
  * - Menus estáticos: qualquer elemento com `data-gp-app-install` (e `data-gp-app-label` no texto).
  * - Menus em React: `window.GameProApp.state` + evento `gamepro-app`; o clique chama `GameProApp.act()`.
  *
+ * Lugar do convite: canto inferior; a plataforma pode subi-lo com `[data-gp-app-invite]{--gp-app-bottom:…}`.
+ *
  * Estados: `available` (mostrar "Instalar App"), `installed` (esconder), `inside` (já está dentro do app: o
  * mesmo lugar do menu vira "Trocar de área").
  *
@@ -42,7 +44,7 @@ export const INVITE_WINDOW_DAYS = 30;
 
 const CSS = String.raw`
 :host{all:initial}
-.box{position:fixed;z-index:2147483000;right:20px;bottom:20px;width:min(400px,calc(100vw - 24px));box-sizing:border-box;padding:18px;border-radius:18px;color:#f2f5f3;font:400 15px/1.5 'IBM Plex Sans',ui-sans-serif,system-ui,sans-serif;background:linear-gradient(160deg,#1a2126,#0e1316);border:1px solid rgba(164,238,101,.35);box-shadow:0 24px 70px -18px rgba(0,0,0,.85),0 0 50px -22px rgba(164,238,101,.7);animation:in .7s cubic-bezier(.16,1,.3,1) both}
+.box{position:fixed;z-index:2147483000;right:20px;bottom:var(--gp-app-bottom,20px);width:min(400px,calc(100vw - 24px));box-sizing:border-box;padding:18px;border-radius:18px;color:#f2f5f3;font:400 15px/1.5 'IBM Plex Sans',ui-sans-serif,system-ui,sans-serif;background:linear-gradient(160deg,#1a2126,#0e1316);border:1px solid rgba(164,238,101,.35);box-shadow:0 24px 70px -18px rgba(0,0,0,.85),0 0 50px -22px rgba(164,238,101,.7);animation:in .7s cubic-bezier(.16,1,.3,1) both}
 .top{display:flex;gap:14px;align-items:center;padding-right:34px}
 .ico{flex:none;width:52px;height:52px;border-radius:14px;display:block}
 h2{margin:0;font:700 18px/1.2 'Chakra Petch',ui-sans-serif,system-ui,sans-serif}
@@ -57,7 +59,7 @@ button:focus-visible{outline:2px solid #a4ee65;outline-offset:2px}
 .x:hover,.later:hover{color:#fff}
 .x svg{width:18px;height:18px}
 @keyframes in{from{opacity:0;transform:translateY(28px)}}
-@media (max-width:640px){.box{right:12px;left:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:auto}}
+@media (max-width:640px){.box{right:12px;left:12px;bottom:calc(var(--gp-app-bottom,12px) + env(safe-area-inset-bottom));width:auto}}
 @media (prefers-reduced-motion:reduce){.box{animation:none}}
 `;
 
