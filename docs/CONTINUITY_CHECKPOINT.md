@@ -12,7 +12,7 @@
   Admin › Produtos, só para super_admin, com motivo e histórico.
   - Vale com o Pagamento Global ligado; desligado, tudo é grátis.
   - Produto grátis, ligado e com acesso padrão: quem chega por ele cria a conta na hora (formulário ou FACEIT) e entra sem
-    Passe. Academy, Insights e o painel continuam mandando conta nova para `/subscribe`.
+    Passe; `account.provision` vai só para esse produto (#114). Academy, Insights e o painel continuam mandando conta nova para `/subscribe`.
   - Produto pago fora de qualquer plano (o Lobby, se virar pago): entra quem tiver qualquer Passe vigente.
   - Trocar o preço avisa só a plataforma afetada (`commercial.mode`, que ela já entende). `/v1/commercial` segue global.
   - Voltar o código não exige voltar a migration: a versão anterior ignora a coluna.
