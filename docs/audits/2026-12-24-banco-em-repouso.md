@@ -234,7 +234,7 @@ fila (volta da FACEIT e da compra, `/welcome`, `/account`, OAuth, `/v1`). O que 
 107 registros e 0 diferença. Nenhum evento real chegou ainda com o banco dormindo: esse caso só tem prova no
 PostgreSQL de teste.
 
-## 15. Próxima publicação em produção: preparada, à espera do dono
+## 15. Publicação de 25/12: preparada em 24/12, no ar às 03:25 UTC (seção 16)
 
 - **O que muda:** #106 (robôs e `robots.txt`) e a atualização de `fastify`, `oidc-provider` e `@fastify/rate-limit`
   (só correções). Sem migration, sem variável nova, sem segredo novo.
@@ -259,3 +259,20 @@ Boa parte das visitas é de robôs, declarados (Googlebot, Reflectionbot) ou dis
 **Medição de 24 h:** de 25/12 02:20 a 26/12 02:20 UTC, somando os intervalos entre `start_compute` e `suspend_compute`.
 O contador `compute_time_seconds` do Neon atrasa (parado por mais de 1 h em 25/12, com o banco ligado), então serve só de
 conferência. Até lá, todo número por mês é projeção.
+
+## 16. `065582c` em produção, 25/12 03:25 UTC
+
+Deploy `4e63f9b6`, autorizado pelo dono às 00:24 BRT. Cinco endereços com 200, issuer `https://id.gamepro.gg`, 1 chave,
+webhook sem assinatura recusado, login real pelo Lobby com conta de teste, nenhum erro nem aviso no log.
+
+**Antes, medido:** de 23:14:46 a 03:16:31, ligada 151 min em 242, ritmo de cerca de 114 CU-h por mês, acima da cota.
+
+**Depois, medido até 03:46:**
+
+- 03:28:51 a 03:29:01: quatro visitas de robô a `/interaction/…`.
+- 03:33: uma pessoa redefiniu a senha. O banco dormiu às 03:40:01.
+- 03:45:22: um robô disfarçado de navegador abriu `/account/password/forgot`, e o banco acordou às 03:45:26.
+
+**Causa:** a regra ainda contava como atividade todo GET sem sessão em `/account`, menos o login. Nenhuma dessas telas
+deixa tarefa na fila sem sessão: o trabalho nasce no POST. A correção tira `/account` da lista e espera nova autorização
+para produção.

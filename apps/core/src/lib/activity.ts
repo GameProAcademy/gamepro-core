@@ -64,9 +64,11 @@ export function createActivityGate(
 
 /** Verificações de saúde e arquivos: não tocam o banco nem deixam trabalho. */
 const STATIC = /^\/(?:health|ready|assets\/|favicon|robots\.txt)/;
-/** Únicos caminhos em que um GET sem sessão pode deixar algo na fila (volta da FACEIT, da compra, APIs). */
-const ANONYMOUS_WORK =
-  /^\/(?:oauth\/(?!jwks)|v1\/|auth\/|welcome|checkout\/|account(?!\/login)(?:\/|\?|$))/;
+/**
+ * Únicos caminhos em que um GET sem sessão pode deixar algo na fila (volta da FACEIT, da compra, APIs). Em
+ * `/account`, sem sessão só há formulário, link de e-mail a confirmar ou ida ao login: o trabalho nasce no POST.
+ */
+const ANONYMOUS_WORK = /^\/(?:oauth\/(?!jwks)|v1\/|auth\/|welcome|checkout\/)/;
 
 /**
  * O pedido pode deixar trabalho para as tarefas de fundo? Robô de busca e scanner só fazem GET, sem cookie:

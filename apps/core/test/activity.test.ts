@@ -74,7 +74,14 @@ describe('tarefas de fundo deixam o banco dormir', () => {
   it('verificações de saúde e arquivos não contam como atividade; login e webhook contam', () => {
     for (const p of ['/health', '/ready', '/assets/id.js', '/favicon.ico', '/robots.txt'])
       expect(get(p, { cookie: 'x=1' })).toBe(false);
-    for (const p of ['/oauth/token', '/v1/stripe/webhook', '/interaction/x/login', '/welcome'])
+    for (const p of [
+      '/oauth/token',
+      '/v1/stripe/webhook',
+      '/interaction/x/login',
+      '/welcome',
+      '/account/password/forgot',
+      '/account/verify-email',
+    ])
       expect(get(p, {}, 'POST')).toBe(true);
   });
 
@@ -83,7 +90,12 @@ describe('tarefas de fundo deixam o banco dormir', () => {
       '/',
       '/subscribe',
       '/register',
+      '/account',
       '/account/login',
+      '/account/password/forgot',
+      '/account/password/reset?token=t',
+      '/account/verify-email?token=t',
+      '/account/billing/resolve?s=1',
       '/interaction/abc',
       '/wp-login.php',
     ];
@@ -99,9 +111,6 @@ describe('tarefas de fundo deixam o banco dormir', () => {
       '/auth/faceit/callback?code=a&state=b',
       '/checkout/done?session_id=cs_1',
       '/welcome?token=t',
-      '/account',
-      '/account/verify-email?token=t',
-      '/account/billing/resolve?s=1',
       '/oauth/authorize?client_id=x',
       '/v1/me/entitlements',
     ])
