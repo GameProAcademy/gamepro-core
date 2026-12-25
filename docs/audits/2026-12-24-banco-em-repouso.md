@@ -254,7 +254,7 @@ respondeu em 1,0 s. `/subscribe` acorda, porque lê preços e modo de pagamento.
 
 **Produção sem a correção, 24/12 23:14:46 a 25/12 02:07:46:** ligada 90 min em 173, ritmo de cerca de 95 CU-h por mês.
 Boa parte das visitas é de robôs, declarados (Googlebot, Reflectionbot) ou disfarçados de navegador: o mesmo endereço de
-`/interaction/…` pedido por quatro IPs de países diferentes em 9 s.
+`/interaction/…` pedido por quatro redes diferentes em 9 s.
 
 **Medição de 24 h:** de 25/12 02:20 a 26/12 02:20 UTC, somando os intervalos entre `start_compute` e `suspend_compute`.
 O contador `compute_time_seconds` do Neon atrasa (parado por mais de 1 h em 25/12, com o banco ligado), então serve só de
