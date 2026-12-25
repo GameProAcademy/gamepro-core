@@ -9,7 +9,8 @@
   Pagamento Global ligado, `freeSignupAllowed` (`billing/access-gate.ts`) abre o cadastro (formulário e FACEIT) só quando
   o login começou no produto `lobby`, `enabled`, com acesso padrão e fora do catálogo pago. A conta nasce só no Lobby
   (`account.provision` vai só para ele); Insights e Academy continuam barrados por `paidAccessBlocked`. Sem migration.
-  **Ainda não publicado**: depende da aprovação do dono.
+  **Produção em `bd22420`** (#114, deploy `e228506f`, 25/12 09:23 UTC, aprovação do dono às 06:18 BRT; volta: `8b67224`).
+  Os cards de `/subscribe` ainda citam "GamePro Community" como item do Passe: decisão do dono pendente.
 
 ## Atualização 24/12/2026
 
