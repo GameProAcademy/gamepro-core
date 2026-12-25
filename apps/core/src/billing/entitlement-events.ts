@@ -9,12 +9,23 @@ import { platformTargets } from '../identity/platform-accounts.js';
 import { effectiveEntitlements } from './entitlements.js';
 import { billingNotice, subscriptionSummary } from './billing-notice.js';
 
+/** Família da trava (o segundo número é a pessoa). Só este arquivo a usa. */
+const PHOTO_LOCK = 7_301;
+
 export async function enqueueEntitlementsEvent(
   db: Db,
   userId: string,
   appKeys: string[],
 ): Promise<number> {
   if (!userId || !appKeys.length) return 0;
+  // Dentro de uma transação, `transaction` reaproveita a mesma.
+  return db.transaction((tx) => snapshot(tx, userId, appKeys));
+}
+
+async function snapshot(db: Db, userId: string, appKeys: string[]): Promise<number> {
+  // Uma foto por vez para cada pessoa, até gravar. Sem a trava, uma foto pedida enquanto outra transação ainda
+  // não gravou a mudança lia o direito antigo com versão mais nova, e a plataforma ficava com ela.
+  await db.query(`select pg_advisory_xact_lock($1::int, hashtext($2))`, [PHOTO_LOCK, userId]);
   const [user] = await db.query<{ public_id: string }>(
     `select public_id from users where id = $1`,
     [userId],

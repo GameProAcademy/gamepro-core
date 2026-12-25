@@ -276,3 +276,24 @@ webhook sem assinatura recusado, login real pelo Lobby com conta de teste, nenhu
 **Causa:** a regra ainda contava como atividade todo GET sem sessão em `/account`, menos o login. Nenhuma dessas telas
 deixa tarefa na fila sem sessão: o trabalho nasce no POST. A correção tira `/account` da lista e espera nova autorização
 para produção.
+
+**Prova no Neon real, staging em `c386bd8`:** o banco dormiu às 04:02:17. Às 04:03:09, doze visitas sem cookie, nove a
+telas de `/account`, não o acordaram até 04:04:50. Login 14/14 em seguida.
+
+**O que ainda acorda a produção:** `/subscribe`, que lê preços e modo de pagamento, e o robô que percorre
+`/register` → `/account/login` → `/oauth/authorize` (04:01:59 a 04:02:05), que grava um começo de login de verdade.
+`robots.txt` não detém robô disfarçado. O efeito das correções só se conhece com a medição de 24 h.
+
+## 17. Foto de direitos fora de ordem (achado de 25/12)
+
+`migrations-postgres` falhou na `main` em `c386bd8` depois de passar no PR #109: dois `entitlements.update` da mesma
+pessoa, com versões a 33 µs, saíram trocados. O estado da assinatura no Core estava certo.
+
+**Fato, reproduzido em `test-pg/idle-cycle.test.ts`:** uma foto pedida enquanto outra transação ainda não gravou a mudança
+lia o direito antigo e recebia versão mais nova. A plataforma guarda a maior versão, então ficaria com o acesso antigo até
+o próximo aviso. O caminho provável é a primeira compra, quando a conta nasce na plataforma e os eventos da Stripe chegam
+juntos. O código é de 21/12 (`000f235`) e está em produção.
+
+**Não provado:** que tenha acontecido com alguém. A janela é de milésimos de segundo.
+
+**Correção:** trava por pessoa ao tirar a foto, até gravar (`billing/entitlement-events.ts`). Sem migration.

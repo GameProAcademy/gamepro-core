@@ -29,7 +29,9 @@ export async function syncSubscriptionGrants(
   };
   await applySubscriptionGrants(tx, subscriptionId, reason, touch);
   // As plataformas recebem a foto nova dos direitos (fila assinada, na mesma transação).
-  for (const [userId, apps] of changed) await enqueueEntitlementsEvent(tx, userId, [...apps]);
+  // Ordem fixa: duas transações com as mesmas pessoas nunca esperam uma pela outra.
+  for (const [userId, apps] of [...changed].sort(([a], [b]) => a.localeCompare(b)))
+    await enqueueEntitlementsEvent(tx, userId, [...apps]);
 }
 
 async function applySubscriptionGrants(

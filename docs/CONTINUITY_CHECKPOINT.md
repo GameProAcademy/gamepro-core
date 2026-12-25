@@ -12,6 +12,7 @@
 - **Produção em `065582c`** (#106 e #107, deploy `4e63f9b6`, 25/12 03:25 UTC, aprovação do dono às 00:24 BRT; volta:
   `0f48c0c`). Resta uma brecha: robô que abre telas de `/account` sem sessão ainda acorda o banco. Correção na `main`,
   produção à espera do dono (auditoria, seção 16).
+- **Foto de direitos em ordem**: trava por pessoa em `entitlement-events.ts` (auditoria, seção 17). Produção à espera do dono.
 
 ## Atualização 22/12/2026
 
