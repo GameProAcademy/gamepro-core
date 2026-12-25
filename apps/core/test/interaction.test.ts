@@ -58,9 +58,11 @@ describe('telas de interação', () => {
     // Só scripts externos do próprio domínio (tela e App GamePro); nada inline.
     const scripts = [...html.matchAll(/<script[^>]*>/gi)].map((m) => m[0]);
     expect(scripts).toHaveLength(2);
-    for (const [i, name] of ['app', 'id'].entries())
+    for (const [i, name] of ['id', 'app'].entries())
       expect(scripts[i]).toMatch(
-        new RegExp(`^<script src="/assets/${name}\\.js\\?v=[0-9a-f]{12}" defer[^>]*>$`),
+        new RegExp(
+          `^<script src="/assets/${name}\\.js\\?v=[0-9a-f]{12}"( data-skip="[^"]*")? defer>$`,
+        ),
       );
     expect(html).not.toMatch(/<script>|<script[^>]*>[^<]+<\/script>/i);
     const csp = res.headers.get('content-security-policy') ?? '';
