@@ -39,7 +39,7 @@ import { syncSubscriptionGrants } from './entitlements.js';
 const APP_NAMES: Record<string, string> = {
   cs2pro: 'CS2 INSIGHTS',
   academy: 'GamePro Academy',
-  community: 'GamePro Community',
+  community: 'Lobby GamePro',
 };
 
 export async function sessionUser(
