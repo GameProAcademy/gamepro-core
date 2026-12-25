@@ -15,6 +15,7 @@ import type { StripeApi } from '../src/billing/stripe-api.js';
 import type { Db } from '../src/db/db.js';
 import { createPgDb } from '../src/db/pg.js';
 import type { Env } from '../src/env.js';
+import { enqueueEntitlementsEvent } from '../src/billing/entitlement-events.js';
 import { createClient } from '../src/identity/clients.js';
 import { registerUser } from '../src/identity/users.js';
 import { nextDueAt, startJobs } from '../src/jobs.js';
@@ -562,6 +563,35 @@ describe('cobrança e e-mails, sem nada real', () => {
     );
     const versions = platform.flatMap((p) => (p.version ? [Number(p.version)] : []));
     expect(versions).toEqual([...versions].sort((x, y) => x - y));
+  });
+
+  it('foto de direitos tirada durante uma mudança ainda não gravada nunca passa à frente dela', async () => {
+    const core = await boot();
+    const T = nowS() - 100;
+    await core.webhook(event('customer.subscription.created', subscription('active'), T));
+    await core.webhook(event('checkout.session.completed', checkout(user), T + 1));
+    await until('direitos liberados', async () => (await grants()).join() === ACTIVE.join());
+    await core.stop();
+    await admin.query('delete from product_events');
+    // Uma transação suspende o direito e tira a foto; antes de ela gravar, outra tarefa pede a foto da pessoa.
+    let late: Promise<unknown> = Promise.resolve();
+    await admin.transaction(async (tx) => {
+      await tx.query(
+        `update entitlement_grants set status = 'suspended' where user_id = $1 and app_key = 'cs2pro'`,
+        [user],
+      );
+      await enqueueEntitlementsEvent(tx, user, ['cs2pro']);
+      late = admin.transaction((other) => enqueueEntitlementsEvent(other, user, ['cs2pro']));
+      await sleep(300);
+    });
+    await late;
+    // A plataforma guarda a de maior versão: tem de ser a verdade do banco.
+    const photos = await admin.query<{ n: number }>(
+      `select jsonb_array_length(data->'entitlements') as n from product_events
+        where type = 'entitlements.update' order by (data->>'version')::bigint`,
+    );
+    expect(photos).toHaveLength(2);
+    expect(photos.at(-1)?.n).toBe(0);
   });
 
   it('carência vence com o banco dormindo: suspende na hora, avisa uma vez', async () => {

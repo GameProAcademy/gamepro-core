@@ -470,7 +470,8 @@ export async function expireTimedGrants(db: Db, now: Date = new Date()): Promise
         );
       }
     }
-    for (const [userId, apps] of byUser) await enqueueEntitlementsEvent(tx, userId, [...apps]);
+    for (const [userId, apps] of [...byUser].sort(([a], [b]) => a.localeCompare(b)))
+      await enqueueEntitlementsEvent(tx, userId, [...apps]);
     return rows.length;
   });
 }
