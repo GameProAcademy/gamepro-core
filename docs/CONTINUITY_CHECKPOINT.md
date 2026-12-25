@@ -7,6 +7,8 @@
 
 - **Lobby aberto ao público** às 07:52 UTC, pelo Admin: `lobby` passou de `reserved` para `enabled` com acesso padrão
   (ordem do dono às 04:31 BRT). Volta: `reserved` no mesmo lugar.
+- **Produção em `bd22420`** (#114, deploy `e228506f`, 25/12 09:23 UTC, aprovação do dono às 06:18 BRT; volta: `8b67224`):
+  cadastro grátis pelo Lobby já funciona. O #115 (abaixo) está na `main`, **ainda fora da produção**, à espera do dono.
 - **Grátis ou pago por produto** (pedido do dono às 05:49 BRT): coluna `billing_applications.pricing` (migration 0031,
   aditiva; só o Lobby nasce `free`), regra em `billing/product-pricing.ts`, seletor "Cadastro e acesso" em
   Admin › Produtos, só para super_admin, com motivo e histórico.
