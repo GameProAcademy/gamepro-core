@@ -5,6 +5,8 @@
 
 ## Atualização 26/12/2026
 
+- **Produção em `075bf1a`** (#122, App GamePro; deploy `21695425`, 26/12 01:34 UTC, aprovação do dono às 22:34 BRT de 25/12; volta:
+  `c1ad5b5`). Sem migration. No ar também no Insights (#752), Academy (#21 e #22), Lobby (#46) e gamepro.gg 3.7.0.
 - **Banco medido por 24 h** (auditoria do banco em repouso, seção 21): Core produção 2,66 CU-h no dia, ritmo de 81 por mês;
   staging 42; Lobby 27. Cota: 100 por projeto. Próxima medição: 27/12 23:20 BRT.
 - O cookie de idioma não conta mais como sessão, e o robô que o carregava deixa de acordar o banco. Em staging; produção só com
@@ -30,7 +32,7 @@
 - Antes, produção em `33ae25e` (#114 e #115, deploy `96bb6e9e`, 25/12 09:41 UTC, aprovação do dono às 06:40 BRT; volta de
   código: `bd22420`). Migration 0031 aplicada: só o Lobby `free`. Cópia do banco antes dela: ramificação Neon
   `backup-antes-0031-2026-12-25` (`br-autumn-sea-avnshvgw`, sem compute); pode ser apagada quando o dono quiser.
-- **Produção em `c1ad5b5`** (#120, deploy `6a978122`, 25/12 16:46 UTC, aprovação do dono às 13:46 BRT; volta: `5141b1f`),
+- Produção até 26/12 01:34 UTC: `c1ad5b5` (#120, deploy `6a978122`, 25/12 16:46 UTC, aprovação do dono às 13:46 BRT; volta: `5141b1f`),
   sem migration.
 - Antes, produção em `5141b1f` (#118, deploy `d907694e`, 25/12 16:16 UTC; volta: `33ae25e`), sem migration.
 - **Planos no celular** (pedido do dono, 25/12 13:19 BRT): até 900px, o Mensal vem primeiro e marcado, os cards deslizam com
