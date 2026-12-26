@@ -1,3 +1,6 @@
+import { RETURN_COOKIE } from '../interaction/return-to.js';
+import { LOCALE_COOKIE } from './request-context.js';
+
 /**
  * Economia do banco (Neon Free: 100 CU-h por mês; o banco só dorme após 5 min sem consultas).
  *
@@ -75,7 +78,18 @@ const STATIC =
 const ANONYMOUS_WORK = /^\/(?:oauth\/(?!jwks)|v1\/|auth\/|welcome|checkout\/)/;
 
 /**
- * O pedido pode deixar trabalho para as tarefas de fundo? Robô de busca e scanner só fazem GET, sem cookie:
+ * Cookies de preferência: idioma e plataforma de origem. Não são sessão. O robô que segue `/locale/…` recebe
+ * o de idioma e, na visita seguinte, passava por pessoa conectada.
+ */
+const PREFERENCES = new Set([LOCALE_COOKIE, RETURN_COOKIE]);
+const hasSession = (cookie: string | undefined): boolean =>
+  (cookie ?? '')
+    .split(';')
+    .map((c) => c.split('=', 1)[0]?.trim() ?? '')
+    .some((name) => name !== '' && !PREFERENCES.has(name));
+
+/**
+ * O pedido pode deixar trabalho para as tarefas de fundo? Robô de busca e scanner só fazem GET, sem sessão:
  * abrem a página, não deixam nada na fila e não precisam acordar o banco. Na dúvida, conta; o que escapar
  * sai na ronda de hora em hora.
  */
@@ -87,6 +101,6 @@ export const countsAsActivity = (req: {
   const path = req.url ?? '/';
   if (STATIC.test(path)) return false;
   const read = req.method === 'GET' || req.method === 'HEAD';
-  if (!read || req.headers.cookie || req.headers.authorization) return true;
+  if (!read || hasSession(req.headers.cookie) || req.headers.authorization) return true;
   return ANONYMOUS_WORK.test(path);
 };
