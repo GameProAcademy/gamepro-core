@@ -106,6 +106,17 @@ describe('tarefas de fundo deixam o banco dormir', () => {
     }
   });
 
+  it('cookie de idioma ou de origem não é sessão; junto de uma sessão, conta', () => {
+    for (const cookie of ['gamepro_locale=fr', 'gamepro_locale=pt-BR; gp_return=academy', ' ;']) {
+      expect(get('/', { cookie }), cookie).toBe(false);
+      expect(get('/interaction/abc', { cookie }), cookie).toBe(false);
+      expect(get('/oauth/authorize?client_id=x', { cookie }), cookie).toBe(true);
+      expect(get('/account/password/forgot', { cookie }, 'POST'), cookie).toBe(true);
+    }
+    expect(get('/account', { cookie: 'gamepro_locale=fr; _session=1' })).toBe(true);
+    expect(get('/account', { cookie: 'desconhecido=1' })).toBe(true);
+  });
+
   it('GET sem sessão que pode deixar trabalho na fila continua contando', () => {
     for (const p of [
       '/auth/faceit/callback?code=a&state=b',

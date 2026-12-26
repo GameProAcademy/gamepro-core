@@ -344,3 +344,47 @@ Googlebot em `/subscribe` (06:58:54). Quem o acordou foi uma pessoa conectada, �
 
 **Medido, da publicação a 07:16:04:** ligado 16 min em 42, ritmo de cerca de 70 CU-h por mês (114 antes das correções). É
 amostra curta, de madrugada, e o robô que começa logins não apareceu nela.
+
+## 21. Medição de 24 h, 25/12 02:20 a 26/12 02:20 UTC
+
+Soma dos intervalos entre `start_compute` e `suspend_compute` do Neon, a 0,25 CU. Só leitura. Conferência pelo contador
+`compute_time_seconds`, de 25/12 00:48 a 26/12 02:20: produção 2,96 CU-h no contador e 2,90 nos intervalos; staging 1,71 e
+1,68.
+
+| Banco         | Ligado em 24 h | Despertares | CU-h no dia | Ritmo por mês (cota: 100) | Usado desde 15/12 |
+| ------------- | -------------- | ----------- | ----------- | ------------------------- | ----------------- |
+| Core produção | 638 min (44%)  | 58          | 2,66        | 81                        | 62,1              |
+| Core staging  | 329 min (23%)  | 30          | 1,37        | 42                        | 61,7              |
+| Lobby         | 211 min (15%)  | 28          | 0,88        | 27                        | 3,3               |
+
+**O dia não foi típico:** produção teve oito publicações dentro da janela, e quase todos os acessos de pessoas foram testes.
+Por versão, em ritmo mensal: `065582c` 135, `dc8f0aa` 112, `8b67224` 119, `c1ad5b5` 41 (119 min em 528). De 17:32 a 01:34 UTC,
+sem publicação: 85 min em 483, ritmo de 32. Tarde de Natal, com pouco movimento. A projeção simulada era de cerca de 60.
+
+**O que acordou a produção** (hora do despertar contra os pedidos de até 4,5 s antes; faltou ler os pedidos de
+16:12 a 16:39, quando o banco já estava ligado):
+
+| Causa                                                             | Despertares | Minutos ligados |
+| ----------------------------------------------------------------- | ----------- | --------------- |
+| Pessoas e testes                                                  | 20          | 267             |
+| Sem pedido: ronda de hora em hora, conciliação e consultas nossas | 13          | 128             |
+| Robô disfarçado de navegador, com IP trocado a cada pedido        | 13          | 112             |
+| Googlebot                                                         | 5           | 56              |
+| Publicação                                                        | 3           | 38              |
+| Webhook da Stripe                                                 | 3           | 20              |
+| Ensaio de publicação                                              | 1           | 11              |
+
+**Provado agora:** evento real da Stripe com o banco dormindo. Três em produção: chegaram às 06:20:49, 19:47:14 e 00:50:30, um
+segundo depois do despertar, e foram processados em 5,7 a 7,4 s, na primeira tentativa. No dia, 9 eventos, todos processados;
+152 avisos entregues; conciliações com 107 assinaturas e nenhuma divergência; nenhum erro nem aviso no log.
+
+**Defeito achado:** o robô segue `/locale/…`, recebe o cookie de idioma e volta com ele. `countsAsActivity` tratava qualquer
+cookie como sessão e ligava as tarefas de fundo, que acordam o banco. Reproduzido em staging com o banco dormindo: às 02:22:29,
+`/`, `/account/login` e `/interaction/xyz` sem cookie não o acordaram; às 02:23:45, `/` só com `gamepro_locale` o acordou às
+02:23:46. **Correção:** `gamepro_locale` e `gp_return` não contam como sessão. Seis dos 13 despertares do robô (11:26, 12:22,
+12:50, 13:24, 13:59 e 01:01; 59 min) seguem esse padrão.
+
+**Hipótese não confirmada:** o Googlebot deixaria `/account` e `/oauth` ao reler o `robots.txt`. Ele ainda os visitou depois
+das 12:05, mas não acordou mais o banco.
+
+**Falta medir:** 24 h sem publicação nem testes, e o efeito da correção acima em produção.

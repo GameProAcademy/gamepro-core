@@ -3,6 +3,13 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Atualização 26/12/2026
+
+- **Banco medido por 24 h** (auditoria do banco em repouso, seção 21): Core produção 2,66 CU-h no dia, ritmo de 81 por mês;
+  staging 42; Lobby 27. Cota: 100 por projeto. Próxima medição: 27/12 23:20 BRT.
+- O cookie de idioma não conta mais como sessão, e o robô que o carregava deixa de acordar o banco. Em staging; produção só com
+  o sim do dono.
+
 ## Atualização 25/12/2026 (noite): App GamePro
 
 - **Um só app (PWA) para Insights, Academy, Lobby e conta** (pedido do dono, 25/12 19:32 BRT). Código em `apps/core/src/webapp/`,
