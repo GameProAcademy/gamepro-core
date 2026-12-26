@@ -9,8 +9,8 @@
   `c1ad5b5`). Sem migration. No ar também no Insights (#752), Academy (#21 e #22), Lobby (#46) e gamepro.gg 3.7.0.
 - **Banco medido por 24 h** (auditoria do banco em repouso, seção 21): Core produção 2,66 CU-h no dia, ritmo de 81 por mês;
   staging 42; Lobby 27. Cota: 100 por projeto. Próxima medição: 27/12 23:20 BRT.
-- O cookie de idioma não conta mais como sessão, e o robô que o carregava deixa de acordar o banco. Em staging; produção só com
-  o sim do dono.
+- O cookie de idioma não conta mais como sessão, e o robô que o carregava deixa de acordar o banco. Em produção desde
+  26/12 05:09 UTC (`2a03be4`, deploy `22c72ac2`; volta: `075bf1a`).
 
 ## Atualização 25/12/2026 (noite): App GamePro
 

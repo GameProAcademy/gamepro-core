@@ -388,3 +388,11 @@ cookie como sessão e ligava as tarefas de fundo, que acordam o banco. Reproduzi
 das 12:05, mas não acordou mais o banco.
 
 **Falta medir:** 24 h sem publicação nem testes, e o efeito da correção acima em produção.
+
+## 22. `2a03be4` em produção, 26/12 05:09 UTC
+
+Deploy `22c72ac2`, autorizado pelo dono às 02:09 BRT. O banco dormiu às 05:18:46. Às 05:20:23, `/`, `/account/login`,
+`/interaction/xyz` e `/subscribe`, só com `gamepro_locale`, não o acordaram até 05:21:44, quando a conferência terminou. Login
+real pelo Lobby, página de planos idêntica à anterior, nenhum erro nem aviso no log e nenhuma resposta 5xx.
+
+O robô ainda acorda o banco quando começa um login em `/oauth/authorize`, que precisa dele.
