@@ -5,7 +5,7 @@
 
 ## Atualização 26/12/2026
 
-- **Produção em `075bf1a`** (#122, App GamePro; deploy `21695425`, 26/12 01:34 UTC, aprovação do dono às 22:34 BRT de 25/12; volta:
+- **Produção em `2a03be4`** (#123, deploy `22c72ac2`, 26/12 05:09 UTC; volta: `075bf1a`). Antes, `075bf1a` (#122, App GamePro; deploy `21695425`, 26/12 01:34 UTC, aprovação do dono às 22:34 BRT de 25/12; volta:
   `c1ad5b5`). Sem migration. No ar também no Insights (#752), Academy (#21 e #22), Lobby (#46) e gamepro.gg 3.7.0.
 - **Banco medido por 24 h** (auditoria do banco em repouso, seção 21): Core produção 2,66 CU-h no dia, ritmo de 81 por mês;
   staging 42; Lobby 27. Cota: 100 por projeto. Próxima medição: 27/12 23:20 BRT.
