@@ -396,3 +396,39 @@ Deploy `22c72ac2`, autorizado pelo dono às 02:09 BRT. O banco dormiu às 05:18:
 real pelo Lobby, página de planos idêntica à anterior, nenhum erro nem aviso no log e nenhuma resposta 5xx.
 
 O robô ainda acorda o banco quando começa um login em `/oauth/authorize`, que precisa dele.
+
+## 23. Medição de 72 h, 25/12 00:48 a 28/12 02:20 UTC
+
+Mesmo método da seção 21, só leitura. Contador `compute_time_seconds` em 28/12 02:20: produção 232076 s, staging 227840 s,
+Lobby 13967 s. Da linha de base (212966 s e 216111 s) até aqui: produção 5,31 CU-h no contador e 5,09 nos intervalos;
+staging 3,26 e 3,20.
+
+Minutos ligados e CU-h por dia, de 02:20 a 02:20 UTC:
+
+| Banco         | 25 a 26/12     | 26 a 27/12     | 27 a 28/12     |
+| ------------- | -------------- | -------------- | -------------- |
+| Core produção | 638 min (2,66) | 274 min (1,14) | 251 min (1,05) |
+| Core staging  | 329 min (1,37) | 202 min (0,84) | 162 min (0,68) |
+| Lobby         | 211 min (0,88) | 44 min (0,18)  | 79 min (0,33)  |
+
+Projeção pelo contador, no ritmo das últimas 48 h. Cota: 100 CU-h por projeto e por mês.
+
+| Banco         | Usado em dezembro | Fim de dezembro | Janeiro (31 dias) |
+| ------------- | ----------------- | --------------- | ----------------- |
+| Core produção | 64,5              | cerca de 69     | cerca de 36       |
+| Core staging  | 63,3              | cerca de 66     | cerca de 24       |
+| Lobby         | 3,9               | cerca de 5      | cerca de 9        |
+
+**Provado:** depois de `2a03be4`, a produção ficou ligada 17% do tempo (462 de 2701 min), contra 44% no dia da seção 21. Dos 61
+despertares, 48 (354 min) vieram sem login nem Stripe por perto, 9 (82 min) com `/oauth/authorize` e 4 (27 min) com a Stripe.
+Nenhuma resposta 5xx, nenhum erro nem aviso no log. 12 eventos da Stripe, todos processados na primeira tentativa, em até 7,3 s; 8
+conciliações com até 107 assinaturas e nenhuma divergência.
+
+**A queda não é só da correção:** o primeiro dia teve oito publicações e muitos testes; estes dois não tiveram publicação em produção. A
+parte de cada causa não foi separada.
+
+**Hipóteses:** a maior parte dos 48 despertares é a ronda de hora em hora, pela distância entre eles, sem conferência um a um. Os 322
+inícios de login vieram de 26 redes e só 3 chegaram à troca de token: parecem robôs, mas podem incluir testes nossos.
+
+**Limite da projeção:** são dois dias entre o Natal e o Ano-Novo, com pouca gente. A cota só acaba se o banco passar de 54% do tempo
+ligado a 0,25 CU, ou menos se o Neon subir a capacidade sob carga. Mesmo o ritmo do dia mais pesado (82 em 31 dias) caberia.
