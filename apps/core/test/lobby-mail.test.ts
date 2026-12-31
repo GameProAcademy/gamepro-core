@@ -204,9 +204,9 @@ describe('convites do Passe', () => {
     await h.db.query(`delete from email_outbox where template like 'pass%'`);
     expect(await sendPassInvites(h.db, ctx)).toBe(1);
     const [mail] = await sent(id('livre'), 'pass%');
-    const path = /href="[^"]*(\/unsubscribe\?[^"]+)"/
-      .exec(mail?.html ?? '')![1]!
-      .replaceAll('&amp;', '&');
+    const path = (
+      /href="[^"]*(\/unsubscribe\?[^"]+)"/.exec(mail?.html ?? '')?.[1] ?? ''
+    ).replaceAll('&amp;', '&');
     const b = new Browser(h.base);
     expect((await b.request(path)).status).toBe(200);
     const granted = async () =>
