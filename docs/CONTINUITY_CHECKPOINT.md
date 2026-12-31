@@ -5,11 +5,12 @@
 
 ## Atualização 31/12/2026
 
+- **Produção em `607c790`** (#128, deploy `e8ece594`, 31/12 03:11 UTC, aprovação do dono às 00:07 BRT; volta: `2a03be4`). Sem
+  migration. `PHOTO_UPLOAD` ligado no Lobby (gamepro-lobby #67). Falta uma troca de foto real de ponta a ponta em produção.
 - **Foto trocada a partir do Lobby** (pedido do dono, 30/12 22:06 BRT). `POST /account/avatar` e `/account/avatar/delete` aceitam a
   origem de um client próprio ativo do mesmo site (`*.gamepro.gg`), com a sessão daqui e o GamePro ID esperado em `x-gamepro-id`
   (409 se for outra conta). São as únicas rotas com CORS e credenciais (`account/photo-platforms.ts`). Depois da troca ou remoção, feita em qualquer
-  lugar, o Lobby recebe `POST /auth/profile-changed` só com o GamePro ID e vem buscar a foto. Sem migration. Em produção só com o
-  sim do dono; depois, ligar `PHOTO_UPLOAD` no Lobby.
+  lugar, o Lobby recebe `POST /auth/profile-changed` só com o GamePro ID e vem buscar a foto. Sem migration.
 - Academy e Insights leem a foto no login (claim `picture`): a troca aparece lá na próxima entrada.
 
 ## Atualização 28/12/2026
