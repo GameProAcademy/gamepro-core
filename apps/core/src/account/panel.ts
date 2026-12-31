@@ -49,6 +49,7 @@ import {
   saveAvatar,
 } from '../identity/avatar.js';
 import { sameOriginRequest } from '../lib/same-origin.js';
+import { allowPhoto, announcePhoto, photoPlatform } from './photo-platforms.js';
 import type { MailConfig } from '../mail/outbox.js';
 import { enqueueEmail } from '../mail/outbox.js';
 import { formatDate } from '../mail/templates.js';
@@ -406,13 +407,46 @@ ${hudCard(
     (_req, body, done) => done(null, body),
   );
 
+  // Preflight das plataformas. Sem CORS para mais ninguém: o navegador recusa.
+  for (const path of ['/account/avatar', '/account/avatar/delete']) {
+    app.options(path, async (req, reply) => {
+      const origin = await photoPlatform(req, db);
+      if (!origin) return reply.code(403).send();
+      return allowPhoto(reply, origin).code(204).send();
+    });
+  }
+
+  /** Dono da foto: a sessão daqui, pedida por esta página ou por uma plataforma. Sem usuário, a resposta já foi. */
+  async function photoOwner(
+    req: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<{ user: UserRecord | null; platform: boolean }> {
+    if (sameOrigin(req)) return { user: await requireUser(req, reply), platform: false };
+    const origin = await photoPlatform(req, db);
+    if (!origin) {
+      reply.code(403).send({ error: 'forbidden' });
+      return { user: null, platform: false };
+    }
+    allowPhoto(reply, origin);
+    const user = await currentUser(req, reply);
+    if (!user) {
+      reply.code(401).send({ error: 'login_required' });
+      return { user: null, platform: true };
+    }
+    // No mesmo navegador, a plataforma pode estar com uma conta e o GamePro ID com outra.
+    if (req.headers['x-gamepro-id'] !== user.public_id) {
+      reply.code(409).send({ error: 'account_mismatch' });
+      return { user: null, platform: true };
+    }
+    return { user, platform: true };
+  }
+
   app.post(
     '/account/avatar',
     { config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, bodyLimit: AVATAR_MAX_BYTES },
     async (req, reply) => {
-      const user = await requireUser(req, reply);
+      const { user } = await photoOwner(req, reply);
       if (!user) return reply;
-      if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
       const body = req.body;
       if (!Buffer.isBuffer(body)) return reply.code(415).send({ error: 'invalid' });
       const out = await processAvatar(body);
@@ -430,6 +464,7 @@ ${hudCard(
         return reply.code(out === 'too_large' ? 413 : 415).send({ error: out });
       }
       const etag = await saveAvatar(db, user.id, out);
+      void announcePhoto(db, user.public_id).catch(() => undefined);
       await audit(db, {
         actorUserId: user.id,
         actorType: 'user',
@@ -450,10 +485,10 @@ ${hudCard(
     '/account/avatar/delete',
     { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
     async (req, reply) => {
-      const user = await requireUser(req, reply);
+      const { user, platform } = await photoOwner(req, reply);
       if (!user) return reply;
-      if (!sameOrigin(req)) return reply.code(403).send({ error: 'forbidden' });
       if (await removeAvatar(db, user.id)) {
+        void announcePhoto(db, user.public_id).catch(() => undefined);
         await audit(db, {
           actorUserId: user.id,
           actorType: 'user',
@@ -464,6 +499,7 @@ ${hudCard(
           ip: req.ip,
         });
       }
+      if (platform) return reply.send({ ok: true });
       return reply.redirect('/account', 303);
     },
   );

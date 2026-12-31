@@ -1,4 +1,6 @@
 /** Foto global do perfil: upload validado e regravado, URL pública versionada e claim `picture`. */
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
@@ -12,6 +14,7 @@ import {
   tokenRequest,
   type Harness,
 } from './harness.js';
+import { createClient } from '../src/identity/clients.js';
 
 let h: Harness;
 let b: Browser;
@@ -82,6 +85,102 @@ describe('upload', () => {
       body: new Uint8Array(await png(10, 10)),
     });
     expect(res.status).not.toBe(200);
+  });
+});
+
+describe('troca feita em uma plataforma', () => {
+  const LOBBY = 'http://localhost:4600';
+  const heard: { url: string; body: string }[] = [];
+  let ear: Server;
+  const send = (browser: Browser, headers: Record<string, string>, path = '/account/avatar') =>
+    browser.request(path, {
+      method: 'POST',
+      headers: {
+        origin: LOBBY,
+        'sec-fetch-site': 'same-site',
+        'x-gamepro-id': publicId,
+        // Outro endereço: o limite de 10 por minuto já foi gasto em parte pelos testes de cima.
+        'x-forwarded-for': '203.0.113.7',
+        ...headers,
+      },
+      ...(path.endsWith('/delete') ? {} : { body: new Uint8Array(shot) }),
+    });
+  const image = { 'content-type': 'image/png' };
+  let shot: Buffer;
+
+  beforeAll(async () => {
+    shot = await png(300, 300);
+    ear = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c: Buffer) => (body += c.toString()));
+      req.on('end', () => {
+        heard.push({ url: req.url ?? '', body });
+        res.writeHead(204).end();
+      });
+    });
+    await new Promise<void>((r) => ear.listen(0, '127.0.0.1', r));
+    await createClient(
+      h.db,
+      h.box,
+      {
+        clientId: 'gamepro-lobby-web',
+        applicationKey: 'lobby',
+        name: 'Lobby',
+        type: 'public',
+        redirectUris: [`${LOBBY}/auth/callback`],
+        postLogoutRedirectUris: [`${LOBBY}/`],
+        backchannelLogoutUri: `http://localhost:${(ear.address() as AddressInfo).port}/auth/backchannel-logout`,
+      },
+      { allowLoopback: true },
+    );
+  });
+  afterAll(() => new Promise((r) => ear.close(r)));
+
+  it('aceita da origem do Lobby, com a mesma pessoa, e avisa o Lobby', async () => {
+    const pre = await fetch(`${h.base}/account/avatar`, {
+      method: 'OPTIONS',
+      headers: { origin: LOBBY, 'access-control-request-method': 'POST' },
+    });
+    expect(pre.status).toBe(204);
+    expect(pre.headers.get('access-control-allow-origin')).toBe(LOBBY);
+    expect(pre.headers.get('access-control-allow-credentials')).toBe('true');
+    const res = await send(b, image);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe(LOBBY);
+    await expect.poll(() => heard.length).toBe(1);
+    expect(heard[0]).toEqual({
+      url: '/auth/profile-changed',
+      body: JSON.stringify({ gamepro_id: publicId }),
+    });
+    const gone = await send(b, {}, '/account/avatar/delete');
+    expect(gone.status).toBe(200);
+    expect(await gone.json()).toEqual({ ok: true });
+    await expect.poll(() => heard.length).toBe(2);
+    expect((await fetch(`${h.base}/avatars/${publicId}.webp`)).status).toBe(404);
+  });
+
+  it('recusa outra pessoa, sem sessão, outra origem, outro site e client desligado', async () => {
+    expect((await send(b, { ...image, 'x-gamepro-id': 'ZZZZZZ' })).status).toBe(409);
+    const anon = await send(new Browser(h.base), image);
+    expect(anon.status).toBe(401);
+    expect(await anon.json()).toEqual({ error: 'login_required' });
+    const evil = await send(b, { ...image, origin: 'https://evil.example' });
+    expect(evil.status).toBe(403);
+    expect(evil.headers.get('access-control-allow-origin')).toBeNull();
+    expect((await send(b, { ...image, 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+    // O resto da conta continua fechado para as plataformas.
+    const other = await fetch(`${h.base}/account/profile/names`, {
+      method: 'OPTIONS',
+      headers: { origin: LOBBY, 'access-control-request-method': 'POST' },
+    });
+    expect(other.headers.get('access-control-allow-origin')).toBeNull();
+    await h.db.query(
+      `update oauth_clients set status = 'disabled' where client_id = 'gamepro-lobby-web'`,
+    );
+    expect((await send(b, image)).status).toBe(403);
+    expect((await fetch(`${h.base}/avatars/${publicId}.webp`)).status).toBe(404);
+    // Volta a foto para os testes seguintes.
+    expect((await upload(shot, 'image/png')).status).toBe(200);
   });
 });
 

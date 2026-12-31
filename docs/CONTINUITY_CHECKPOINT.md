@@ -3,6 +3,15 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Atualização 31/12/2026
+
+- **Foto trocada a partir do Lobby** (pedido do dono, 30/12 22:06 BRT). `POST /account/avatar` e `/account/avatar/delete` aceitam a
+  origem de um client próprio ativo do mesmo site (`*.gamepro.gg`), com a sessão daqui e o GamePro ID esperado em `x-gamepro-id`
+  (409 se for outra conta). São as únicas rotas com CORS e credenciais (`account/photo-platforms.ts`). Depois da troca ou remoção, feita em qualquer
+  lugar, o Lobby recebe `POST /auth/profile-changed` só com o GamePro ID e vem buscar a foto. Sem migration. Em produção só com o
+  sim do dono; depois, ligar `PHOTO_UPLOAD` no Lobby.
+- Academy e Insights leem a foto no login (claim `picture`): a troca aparece lá na próxima entrada.
+
 ## Atualização 28/12/2026
 
 - **Banco medido por 72 h** (auditoria do banco em repouso, seção 23). No ritmo das últimas 48 h, janeiro ficaria em cerca de 36 CU-h
