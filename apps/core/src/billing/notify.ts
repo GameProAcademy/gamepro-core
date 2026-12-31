@@ -14,6 +14,8 @@ export interface BillingContext {
    * dele (evita e-mail em dobro); ligar só na virada aprovada.
    */
   legacyCustomerEmails: boolean;
+  /** Chaves do link de descadastro (as dos cookies: a primeira assina, as outras ainda valem). Sem elas, nenhum convite sai. */
+  linkKeys?: string[];
 }
 
 export interface Contact {

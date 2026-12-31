@@ -5,6 +5,13 @@
 
 ## Atualização 31/12/2026
 
+- **Todo mundo no Lobby, boas-vindas e convites do Passe** (pedido do dono, 31/12 16:11 BRT). Sem migration.
+  - Toda conta ativa ganha conta em cada produto grátis e aberto com `events_uri` (`provisionFreeProducts`). O Lobby cria a conta em
+    `POST /auth/gamepro-events` (gamepro-lobby #68). **O interruptor é o `events_uri` do client `gamepro-lobby-web`**: sem ele, nada acontece.
+  - `lobby_welcome`: um por pessoa, menos equipe; link de acesso de 3 dias que entra direto no Lobby (`/welcome?…&app=lobby`).
+    Conta com menos de um dia espera completar um dia.
+  - `pass_invite_1…8`: a cada 4 dias, só no modo pago, para quem não tem direito vigente e **aceitou novidades por e-mail**.
+    Descadastro em `/unsubscribe`, com link assinado pelas `COOKIE_KEYS`. O andamento é a própria `email_outbox`: não apagar essas linhas.
 - **Produção em `607c790`** (#128, deploy `e8ece594`, 31/12 03:11 UTC, aprovação do dono às 00:07 BRT; volta: `2a03be4`). Sem
   migration. `PHOTO_UPLOAD` ligado no Lobby (gamepro-lobby #67). Falta uma troca de foto real de ponta a ponta em produção.
 - **Foto trocada a partir do Lobby** (pedido do dono, 30/12 22:06 BRT). `POST /account/avatar` e `/account/avatar/delete` aceitam a
