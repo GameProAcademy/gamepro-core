@@ -13,7 +13,8 @@ import { reconcileSubscriptions } from './billing/reconcile.js';
 import { expireTimedGrants } from './billing/reviews.js';
 import type { StripeApi } from './billing/stripe-api.js';
 import type { Db } from './db/db.js';
-import { provisionEntitledUsers } from './identity/platform-accounts.js';
+import { INVITES_DUE, sendLobbyWelcomes, sendPassInvites } from './billing/lobby-mail.js';
+import { provisionEntitledUsers, provisionFreeProducts } from './identity/platform-accounts.js';
 import type { ActivityGate } from './lib/activity.js';
 import { drainOutbox, type Sender } from './mail/outbox.js';
 
@@ -60,6 +61,7 @@ export async function nextDueAt(db: Db, mail: boolean, justMissed = 0): Promise<
        select next_attempt_at as at from stripe_webhook_events where status in ('received', 'failed')
        union all select next_attempt_at from product_events where status = 'pending'
        union all select next_attempt_at from email_outbox where status = 'pending' and $1::boolean
+       union all select due from (${INVITES_DUE}) i where $1::boolean
        union all select unnest(array[grace_until, grace_until - interval '1 day',
                                      past_due_since + make_interval(days => $2::int)])
          from billing_subscriptions where access_status = 'grace'
@@ -115,8 +117,11 @@ export function startJobs(o: JobOptions, every = JOB_INTERVALS): () => void {
   whenAwake(
     every.platform,
     async () => {
-      const created = await provisionEntitledUsers(db);
-      return created + (await o.deliverPlatformEvents());
+      const created = (await provisionEntitledUsers(db)) + (await provisionFreeProducts(db));
+      const delivered = await o.deliverPlatformEvents();
+      if (!sender) return created + delivered;
+      const mails = (await sendLobbyWelcomes(db, o.ctx)) + (await sendPassInvites(db, o.ctx));
+      return created + delivered + mails;
     },
     'platform events',
   );

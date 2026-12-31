@@ -24,10 +24,13 @@ import {
   type BillingTemplate,
 } from './billing-templates.js';
 
+import { isLobbyTemplate, renderLobbyEmail, type LobbyTemplate } from './lobby-templates.js';
+
 export type LinkTemplate = 'verify_email' | 'password_reset' | 'login_link' | 'account_invite';
 export type CodeTemplate = 'mfa_code';
 export type NoticeTemplate = 'password_changed' | 'mfa_enabled' | 'mfa_disabled';
-export type TemplateName = LinkTemplate | CodeTemplate | NoticeTemplate | BillingTemplate;
+export type TemplateName =
+  LinkTemplate | CodeTemplate | NoticeTemplate | BillingTemplate | LobbyTemplate;
 export type MfaPurpose = 'sign_in' | 'enable' | 'disable';
 
 export interface EmailVars {
@@ -45,6 +48,8 @@ export interface EmailVars {
   amount?: string;
   graceUntil?: string;
   reference?: string;
+  /** Descadastro dos convites. Sem ele, convite não é gerado. */
+  unsubscribeUrl?: string;
 }
 
 export interface RenderedEmail {
@@ -724,6 +729,7 @@ function renderNotice(id: NoticeTemplate, locale: Locale, vars: EmailVars): Rend
 }
 
 export function renderEmail(name: TemplateName, locale: Locale, vars: EmailVars): RenderedEmail {
+  if (isLobbyTemplate(name)) return renderLobbyEmail(name, locale, vars);
   if (isBillingTemplate(name)) return renderBillingEmail(name, locale, vars);
   if (name === 'mfa_code') return renderCode(locale, vars);
   if (name === 'password_changed' || name === 'mfa_enabled' || name === 'mfa_disabled') {

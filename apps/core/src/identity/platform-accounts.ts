@@ -185,6 +185,29 @@ export async function provisionEntitledUsers(db: Db, limit = 100): Promise<numbe
   return n;
 }
 
+/**
+ * Produto grátis é de todos (decisão do dono, 31/12/2026: "todos os users do Insights também devem estar no
+ * Lobby"). Toda conta ativa ganha conta em cada produto grátis, aberto e com endereço de avisos. Quem a própria
+ * pessoa ou o admin tirou de lá já tem registro ou bloqueio e fica como está.
+ */
+export async function provisionFreeProducts(db: Db, limit = 100): Promise<number> {
+  const rows = await db.query<{ user_id: string; app_key: string }>(
+    `select u.id as user_id, a.app_key
+       from users u cross join billing_applications a
+      where u.status = 'active' and a.pricing = 'free' and a.launch_status = 'enabled' and a.default_access
+        and exists (select 1 from oauth_clients c where c.application_key = a.app_key
+                     and c.events_uri is not null and c.status = 'active')
+        and not exists (select 1 from user_product_accounts p where p.user_id = u.id and p.app_key = a.app_key)
+        and not exists (select 1 from user_app_access x where x.user_id = u.id and x.app_key = a.app_key and not x.allowed)
+      order by u.created_at limit $1`,
+    [limit],
+  );
+  let n = 0;
+  for (const r of rows)
+    n += await enqueueAccountEvent(db, r.user_id, 'account.provision', r.app_key);
+  return n;
+}
+
 export async function deliverDueEvents(
   db: Db,
   signer: EventSigner,

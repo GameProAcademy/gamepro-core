@@ -21,6 +21,7 @@ const ctx: BillingContext = {
   issuer: env.ISSUER,
   mail: mailConfigFromEnv(env),
   legacyCustomerEmails: env.BILLING_LEGACY_EMAILS === 'true',
+  linkKeys: env.COOKIE_KEYS.split(',').map((k) => k.trim()),
 };
 const stopJobs = startJobs({
   db,

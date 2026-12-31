@@ -36,6 +36,8 @@ export async function issueToken(
   ip?: string | null,
   context?: string,
   ttlSeconds?: number,
+  /** Mantém os links já enviados da mesma finalidade (boas-vindas do Passe e do Lobby convivem). */
+  keepOthers = false,
 ): Promise<string | null> {
   const raw = randomBytes(32).toString('base64url');
   return db.transaction(async (tx) => {
@@ -46,11 +48,12 @@ export async function issueToken(
       [userId, purpose],
     );
     if ((recent?.n ?? 0) >= TOKEN_HOURLY_LIMIT) return null;
-    await tx.query(
-      `update one_time_tokens set consumed_at = now()
+    if (!keepOthers)
+      await tx.query(
+        `update one_time_tokens set consumed_at = now()
         where user_id = $1 and purpose = $2 and consumed_at is null`,
-      [userId, purpose],
-    );
+        [userId, purpose],
+      );
     await tx.query(
       `insert into one_time_tokens (user_id, purpose, token_hash, expires_at, requested_ip, context)
        values ($1, $2, $3, now() + make_interval(secs => $4::int), $5, $6)`,

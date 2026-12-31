@@ -197,6 +197,12 @@ const pt_BR = {
   linkSubmit: 'Enviar link de acesso',
   linkSent:
     'Se houver uma conta elegível com esse e-mail, o link chegará em instantes. Abra-o neste mesmo navegador.',
+  unsubscribeTitle: 'Parar os convites?',
+  unsubscribeLead:
+    'Você não vai mais receber convites do Passe GamePro nem novidades por e-mail. Avisos da sua conta e de segurança continuam chegando.',
+  unsubscribeSubmit: 'Parar de receber',
+  unsubscribeDone: 'Pronto, convites desligados',
+  unsubscribeDoneLead: 'Você não receberá mais convites nem novidades por e-mail.',
   linkConfirmTitle: 'Confirmar acesso',
   linkConfirmLead: 'Toque no botão para entrar na sua conta GamePro.',
   linkConfirmSubmit: 'Entrar na conta',
@@ -410,6 +416,12 @@ const pt_PT: Messages = {
   linkSubmit: 'Enviar ligação de acesso',
   linkSent:
     'Se existir uma conta elegível com esse e-mail, a ligação chegará dentro de instantes. Abra-a neste mesmo navegador.',
+  unsubscribeTitle: 'Parar os convites?',
+  unsubscribeLead:
+    'Deixará de receber convites do Passe GamePro e novidades por e-mail. Os avisos da sua conta e de segurança continuam a chegar.',
+  unsubscribeSubmit: 'Deixar de receber',
+  unsubscribeDone: 'Pronto, convites desligados',
+  unsubscribeDoneLead: 'Não receberá mais convites nem novidades por e-mail.',
   linkConfirmTitle: 'Confirmar acesso',
   linkConfirmLead: 'Toque no botão para iniciar sessão na sua conta GamePro.',
   linkConfirmSubmit: 'Iniciar sessão',
@@ -652,6 +664,12 @@ const en: Messages = {
   linkSubmit: 'Send sign-in link',
   linkSent:
     'If an eligible account exists for that email, the link will arrive shortly. Open it in this same browser.',
+  unsubscribeTitle: 'Stop the invites?',
+  unsubscribeLead:
+    'You will no longer get GamePro Pass invites or news by email. Account and security notices keep coming.',
+  unsubscribeSubmit: 'Stop receiving',
+  unsubscribeDone: 'Done, invites are off',
+  unsubscribeDoneLead: 'You will not get invites or news by email anymore.',
   linkConfirmTitle: 'Confirm sign-in',
   linkConfirmLead: 'Tap the button to sign in to your GamePro account.',
   linkConfirmSubmit: 'Sign in',
@@ -897,6 +915,12 @@ const es: Messages = {
   linkSubmit: 'Enviar enlace de acceso',
   linkSent:
     'Si existe una cuenta elegible con ese correo, el enlace llegará en unos instantes. Ábrelo en este mismo navegador.',
+  unsubscribeTitle: '¿Dejar de recibir invitaciones?',
+  unsubscribeLead:
+    'Ya no recibirás invitaciones del Pase GamePro ni novedades por correo. Los avisos de tu cuenta y de seguridad seguirán llegando.',
+  unsubscribeSubmit: 'Dejar de recibir',
+  unsubscribeDone: 'Listo, invitaciones desactivadas',
+  unsubscribeDoneLead: 'Ya no recibirás invitaciones ni novedades por correo.',
   linkConfirmTitle: 'Confirmar acceso',
   linkConfirmLead: 'Pulsa el botón para iniciar sesión en tu cuenta GamePro.',
   linkConfirmSubmit: 'Iniciar sesión',
@@ -1141,6 +1165,12 @@ const fr: Messages = {
   linkSubmit: 'Envoyer le lien de connexion',
   linkSent:
     'Si un compte éligible existe pour cet e-mail, le lien arrivera sous peu. Ouvrez-le dans ce même navigateur.',
+  unsubscribeTitle: 'Arrêter les invitations ?',
+  unsubscribeLead:
+    'Tu ne recevras plus d’invitations au Pass GamePro ni de nouveautés par e-mail. Les avis de compte et de sécurité continuent.',
+  unsubscribeSubmit: 'Ne plus recevoir',
+  unsubscribeDone: 'C’est fait, invitations désactivées',
+  unsubscribeDoneLead: 'Tu ne recevras plus d’invitations ni de nouveautés par e-mail.',
   linkConfirmTitle: 'Confirmer la connexion',
   linkConfirmLead: 'Appuyez sur le bouton pour vous connecter à votre compte GamePro.',
   linkConfirmSubmit: 'Se connecter',

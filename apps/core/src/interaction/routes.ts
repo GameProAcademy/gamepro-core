@@ -60,6 +60,7 @@ import {
 import { faceitMark } from '../ui/art.js';
 import { clearReturnCookie, returnCookie, returnTargetFor } from './return-to.js';
 import { getPaymentMode, paymentModeText } from '../billing/payment-mode.js';
+import { readUnsubscribe, unsubscribe } from '../billing/lobby-mail.js';
 import { freeSignupAllowed } from '../billing/product-pricing.js';
 import { ACCOUNT_CLIENT_ID } from '../account/panel.js';
 
@@ -173,6 +174,8 @@ export function registerInteractionRoutes(
     production?: boolean;
     /** Avisos às plataformas (cria a conta em cada uma no cadastro). */
     platformEvent?: (userId: string, type: 'account.provision', appKey?: string) => Promise<void>;
+    /** Chaves do link de descadastro. */
+    linkKeys?: string[];
   },
 ): void {
   const form = (
@@ -226,6 +229,23 @@ export function registerInteractionRoutes(
       key,
       signupOpen: await freeSignupAllowed(db, key),
     };
+  }
+
+  /** Produto grátis e aberto onde o link de boas-vindas pode entrar direto (pelo client ou pela chave do produto). */
+  async function freeAppLogin(
+    clientId?: string,
+    appKey?: unknown,
+  ): Promise<{ key: string; url: string } | null> {
+    if (!clientId && typeof appKey !== 'string') return null;
+    const [row] = await db.query<{ key: string; url: string }>(
+      `select a.app_key as key, c.initiate_login_uri as url
+         from oauth_clients c join billing_applications a on a.app_key = c.application_key
+        where c.status = 'active' and c.first_party and c.initiate_login_uri is not null
+          and a.pricing = 'free' and a.launch_status = 'enabled' and a.default_access
+          and (c.client_id = $1 or a.app_key = $2) order by c.client_id limit 1`,
+      [clientId ?? null, typeof appKey === 'string' ? appKey : null],
+    );
+    return row ?? null;
   }
 
   /** Aviso de conta nova: no modo pago, o cadastro grátis só cria conta no produto gratuito que o pediu. */
@@ -349,7 +369,8 @@ export function registerInteractionRoutes(
     if (
       welcome &&
       interaction.prompt.name === 'login' &&
-      String(interaction.params.client_id ?? '') === ACCOUNT_CLIENT_ID
+      (String(interaction.params.client_id ?? '') === ACCOUNT_CLIENT_ID ||
+        (await freeAppLogin(String(interaction.params.client_id ?? ''))) !== null)
     ) {
       reply.header('set-cookie', clearWelcomeCookie(limits.production ?? false));
       const userId = await consumeToken(db, welcome, 'welcome_login');
@@ -697,6 +718,9 @@ export function registerInteractionRoutes(
       .max(64)
       .safeParse((req.query as { token?: unknown }).token);
     const peek = raw.success ? await peekToken(db, raw.data, 'welcome_login') : null;
+    const app = await freeAppLogin(undefined, (req.query as { app?: unknown }).app);
+    // Link do Lobby vencido ou já usado: o login de lá resolve (entra sozinho se a sessão ainda estiver aberta).
+    if (!peek && app) return reply.header('cache-control', 'no-store').redirect(app.url, 303);
     if (!peek) return linkError(reply, locale, 'tokenInvalid');
     return reply
       .type('text/html')
@@ -706,7 +730,7 @@ export function registerInteractionRoutes(
           locale,
           title: t(locale, 'linkConfirmTitle'),
           panel: `<div class="panel-head"><span class="eyebrow">GamePro ID</span><h2>${escapeHtml(t(locale, 'linkConfirmTitle'))}</h2><p>${escapeHtml(t(locale, 'linkConfirmLead'))}</p></div>
-         <form method="post" action="/welcome?lang=${encodeURIComponent(locale)}">
+         <form method="post" action="/welcome?lang=${encodeURIComponent(locale)}${app ? `&amp;app=${encodeURIComponent(app.key)}` : ''}">
          <input type="hidden" name="token" value="${escapeHtml(raw.success ? raw.data : '')}">
          ${primaryButton(t(locale, 'linkConfirmSubmit'))}</form>`,
         }),
@@ -724,9 +748,54 @@ export function registerInteractionRoutes(
       .safeParse((req.body as { token?: unknown } | undefined)?.token);
     const peek = raw.success ? await peekToken(db, raw.data, 'welcome_login') : null;
     if (!peek || !raw.success) return linkError(reply, locale, 'tokenInvalid');
+    const app = await freeAppLogin(undefined, (req.query as { app?: unknown }).app);
     return reply
       .header('set-cookie', welcomeCookie(raw.data, limits.production ?? false))
-      .redirect(`/account/login?lang=${encodeURIComponent(locale)}`, 303);
+      .redirect(app?.url ?? `/account/login?lang=${encodeURIComponent(locale)}`, 303);
+  });
+
+  // ── Descadastro dos convites ────────────────────────────────────────────────────────────────────────
+  // GET não muda nada (scanner de link em e-mail). Não pede login: o link é assinado e só serve para isto.
+  app.get('/unsubscribe', async (req, reply) => {
+    const q = req.query as { u?: unknown; lang?: string };
+    const locale = resolveLocale(req.headers['accept-language'], q.lang);
+    if (!readUnsubscribe(limits.linkKeys ?? [], q.u))
+      return linkError(reply, locale, 'tokenInvalid');
+    return reply
+      .type('text/html')
+      .header('cache-control', 'no-store')
+      .send(
+        statePage({
+          locale,
+          kind: 'info',
+          heading: t(locale, 'unsubscribeTitle'),
+          lead: t(locale, 'unsubscribeLead'),
+          actions: `<form method="post" action="/unsubscribe?lang=${encodeURIComponent(locale)}"><input type="hidden" name="u" value="${escapeHtml(String(q.u))}">${primaryButton(t(locale, 'unsubscribeSubmit'))}</form>`,
+        }),
+      );
+  });
+  app.post('/unsubscribe', strict, async (req, reply) => {
+    const locale = resolveLocale(
+      req.headers['accept-language'],
+      (req.query as { lang?: string }).lang,
+    );
+    const userId = readUnsubscribe(
+      limits.linkKeys ?? [],
+      (req.body as { u?: unknown } | undefined)?.u,
+    );
+    if (!userId) return linkError(reply, locale, 'tokenInvalid');
+    await unsubscribe(db, userId);
+    return reply
+      .type('text/html')
+      .header('cache-control', 'no-store')
+      .send(
+        statePage({
+          locale,
+          kind: 'success',
+          heading: t(locale, 'unsubscribeDone'),
+          lead: t(locale, 'unsubscribeDoneLead'),
+        }),
+      );
   });
 
   app.get('/interaction/:uid/link/confirm', async (req, reply) => {

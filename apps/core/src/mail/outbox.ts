@@ -92,12 +92,14 @@ export async function enqueueEmail(
     template: TemplateName;
     locale: Locale;
     vars: EmailVars;
+    /** Sai só a partir desta hora (padrão: já). */
+    sendAt?: Date;
   },
 ): Promise<void> {
   const rendered = renderEmail(msg.template, msg.locale, msg.vars);
   await db.query(
-    `insert into email_outbox (user_id, to_address, template, locale, subject, html, text_body, status)
-     values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    `insert into email_outbox (user_id, to_address, template, locale, subject, html, text_body, status, next_attempt_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, coalesce($9::timestamptz, now()))`,
     [
       msg.userId,
       msg.to,
@@ -107,6 +109,7 @@ export async function enqueueEmail(
       rendered.html,
       rendered.text,
       cfg.transport === 'outbox' ? 'held' : 'pending',
+      msg.sendAt?.toISOString() ?? null,
     ],
   );
 }
