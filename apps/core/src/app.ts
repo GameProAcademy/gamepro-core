@@ -7,7 +7,14 @@ import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type Provider from 'oidc-provider';
 import type { Db } from './db/db.js';
-import { legacyHosts, mailConfigFromEnv, stripeWebhookSecrets, type Env } from './env.js';
+import type { GaClient } from './billing/ga4.js';
+import {
+  gaFromEnv,
+  legacyHosts,
+  mailConfigFromEnv,
+  stripeWebhookSecrets,
+  type Env,
+} from './env.js';
 import { localeForCountry, visitorCountry } from './i18n/geo-locale.js';
 import { readLocaleCookie, runWithRequest } from './lib/request-context.js';
 import { registerBillingRoutes } from './billing/routes.js';
@@ -87,6 +94,8 @@ export interface BuildOptions {
   linkRateLimit?: number;
   /** Cliente Stripe (testes injetam um dublê; produção cria a partir de STRIPE_SECRET_KEY). */
   stripe?: StripeApi;
+  /** Google Analytics pelo servidor (testes injetam um dublê). */
+  ga?: GaClient;
   /** Verificador de senha herdada (testes injetam um dublê; produção usa LEGACY_ACADEMY_*). */
   legacyVerifier?: LegacyVerifier;
   /** Testes: fetch dos avisos às plataformas. */
@@ -381,6 +390,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     livemode,
     issuer: env.ISSUER,
     portalConfiguration: env.STRIPE_PORTAL_CONFIGURATION,
+    ga: opts.ga ?? gaFromEnv(env),
   };
   const billingCtx: BillingContext = {
     issuer: env.ISSUER,

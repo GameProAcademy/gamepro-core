@@ -263,8 +263,8 @@ afterAll(async () => {
 });
 
 describe('e-mails de cobrança', () => {
-  it('22 templates × 5 idiomas: layout do CS2 PRO com o logo HUB ID, texto escapado e sem lacunas', () => {
-    expect(BILLING_TEMPLATES).toHaveLength(22);
+  it('24 templates × 5 idiomas: layout do CS2 PRO com o logo HUB ID, texto escapado e sem lacunas', () => {
+    expect(BILLING_TEMPLATES).toHaveLength(24);
     for (const name of BILLING_TEMPLATES) {
       for (const locale of LOCALES) {
         const r = renderBillingEmail(name, locale, {
@@ -423,6 +423,11 @@ describe('catálogo, checkout, portal e conta automática', () => {
       subscription_data: { trial_period_days?: number };
     };
     expect(params.subscription_data.trial_period_days).toBe(7);
+    expect(params).toMatchObject({
+      payment_method_collection: 'always',
+      subscription_data: { trial_settings: { end_behavior: { missing_payment_method: 'cancel' } } },
+    });
+    expect(JSON.stringify(params)).toContain('checkout=trial');
     csrf = await csrfOf(root, '/admin/subscriptions/settings');
     await root.post('/admin/subscriptions/settings', {
       _csrf: csrf,

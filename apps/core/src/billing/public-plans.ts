@@ -8,12 +8,15 @@
  */
 import type { Db } from '../db/db.js';
 import type { ActivityGate } from '../lib/activity.js';
+import { trialDaysFor } from './checkout.js';
 import { getPaymentMode, type PaymentMode } from './payment-mode.js';
 import { planOffers, type PlanOffer } from './subscribe-page.js';
 
 export interface PublicPlansData {
   mode: PaymentMode;
   offers: PlanOffer[];
+  /** Dias de teste grátis oferecidos a quem ainda não entrou. */
+  trialDays: number;
 }
 export interface PublicPlans {
   get(): Promise<PublicPlansData>;
@@ -33,6 +36,7 @@ export function createPublicPlans(
     const data = {
       mode: await getPaymentMode(db, { fresh: true }),
       offers: await planOffers(db, livemode),
+      trialDays: await trialDaysFor(db, livemode, { userId: null, email: null }),
     };
     if (stamp !== undefined) kept = { data, stamp };
     return data;

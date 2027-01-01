@@ -37,6 +37,7 @@ import {
   toggleBenefit,
   updatePlan,
 } from './plans.js';
+import { salesBySource } from './attribution.js';
 import { billingMetrics, toCsv } from './metrics.js';
 import { fetchLegacyData, runMigration } from './migration.js';
 import type { BillingContext } from './notify.js';
@@ -1913,6 +1914,7 @@ ${hudCard(
          from billing_refunds where livemode = $1 order by created_at desc limit 100`,
       [livemode],
     );
+    const sales = await salesBySource(db, livemode);
     const canRefund = can(s.roles, 'refund');
     return render(
       reply,
@@ -1920,7 +1922,33 @@ ${hudCard(
       s,
       'billing.finance',
       a('Faturas e reembolsos'),
-      `${alertBox('info', a('Reembolsos nunca são automáticos: exigem função de administrador de cobrança, justificativa e ficam auditados.'))}
+      `${hudCard(
+        a('Vendas por canal (90 dias)'),
+        sales.length
+          ? table(
+              [
+                a('Canal'),
+                a('Campanha'),
+                a('Abriram o pagamento'),
+                a('Testes iniciados'),
+                a('Em teste agora'),
+                a('Pagantes'),
+                a('Recebido'),
+              ],
+              sales.map((r) => [
+                e(r.medium === 'none' ? r.source : `${r.source} / ${r.medium}`),
+                e(r.campaign ?? ''),
+                String(r.checkouts),
+                String(r.trials),
+                String(r.inTrial),
+                String(r.paying),
+                e(r.revenue.map((m) => money(String(m.amount), m.currency)).join(' + ') || '—'),
+              ]),
+            )
+          : `<p class="hint">${e(a('Nenhuma venda com canal registrado ainda.'))}</p>`,
+        { icon: 'receipt' },
+      )}
+${alertBox('info', a('Reembolsos nunca são automáticos: exigem função de administrador de cobrança, justificativa e ficam auditados.'))}
 ${hudCard(
   a('Faturas'),
   table(

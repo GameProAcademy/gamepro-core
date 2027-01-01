@@ -10,6 +10,7 @@ import { registerUser } from '../src/identity/users.js';
 import { SecretBox } from '../src/lib/secret-box.js';
 import { generateSigningJwks } from '../src/oidc/keys.js';
 import { createTestDb } from './pglite.js';
+import type { GaClient } from '../src/billing/ga4.js';
 import type { StripeApi } from '../src/billing/stripe-api.js';
 import type { LegacyVerifier } from '../src/identity/legacy-auth.js';
 
@@ -40,6 +41,7 @@ export async function startHarness(
     legacyHosts?: string;
     legacyVerifier?: LegacyVerifier;
     faceitClient?: FaceitClient;
+    ga?: GaClient;
     /** Pagamento Global (0029 começa em 'free'); testes de checkout pedem 'paid'. */
     paymentMode?: 'free' | 'paid';
   } = {},

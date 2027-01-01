@@ -431,6 +431,7 @@ describe('página pós-pagamento', () => {
     );
     expect(paid).toEqual({
       kind: 'paid',
+      trial: false,
       account: 'preparing',
       email: 'pending',
       maskedEmail: maskEmail('buyer@example.com'),

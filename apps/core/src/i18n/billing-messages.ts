@@ -41,6 +41,15 @@ const ptBR = {
   helpSecurity: 'Os dados do cartão ficam só na Stripe; o GamePro nunca vê nem guarda o número.',
   nav: 'Assinatura',
   title: 'Minha assinatura',
+  stTrial: 'Teste grátis',
+  trialUntil: 'Teste grátis até',
+  checkoutTrial:
+    'Teste grátis ativado. Nada foi cobrado hoje; o acesso aparece aqui em poucos segundos.',
+  trialCta: 'Testar {days} dias grátis',
+  trialTerms:
+    'Você cadastra o cartão hoje e só é cobrado depois de {days} dias. Avisamos por e-mail antes. Cancele antes disso e não paga nada.',
+  cancelTrialHint:
+    'Cancele até a data acima e você não paga nada. O acesso continua até o fim do teste.',
   none: 'Você ainda não tem assinatura ativa.',
   plans: 'Planos disponíveis',
   subscribe: 'Assinar',
@@ -110,6 +119,15 @@ const ptPT: BillingMessages = {
   entBonus: 'Conteúdo bónus (plano anual)',
   nav: 'Subscrição',
   title: 'A minha subscrição',
+  stTrial: 'Teste grátis',
+  trialUntil: 'Teste grátis até',
+  checkoutTrial:
+    'Teste grátis ativado. Nada foi cobrado hoje; o acesso aparece aqui em poucos segundos.',
+  trialCta: 'Testar {days} dias grátis',
+  trialTerms:
+    'Regista o cartão hoje e só é cobrado depois de {days} dias. Avisamos por e-mail antes. Cancele antes disso e não paga nada.',
+  cancelTrialHint:
+    'Cancele até à data acima e não paga nada. O acesso continua até ao fim do teste.',
   none: 'Ainda não tem uma subscrição ativa.',
   subscribe: 'Subscrever',
   manage: 'Gerir pagamento e faturas',
@@ -174,6 +192,15 @@ const en: BillingMessages = {
   helpSecurity: 'Card details stay with Stripe; GamePro never sees or stores the card number.',
   nav: 'Subscription',
   title: 'My subscription',
+  stTrial: 'Free trial',
+  trialUntil: 'Free trial until',
+  checkoutTrial:
+    'Free trial on. Nothing was charged today; your access shows up here in a few seconds.',
+  trialCta: 'Try {days} days free',
+  trialTerms:
+    'You add your card today and are only charged after {days} days. We email you before. Cancel before then and you pay nothing.',
+  cancelTrialHint:
+    'Cancel by the date above and you pay nothing. Access continues until the trial ends.',
   none: 'You do not have an active subscription yet.',
   plans: 'Available plans',
   subscribe: 'Subscribe',
@@ -259,6 +286,15 @@ const es: BillingMessages = {
     'Los datos de la tarjeta quedan solo en Stripe; GamePro nunca ve ni guarda el número.',
   nav: 'Suscripción',
   title: 'Mi suscripción',
+  stTrial: 'Prueba gratis',
+  trialUntil: 'Prueba gratis hasta',
+  checkoutTrial:
+    'Prueba gratis activada. Hoy no se cobró nada; el acceso aparece aquí en unos segundos.',
+  trialCta: 'Probar {days} días gratis',
+  trialTerms:
+    'Registras la tarjeta hoy y solo se cobra después de {days} días. Te avisamos por correo antes. Cancela antes y no pagas nada.',
+  cancelTrialHint:
+    'Cancela hasta la fecha de arriba y no pagas nada. El acceso sigue hasta el final de la prueba.',
   none: 'Todavía no tienes una suscripción activa.',
   plans: 'Planes disponibles',
   subscribe: 'Suscribirme',
@@ -343,6 +379,15 @@ const fr: BillingMessages = {
     'Les données de carte restent chez Stripe ; GamePro ne voit ni ne stocke jamais le numéro.',
   nav: 'Abonnement',
   title: 'Mon abonnement',
+  stTrial: 'Essai gratuit',
+  trialUntil: 'Essai gratuit jusqu’au',
+  checkoutTrial:
+    'Essai gratuit activé. Rien n’a été débité aujourd’hui ; l’accès apparaît ici en quelques secondes.',
+  trialCta: 'Essayer {days} jours gratuits',
+  trialTerms:
+    'Vous enregistrez votre carte aujourd’hui et n’êtes débité qu’après {days} jours. Nous vous prévenons par e-mail avant. Résiliez avant et vous ne payez rien.',
+  cancelTrialHint:
+    'Résiliez avant la date ci-dessus et vous ne payez rien. L’accès continue jusqu’à la fin de l’essai.',
   none: 'Vous n’avez pas encore d’abonnement actif.',
   plans: 'Formules disponibles',
   subscribe: 'S’abonner',

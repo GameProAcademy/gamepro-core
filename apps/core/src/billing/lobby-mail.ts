@@ -146,7 +146,7 @@ export async function sendPassInvites(
         locale: c.locale,
         vars: {
           name: firstName(c.name),
-          url: `${ctx.issuer}/subscribe?lang=${lang}`,
+          url: `${ctx.issuer}/subscribe?lang=${lang}&utm_source=email&utm_medium=convite&utm_campaign=passe_${r.step}`,
           unsubscribeUrl: `${ctx.issuer}/unsubscribe?u=${unsubscribeToken(key, r.user_id)}&lang=${lang}`,
         },
       });

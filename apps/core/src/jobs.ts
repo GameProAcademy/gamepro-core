@@ -9,6 +9,7 @@ import {
   processPendingEvents,
   sendGraceReminders,
 } from './billing/processor.js';
+import { sendGaConversions, type GaClient } from './billing/ga4.js';
 import { reconcileSubscriptions } from './billing/reconcile.js';
 import { expireTimedGrants } from './billing/reviews.js';
 import type { StripeApi } from './billing/stripe-api.js';
@@ -31,6 +32,9 @@ export interface JobOptions {
   ctx: BillingContext;
   /** Sem remetente (staging em `outbox`), nada é enviado. */
   sender: Sender | null;
+  /** Google Analytics pelo servidor; ausente = nada é enviado. */
+  ga?: GaClient;
+  livemode?: boolean;
   /** Sem chave da Stripe, não há reconciliação. */
   stripe: StripeApi | undefined;
   deliverPlatformEvents: () => Promise<number>;
@@ -111,6 +115,15 @@ export function startJobs(o: JobOptions, every = JOB_INTERVALS): () => void {
     },
     'billing processor',
   );
+
+  // Teste iniciado e venda no Google Analytics (só de quem aceitou a medição no site).
+  const { ga } = o;
+  if (ga)
+    whenAwake(
+      every.platform,
+      () => sendGaConversions(db, ga, o.livemode ?? false),
+      'ga4 conversions',
+    );
 
   // Avisos às plataformas. Contas criadas pelo billing ganham conta nelas antes da entrega (a foto dos
   // direitos vai de novo assim que a conta é criada lá).

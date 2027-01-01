@@ -12,6 +12,7 @@
 import type { Db } from '../db/db.js';
 import type { Locale } from '../identity/users.js';
 import { escapeHtml, languageSelector } from '../interaction/html.js';
+import { attributionFields, attributionQuery, type AttributionParams } from './attribution.js';
 import { sellablePrices, type SellablePrice } from './catalog.js';
 import { MARKETS, marketFromNickname, type Market } from './region.js';
 
@@ -42,7 +43,13 @@ type Key =
   | 'feat_community'
   | 'perYearEq'
   | 'perYear'
-  | 'signedInAs';
+  | 'signedInAs'
+  | 'trialCta'
+  | 'trialMonth'
+  | 'trialYear'
+  | 'trialCancel'
+  | 'trialAccount'
+  | 'trialNote';
 
 const T: Record<Locale, Record<Key, string>> = {
   'pt-BR': {
@@ -74,6 +81,13 @@ const T: Record<Locale, Record<Key, string>> = {
     perYearEq: 'equivale a {amount}/mês',
     perYear: '/ano',
     signedInAs: 'Conectado como {email}',
+    trialCta: 'Testar {days} dias grátis',
+    trialMonth: '{days} dias grátis, depois {amount}/mês',
+    trialYear: '{days} dias grátis, depois {amount}/ano ({eq}/mês)',
+    trialCancel: 'Cancele antes do fim do teste e não pague nada',
+    trialAccount: 'Seu GamePro ID é criado ao cadastrar o cartão',
+    trialNote:
+      'Hoje você paga {zero}. Cobrança só após {days} dias, com aviso por e-mail antes. Cancele quando quiser.',
   },
   'pt-PT': {
     title: 'Passe GamePro — planos',
@@ -104,6 +118,13 @@ const T: Record<Locale, Record<Key, string>> = {
     perYearEq: 'equivale a {amount}/mês',
     perYear: '/ano',
     signedInAs: 'Ligado como {email}',
+    trialCta: 'Testar {days} dias grátis',
+    trialMonth: '{days} dias grátis, depois {amount}/mês',
+    trialYear: '{days} dias grátis, depois {amount}/ano ({eq}/mês)',
+    trialCancel: 'Cancele antes do fim do teste e não pague nada',
+    trialAccount: 'O seu GamePro ID é criado ao registar o cartão',
+    trialNote:
+      'Hoje paga {zero}. Cobrança só após {days} dias, com aviso por e-mail antes. Cancele quando quiser.',
   },
   en: {
     title: 'GamePro Pass — plans',
@@ -134,6 +155,13 @@ const T: Record<Locale, Record<Key, string>> = {
     perYearEq: 'that’s {amount}/mo',
     perYear: '/year',
     signedInAs: 'Signed in as {email}',
+    trialCta: 'Try {days} days free',
+    trialMonth: '{days} days free, then {amount}/mo',
+    trialYear: '{days} days free, then {amount}/year ({eq}/mo)',
+    trialCancel: 'Cancel before the trial ends and pay nothing',
+    trialAccount: 'Your GamePro ID is created when you add your card',
+    trialNote:
+      'You pay {zero} today. Charged only after {days} days, and we email you first. Cancel anytime.',
   },
   es: {
     title: 'Pase GamePro — planes',
@@ -164,6 +192,13 @@ const T: Record<Locale, Record<Key, string>> = {
     perYearEq: 'equivale a {amount}/mes',
     perYear: '/año',
     signedInAs: 'Conectado como {email}',
+    trialCta: 'Probar {days} días gratis',
+    trialMonth: '{days} días gratis, después {amount}/mes',
+    trialYear: '{days} días gratis, después {amount}/año ({eq}/mes)',
+    trialCancel: 'Cancela antes del final de la prueba y no pagues nada',
+    trialAccount: 'Tu GamePro ID se crea al registrar la tarjeta',
+    trialNote:
+      'Hoy pagas {zero}. El cobro es solo tras {days} días, con aviso por correo antes. Cancela cuando quieras.',
   },
   fr: {
     title: 'Pass GamePro — formules',
@@ -194,6 +229,13 @@ const T: Record<Locale, Record<Key, string>> = {
     perYearEq: 'soit {amount}/mois',
     perYear: '/an',
     signedInAs: 'Connecté en tant que {email}',
+    trialCta: 'Essayer {days} jours gratuits',
+    trialMonth: '{days} jours gratuits, puis {amount}/mois',
+    trialYear: '{days} jours gratuits, puis {amount}/an ({eq}/mois)',
+    trialCancel: 'Résiliez avant la fin de l’essai et ne payez rien',
+    trialAccount: 'Votre GamePro ID est créé à l’enregistrement de la carte',
+    trialNote:
+      'Aujourd’hui : {zero}. Débit après {days} jours seulement, avec un e-mail avant. Résiliable à tout moment.',
   },
 };
 
@@ -324,55 +366,71 @@ function features(o: PlanOffer, locale: Locale, bonus: 'on' | 'off' | 'year-only
   return `<ul class="pp-feats">${items.join('')}</ul>`;
 }
 
-function buy(p: SellablePrice, locale: Locale): string {
-  return `<form method="post" action="/subscribe"><input type="hidden" name="price" value="${escapeHtml(p.stripe_price_id)}"><button class="pp-cta" type="submit" data-plan-cta="${escapeHtml(p.recurring_interval)}">${escapeHtml(subscribeText(locale, 'cta'))}</button></form>`;
+/** O que muda na página por pessoa: teste oferecido e origem da visita. */
+interface Offer {
+  trialDays: number;
+  origin: AttributionParams;
 }
 
-function priceMonth(p: SellablePrice, locale: Locale): string {
-  const tx = (k: Key, v: Record<string, string> = {}) => escapeHtml(subscribeText(locale, k, v));
-  return `<div class="pp-price"><span class="pp-amount">${escapeHtml(money(p.unit_amount, p.currency, locale))}</span><span class="pp-per">${tx('perMonth')}</span></div><p class="pp-billed">${tx('billedMonthly')}</p>`;
+function buy(p: SellablePrice, locale: Locale, offer: Offer): string {
+  const label =
+    offer.trialDays > 0
+      ? subscribeText(locale, 'trialCta', { days: String(offer.trialDays) })
+      : subscribeText(locale, 'cta');
+  return `<form method="post" action="/subscribe"><input type="hidden" name="price" value="${escapeHtml(p.stripe_price_id)}">${attributionFields(offer.origin)}<button class="pp-cta" type="submit" data-plan-cta="${escapeHtml(p.recurring_interval)}">${escapeHtml(label)}</button></form>`;
 }
 
-function priceYear(p: SellablePrice, locale: Locale, pct: number): string {
+function priceMonth(p: SellablePrice, locale: Locale, trialDays: number): string {
   const tx = (k: Key, v: Record<string, string> = {}) => escapeHtml(subscribeText(locale, k, v));
-  return `<div class="pp-price"><span class="pp-amount">${escapeHtml(money(p.unit_amount, p.currency, locale))}</span><span class="pp-per">${tx('perYear')}</span>${pct ? `<span class="pp-save">${tx('save', { pct: String(pct) })}</span>` : ''}</div><p class="pp-billed">${tx('perYearEq', { amount: money(Math.round(p.unit_amount / 12), p.currency, locale) })}</p>`;
+  return `<div class="pp-price"><span class="pp-amount">${escapeHtml(money(p.unit_amount, p.currency, locale))}</span><span class="pp-per">${tx('perMonth')}</span></div><p class="pp-billed">${trialDays > 0 ? tx('trialMonth', { days: String(trialDays), amount: money(p.unit_amount, p.currency, locale) }) : tx('billedMonthly')}</p>`;
+}
+
+function priceYear(p: SellablePrice, locale: Locale, pct: number, trialDays: number): string {
+  const tx = (k: Key, v: Record<string, string> = {}) => escapeHtml(subscribeText(locale, k, v));
+  const eq = money(Math.round(p.unit_amount / 12), p.currency, locale);
+  return `<div class="pp-price"><span class="pp-amount">${escapeHtml(money(p.unit_amount, p.currency, locale))}</span><span class="pp-per">${tx('perYear')}</span>${pct ? `<span class="pp-save">${tx('save', { pct: String(pct) })}</span>` : ''}</div><p class="pp-billed">${trialDays > 0 ? tx('trialYear', { days: String(trialDays), amount: money(p.unit_amount, p.currency, locale), eq }) : tx('perYearEq', { amount: eq })}</p>`;
 }
 
 /** Um plano só (o Passe hoje): dois cards lado a lado, Mensal e Anual; o alternador escolhe o destacado. */
 function intervalCards(
   o: PlanOffer & { month: SellablePrice; year: SellablePrice },
   locale: Locale,
+  offer: Offer,
 ): string {
   const tx = (k: Key) => escapeHtml(subscribeText(locale, k));
   const pct = savingsPct(o);
   return `<article class="pp-card pp-card-m" data-plan="${escapeHtml(o.slug)}" data-interval="month">
   <span class="pp-kicker">${tx('monthly')}</span>
   <h2 class="pp-name">${escapeHtml(o.name)}</h2>
-  ${priceMonth(o.month, locale)}
+  ${priceMonth(o.month, locale, offer.trialDays)}
   ${features(o, locale, 'off')}
-  ${buy(o.month, locale)}
+  ${buy(o.month, locale, offer)}
 </article><article class="pp-card pp-card-y" data-plan="${escapeHtml(o.slug)}" data-interval="year">
   <span class="pp-badge">${tx('bestValue')}</span>
   <span class="pp-kicker">${tx('yearly')}</span>
   <h2 class="pp-name">${escapeHtml(o.name)}</h2>
-  ${priceYear(o.year, locale, pct)}
+  ${priceYear(o.year, locale, pct, offer.trialDays)}
   ${features(o, locale, 'on')}
-  ${buy(o.year, locale)}
+  ${buy(o.year, locale, offer)}
 </article>`;
 }
 
 /** Vários planos: um card por plano; o alternador troca o preço mostrado (mensal/anual). */
-function planCard(o: PlanOffer, locale: Locale, featured: boolean): string {
+function planCard(o: PlanOffer, locale: Locale, featured: boolean, offer: Offer): string {
   const tx = (k: Key) => escapeHtml(subscribeText(locale, k));
   const pct = savingsPct(o);
-  const m = o.month ? `<div class="pp-m">${priceMonth(o.month, locale)}</div>` : '';
-  const y = o.year ? `<div class="pp-y">${priceYear(o.year, locale, pct)}</div>` : '';
+  const m = o.month
+    ? `<div class="pp-m">${priceMonth(o.month, locale, offer.trialDays)}</div>`
+    : '';
+  const y = o.year
+    ? `<div class="pp-y">${priceYear(o.year, locale, pct, offer.trialDays)}</div>`
+    : '';
   return `<article class="pp-card pp-plan${featured ? ' pp-featured' : ''}" data-plan="${escapeHtml(o.slug)}">
   ${featured ? `<span class="pp-badge">${tx('popular')}</span>` : ''}
   <h2 class="pp-name">${escapeHtml(o.name)}</h2>
   ${m}${y}
   ${features(o, locale, 'year-only')}
-  ${o.month ? `<div class="pp-m">${buy(o.month, locale)}</div>` : ''}${o.year ? `<div class="pp-y">${buy(o.year, locale)}</div>` : ''}
+  ${o.month ? `<div class="pp-m">${buy(o.month, locale, offer)}</div>` : ''}${o.year ? `<div class="pp-y">${buy(o.year, locale, offer)}</div>` : ''}
 </article>`;
 }
 
@@ -394,7 +452,13 @@ export function subscribePageHtml(opts: {
   signedInEmail?: string | null;
   /** Celular (pelo navegador): o Mensal vem marcado, já no HTML, sem piscar. O id.js acerta pela largura real. */
   phone?: boolean;
+  /** Dias de teste grátis para esta pessoa (0 = sem teste). */
+  trialDays?: number;
+  /** De onde a visita veio; segue no formulário até o checkout. */
+  origin?: AttributionParams;
 }): string {
+  const offer: Offer = { trialDays: opts.trialDays ?? 0, origin: opts.origin ?? {} };
+  const trial = offer.trialDays > 0;
   const { locale } = opts;
   const tx = (k: Key, v: Record<string, string> = {}) => escapeHtml(subscribeText(locale, k, v));
   const lang = encodeURIComponent(locale);
@@ -408,15 +472,22 @@ export function subscribePageHtml(opts: {
   const cards = !local.length
     ? `<p class="pp-empty">${tx('empty')}</p>`
     : pair
-      ? intervalCards(pair, locale)
-      : local.map((o, i) => planCard(o, locale, i === Math.min(1, local.length - 1))).join('');
+      ? intervalCards(pair, locale, offer)
+      : local
+          .map((o, i) => planCard(o, locale, i === Math.min(1, local.length - 1), offer))
+          .join('');
   const nCards = single ? 2 : Math.min(local.length, 3);
   const others = MARKETS.filter((m) => m !== market && markets.includes(m))
     .map(
       (m) =>
-        `<a href="/subscribe?lang=${lang}&amp;region=${m}">${escapeHtml(regionName(m, locale))}</a>`,
+        `<a href="/subscribe?lang=${lang}&amp;region=${m}${escapeHtml(attributionQuery(offer.origin))}">${escapeHtml(regionName(m, locale))}</a>`,
     )
     .join('');
+  const currency = local[0]?.month?.currency ?? local[0]?.year?.currency;
+  const note =
+    trial && currency
+      ? `<p class="pp-note" data-trial="${offer.trialDays}">${tx('trialNote', { days: String(offer.trialDays), zero: money(0, currency, locale) })}</p>`
+      : '';
   // Entrar: no computador fica no texto à esquerda; no celular, embaixo dos planos (CSS mostra só um).
   const access = (cls: string) =>
     opts.signedInEmail
@@ -448,9 +519,9 @@ export function subscribePageHtml(opts: {
     <h1 class="pp-h1">${tx('headline')}</h1>
     <p class="pp-lead">${tx('lead')}</p>
     <ul class="pp-trust">
-      <li>${check}<span>${tx('cancel')}</span></li>
+      <li>${check}<span>${tx(trial ? 'trialCancel' : 'cancel')}</span></li>
       <li>${check}<span>${tx('secure')}</span></li>
-      ${opts.signedInEmail ? '' : `<li>${check}<span>${tx('account')}</span></li>`}
+      ${opts.signedInEmail ? '' : `<li>${check}<span>${tx(trial ? 'trialAccount' : 'account')}</span></li>`}
     </ul>
     ${access('pp-wide')}
   </section>
@@ -462,6 +533,7 @@ export function subscribePageHtml(opts: {
       <label for="bill-y">${tx('yearly')}${maxPct ? ` <span class="pp-toggle-save">${tx('save', { pct: String(maxPct) })}</span>` : ''}</label>
     </div>
     <div class="pp-cards pp-n${nCards}${single ? ' pp-intervals' : ''}">${cards}</div>
+    ${note}
     <div class="pp-region">
       <span>${tx('region', { region: regionName(market, locale) })}</span>
       ${others ? `<details class="pp-regions"><summary>${tx('otherRegions')}</summary><div class="pp-region-list">${others}</div></details>` : ''}

@@ -1,6 +1,6 @@
 import type { BillingContext } from './billing/notify.js';
 import { createStripeApi } from './billing/stripe-api.js';
-import { loadEnv, mailConfigFromEnv } from './env.js';
+import { gaFromEnv, loadEnv, mailConfigFromEnv } from './env.js';
 import { createPgDb, sslFromEnv } from './db/pg.js';
 import { buildApp } from './app.js';
 import { startJobs } from './jobs.js';
@@ -30,6 +30,8 @@ const stopJobs = startJobs({
   graceDays: env.BILLING_GRACE_DAYS,
   ctx,
   sender: createSender(ctx.mail),
+  ga: gaFromEnv(env),
+  livemode: env.STRIPE_MODE === 'live',
   stripe: env.STRIPE_SECRET_KEY ? createStripeApi(env.STRIPE_SECRET_KEY) : undefined,
   deliverPlatformEvents,
   beforeRest,

@@ -5,7 +5,7 @@ export interface CurrencyMetrics {
   activeSubscriptions: number;
   graceSubscriptions: number;
   suspendedSubscriptions: number;
-  /** Receita recorrente mensal normalizada (anual / 12), em unidade mínima da moeda. */
+  /** Receita recorrente mensal normalizada (anual / 12), em unidade mínima da moeda. Teste grátis não conta. */
   mrr: number;
   new30d: number;
   ended30d: number;
@@ -50,7 +50,7 @@ export async function billingMetrics(db: Db, livemode: boolean): Promise<Metrics
                                  / coalesce(pr.recurring_interval_count, 1))
                    from billing_subscription_items i join billing_prices pr using (stripe_price_id)
                   where i.stripe_subscription_id = subs.stripe_subscription_id))
-              filter (where access_status in ('active', 'grace')) as mrr,
+              filter (where access_status in ('active', 'grace') and stripe_status <> 'trialing') as mrr,
             count(*) filter (where created_at > now() - interval '30 days') as new30d,
             count(*) filter (where access_status = 'ended' and updated_at > now() - interval '30 days') as ended30d
        from subs group by 1 order by 1`,
