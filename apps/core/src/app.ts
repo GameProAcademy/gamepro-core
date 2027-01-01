@@ -19,6 +19,7 @@ import { localeForCountry, visitorCountry } from './i18n/geo-locale.js';
 import { readLocaleCookie, runWithRequest } from './lib/request-context.js';
 import { registerBillingRoutes } from './billing/routes.js';
 import { registerSubscriptionAccountRoutes } from './billing/account-routes.js';
+import { registerBonusRoutes } from './bonus/routes.js';
 import { createPublicPlans } from './billing/public-plans.js';
 import { registerAdminRoutes } from './billing/admin-routes.js';
 import { registerCheckoutDone } from './billing/checkout-done.js';
@@ -414,6 +415,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       .send({ trial_days: p.mode === 'paid' ? p.trialDays : 0 });
   });
   registerSubscriptionAccountRoutes(app, provider, db, rt, publicPlans);
+  registerBonusRoutes(app, provider, db, rt);
   registerCheckoutDone(app, db, rt);
   registerMembersAdmin(app, provider, db, {
     issuer: env.ISSUER,

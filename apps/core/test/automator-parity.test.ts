@@ -251,7 +251,7 @@ describe('receita "Assinatura Aprovada → Criar Usuário + Mensal/Anual + Curso
     expect(welcome[0]?.text_body).toMatch(/token=[A-Za-z0-9_-]{43}/);
   });
 
-  it('mensal e anual dão os mesmos acessos (sem bônus do anual desde 01/01/2027); trocar de ciclo não muda nada', async () => {
+  it('mensal: acesso completo sem bônus; anual: acesso completo + conteúdo bônus; troca de ciclo ajusta o bônus', async () => {
     const monthly = (await userOf('fr@example.com'))?.id ?? '';
     const ents = await effectiveEntitlements(h.db, monthly);
     expect(ents.map((e) => `${e.app}:${e.entitlement}`)).toEqual([
@@ -266,7 +266,12 @@ describe('receita "Assinatura Aprovada → Criar Usuário + Mensal/Anual + Curso
     );
     expect(
       (await effectiveEntitlements(h.db, yearly)).map((e) => `${e.app}:${e.entitlement}`),
-    ).toEqual(['academy:all_access', 'community:all_access', 'cs2pro:all_access']);
+    ).toEqual([
+      'academy:all_access',
+      'academy:bonus_content',
+      'community:all_access',
+      'cs2pro:all_access',
+    ]);
     const [item] = await h.db.query<{
       recurring_interval: string;
       unit_amount: string;
@@ -278,16 +283,18 @@ describe('receita "Assinatura Aprovada → Criar Usuário + Mensal/Anual + Curso
     expect(item?.recurring_interval).toBe('year');
     expect(Number(item?.unit_amount)).toBe(19990);
     expect(item?.currency).toBe('brl');
-    // Anual → mensal (portal): tudo igual.
+    // Anual → mensal (portal): bônus revogado com histórico; resto intacto.
     await feed([
       event('customer.subscription.updated', sub('sub_y1', 'cus_y1', 'active', 'month'), T0 + 5),
     ]);
     const after = await effectiveEntitlements(h.db, yearly);
-    expect(after.map((e) => `${e.app}:${e.entitlement}`)).toEqual([
-      'academy:all_access',
-      'community:all_access',
-      'cs2pro:all_access',
-    ]);
+    expect(after.map((e) => e.entitlement)).not.toContain('bonus_content');
+    expect(after).toHaveLength(3);
+    const [hist] = await h.db.query<{ to_status: string }>(
+      `select eh.to_status from entitlement_history eh join entitlement_grants g on g.id = eh.grant_id
+        where g.source_id = 'sub_y1' and g.entitlement_key = 'bonus_content' order by eh.id desc limit 1`,
+    );
+    expect(hist?.to_status).toBe('revoked');
   });
 });
 
@@ -383,7 +390,7 @@ describe('receita "Assinatura Cancelada" + painel do assinante (Customer Portal)
     expect(html).toContain('Trocar plano');
     expect(html).toContain('Cancelar assinatura');
     expect(html).toContain('https://pay.stripe.com/invoice/pn1/pdf');
-    expect(html).not.toMatch(/conteúdo bônus/i);
+    expect(html).toContain('Conteúdo bônus');
     expect(html).toContain('Perguntas frequentes');
 
     const res = await b.post('/account/subscription/portal', {
@@ -433,7 +440,7 @@ describe('receita "Assinatura Cancelada" + painel do assinante (Customer Portal)
     ]);
     expect(await mails('painel@example.com', 'billing_cancellation_scheduled')).toHaveLength(1);
     const uid = (await userOf('painel@example.com'))?.id ?? '';
-    expect(await effectiveEntitlements(h.db, uid)).toHaveLength(3); // acesso mantido até o fim do período
+    expect(await effectiveEntitlements(h.db, uid)).toHaveLength(4); // acesso mantido até o fim do período
     const b = await browserFor('painel@example.com');
     const html = await (await b.request('/account/subscription')).text();
     expect(html).toContain('Cancelamento agendado');

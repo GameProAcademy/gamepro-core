@@ -49,6 +49,7 @@ beforeAll(async () => {
   for (const [app, ent, interval] of [
     ['cs2pro', 'all_access', null],
     ['academy', 'all_access', null],
+    ['academy', 'bonus_content', 'year'],
   ] as const) {
     await h.db.query(
       `insert into gamepro_plan_entitlements (plan_id, app_key, entitlement_key, recurring_interval)
@@ -146,9 +147,8 @@ describe('Portão de acesso pago no login', () => {
   it('conta admin: acesso eterno sem grant, sem prazo, em todos os produtos do catálogo', async () => {
     const ents = await effectiveEntitlements(h.db, admin);
     expect(ents.map((e) => `${e.app}:${e.entitlement}`)).toEqual(
-      expect.arrayContaining(['cs2pro:all_access', 'academy:all_access']),
+      expect.arrayContaining(['cs2pro:all_access', 'academy:all_access', 'academy:bonus_content']),
     );
-    expect(ents.map((e) => e.entitlement)).not.toContain('bonus_content');
     expect(
       ents.every((e) => e.status === 'active' && e.endsAt === null && e.sources.includes('admin')),
     ).toBe(true);
@@ -266,7 +266,7 @@ describe('/subscribe pública', () => {
     expect(next).toBe('/subscribe?utm_source=x');
     const fr = await (await b.request(next, { headers: BR })).text();
     expect(fr).toContain('<html lang="fr">');
-    expect(fr).not.toMatch(/bonus/i);
+    expect(fr).toContain('Contenu bonus exclusif<');
   });
 
   it('entrar aparece no texto (computador) e embaixo dos planos (celular)', async () => {
@@ -275,10 +275,6 @@ describe('/subscribe pública', () => {
     expect(html.indexOf('pp-login pp-narrow')).toBeGreaterThan(
       html.indexOf('data-interval="year"'),
     );
-    // Dono, 01/01/2027: o anual não tem mais bônus; os dois cards listam o mesmo.
-    expect(html).not.toMatch(/b[oô]nus/i);
-    const lists = html.match(/<ul class="pp-feats">.*?<\/ul>/gs) ?? [];
-    expect(lists).toHaveLength(2);
-    expect(lists[0]).toBe(lists[1]);
+    expect(html).toContain('Conteúdo bônus exclusivo<');
   });
 });

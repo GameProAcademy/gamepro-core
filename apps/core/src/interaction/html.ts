@@ -10,6 +10,7 @@ import { heroRadar, hexAvatar, icon, stateIcon, type Icon } from '../ui/art.js';
 import { bt } from '../i18n/billing-messages.js';
 import { currentReturnPath, currentViewer } from '../lib/request-context.js';
 import { countryName, countryOptions } from '../i18n/countries.js';
+import { UI as BONUS_UI, pick as pickBonus } from '../bonus/content.js';
 import { ADMIN_NAV } from '../admin/nav.js';
 
 export { ID_CSS } from '../ui/styles.js';
@@ -299,6 +300,7 @@ export function accountPage(opts: {
     ${item('security', '/account/security', tr(opts.locale, 'navSecurity'), 'shield')}
     ${item('platforms', '/account/platforms', tr(opts.locale, 'navPlatforms'), 'layers')}
     ${item('subscription', '/account/subscription', escapeHtml(bt(opts.locale, 'nav')), 'card')}
+    ${item('bonus', '/account/bonus', escapeHtml(pickBonus(BONUS_UI.nav, opts.locale)), 'gift')}
     <button class="nav-item" type="button" data-gp-app-install hidden>${icon('download')}<span data-gp-app-label>${escapeHtml(at(opts.locale, 'menu'))}</span></button>
     ${staff}
     <a class="nav-item nav-exit" href="${escapeHtml(opts.signOutHref)}">${icon('power')}<span>${tr(opts.locale, 'signOut')}</span></a>

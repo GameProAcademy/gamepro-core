@@ -1,7 +1,5 @@
 # Paridade com as receitas do Uncanny Automator (WordPress)
 
-> Desde 01/01/2027 não existe mais conteúdo bônus do anual (decisão do dono, migration 0033). As menções abaixo são históricas.
-
 Fonte: os 4 JSON exportados pelo dono em 16/12/2026. Os IDs entre colchetes são das receitas e ações.
 Testes de paridade: `apps/core/test/automator-parity.test.ts`. Migration: `db/migrations/0008_automator_parity.sql`.
 

@@ -30,13 +30,14 @@ const ptBR = {
   invVoid: 'Anulada',
   invUncollectible: 'Não cobrada',
   entAll: 'Acesso completo',
+  entBonus: 'Conteúdo bônus (plano anual)',
   helpTitle: 'Perguntas frequentes',
   helpCancel:
     'Posso cancelar quando quiser? Sim. O cancelamento vale para a próxima renovação e o acesso continua até o fim do período pago.',
   helpFail:
     'E se o pagamento falhar? Você tem um período de carência com o acesso liberado e recebe avisos por e-mail. Basta atualizar o cartão.',
   helpSwitch:
-    'Posso mudar para o anual? Sim, em “Trocar plano”. A Stripe mostra o valor exato antes de confirmar.',
+    'Posso mudar para o anual? Sim, em “Trocar plano”. A Stripe mostra o valor exato antes de confirmar. Conteúdo bônus é exclusivo do anual.',
   helpSecurity: 'Os dados do cartão ficam só na Stripe; o GamePro nunca vê nem guarda o número.',
   nav: 'Assinatura',
   title: 'Minha assinatura',
@@ -114,7 +115,8 @@ const ptPT: BillingMessages = {
   helpFail:
     'E se o pagamento falhar? Tem um período de tolerância com o acesso ativo e recebe avisos por e-mail. Basta atualizar o cartão.',
   helpSwitch:
-    'Posso mudar para o anual? Sim, em “Trocar plano”. A Stripe mostra o valor exato antes de confirmar.',
+    'Posso mudar para o anual? Sim, em “Trocar plano”. A Stripe mostra o valor exato antes de confirmar. O conteúdo bónus é exclusivo do anual.',
+  entBonus: 'Conteúdo bónus (plano anual)',
   nav: 'Subscrição',
   title: 'A minha subscrição',
   stTrial: 'Teste grátis',
@@ -179,13 +181,14 @@ const en: BillingMessages = {
   invVoid: 'Void',
   invUncollectible: 'Uncollectible',
   entAll: 'Full access',
+  entBonus: 'Bonus content (yearly plan)',
   helpTitle: 'FAQ',
   helpCancel:
     'Can I cancel anytime? Yes. Cancellation applies to the next renewal and access continues until the end of the paid period.',
   helpFail:
     'What if a payment fails? You get a grace period with access kept and email reminders. Just update your card.',
   helpSwitch:
-    'Can I switch to yearly? Yes, under “Change plan”. Stripe shows the exact amount before you confirm.',
+    'Can I switch to yearly? Yes, under “Change plan”. Stripe shows the exact amount before you confirm. Bonus content is yearly-only.',
   helpSecurity: 'Card details stay with Stripe; GamePro never sees or stores the card number.',
   nav: 'Subscription',
   title: 'My subscription',
@@ -271,13 +274,14 @@ const es: BillingMessages = {
   invVoid: 'Anulada',
   invUncollectible: 'Incobrable',
   entAll: 'Acceso completo',
+  entBonus: 'Contenido bonus (plan anual)',
   helpTitle: 'Preguntas frecuentes',
   helpCancel:
     '¿Puedo cancelar cuando quiera? Sí. La cancelación vale para la próxima renovación y el acceso sigue hasta el final del periodo pagado.',
   helpFail:
     '¿Y si falla el pago? Tienes un periodo de gracia con acceso y recibes avisos por correo. Solo actualiza tu tarjeta.',
   helpSwitch:
-    '¿Puedo pasar al anual? Sí, en “Cambiar plan”. Stripe muestra el importe exacto antes de confirmar.',
+    '¿Puedo pasar al anual? Sí, en “Cambiar plan”. Stripe muestra el importe exacto antes de confirmar. El contenido bonus es exclusivo del anual.',
   helpSecurity:
     'Los datos de la tarjeta quedan solo en Stripe; GamePro nunca ve ni guarda el número.',
   nav: 'Suscripción',
@@ -363,13 +367,14 @@ const fr: BillingMessages = {
   invVoid: 'Annulée',
   invUncollectible: 'Irrécouvrable',
   entAll: 'Accès complet',
+  entBonus: 'Contenu bonus (formule annuelle)',
   helpTitle: 'Questions fréquentes',
   helpCancel:
     'Puis-je résilier à tout moment ? Oui. La résiliation s’applique au prochain renouvellement et l’accès continue jusqu’à la fin de la période payée.',
   helpFail:
     'Et si un paiement échoue ? Vous avez une période de grâce avec l’accès maintenu et des rappels par e-mail. Mettez simplement à jour votre carte.',
   helpSwitch:
-    'Puis-je passer à l’annuel ? Oui, via « Changer de formule ». Stripe affiche le montant exact avant confirmation.',
+    'Puis-je passer à l’annuel ? Oui, via « Changer de formule ». Stripe affiche le montant exact avant confirmation. Le contenu bonus est réservé à l’annuel.',
   helpSecurity:
     'Les données de carte restent chez Stripe ; GamePro ne voit ni ne stocke jamais le numéro.',
   nav: 'Abonnement',
