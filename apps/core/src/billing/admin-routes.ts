@@ -3672,7 +3672,7 @@ ${detailHtml}`,
     const trialSwitch =
       mode !== 'paid'
         ? ''
-        : `<div data-trial-switch="${days > 0 ? 'on' : 'off'}"><h3>${e(a('7 dias grátis — Liga/Desliga'))}</h3>
+        : `<div class="sub-switch" data-trial-switch="${days > 0 ? 'on' : 'off'}"><h3>${e(a('7 dias grátis — Liga/Desliga'))}</h3>
 <p>${e(a('Agora está:'))} ${pill(days > 0 ? a('LIGADO ({days} dias grátis)', { days }) : a('DESLIGADO (pagamento direto)'), days > 0 ? 'ok' : 'warn')}</p>
 <p class="hint">${e(
             days > 0
