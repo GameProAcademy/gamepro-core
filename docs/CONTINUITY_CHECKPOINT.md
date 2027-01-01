@@ -5,6 +5,7 @@
 
 ## Teste grátis e medição de vendas (01/01/2027, pedido do dono)
 
+- **Produção em `511bc87`** (#134 e #135, deploy `a6afcc77`, 01/01 17:37 UTC, aprovação do dono às 14:36 BRT; volta: `c2efbc1`). gamepro.gg 3.9.0 no ar.
 - **Chave dos dias grátis** (pedido do dono, 01/01 13:48 BRT): Admin → Configurações de venda → dentro de "Pagamento Global",
   só aparece com o pagamento ligado (`POST /settings/trial`, auditoria `billing.trial`). Ligada: `/subscribe` e as páginas de
   vendas do gamepro.gg mostram os dias grátis; desligada: pagamento normal. O site lê `GET /offer.json`
