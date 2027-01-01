@@ -5,6 +5,15 @@
 
 ## Membros com pagamento e acesso (01/01/2027, pedido do dono, 18:27 BRT)
 
+## Lobby ligado para todas as contas (01/01/2027, 22:08 UTC, aprovação do dono às 19:08 BRT)
+
+- `oauth_clients.events_uri` de `gamepro-lobby-web` = `https://lobby.gamepro.gg/auth/gamepro-events`, gravado por SQL em produção, sem
+  deploy. O Lobby passou a aparecer em "Minhas plataformas".
+- Resultado: 33 avisos entregues (29 contas criadas, 4 já existiam) e `lobby_welcome` para 32 pessoas (menos a equipe).
+- Para desligar: `events_uri = null` nesse client. As contas criadas e os e-mails enviados ficam.
+
+## Membros com pagamento e acesso; fim do bônus do anual (01/01/2027, pedido do dono, 18:27 BRT)
+
 - **Membros** (`admin/member-access.ts`): filtro "Pagamento" (Pagos, No teste grátis, Gratuitos) e uma tag colorida por produto em
   que a pessoa entra (Insights, Academy, Lobby), com a mesma regra do login (teste compara as duas). Liberado pelo admin sem pagar
   conta como gratuito. O CSV ganhou `pagamento` e `acessos`.
