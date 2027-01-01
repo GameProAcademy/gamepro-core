@@ -12,10 +12,11 @@ export const TEST_MODE_PASS_PRODUCT = 'prod_VodPVzv2LLu9ze';
 export const LIVE_PASS_PRODUCT = 'prod_MtQPESsspzMqbw';
 const ALL_APPS = ['cs2pro', 'academy', 'community'] as const;
 /**
- * Antigo "conteúdo bônus" só do anual, encerrado pelo dono em 01/01/2027 (migration 0033): mensal e anual têm os
- * mesmos direitos. A linha inativa fica no banco, para histórico, e não aparece no Admin.
+ * Conteúdo bônus da Academy (cursos "Bonus Content" EN/ES/FR/BR/PT no WordPress: 19276, 19280, 19279, 19282,
+ * 19281). Na receita "Assinatura Aprovada" do Automator, quem paga mensal é desmatriculado deles: só o anual
+ * recebe. No Core vira um direito próprio, concedido apenas por item com ciclo anual.
  */
-export const RETIRED_BONUS_ENTITLEMENT = 'bonus_content';
+export const BONUS_ENTITLEMENT = 'bonus_content';
 
 /**
  * Cria as políticas de acesso do produto de teste (livemode=false). Recusa em ambiente Live: entitlements
@@ -26,6 +27,8 @@ export async function seedTestModePolicies(db: Db, stripeMode: 'test' | 'live'):
   let n = 0;
   const policies: [string, string, string | null][] = [
     ...ALL_APPS.map((app): [string, string, string | null] => [app, 'all_access', null]),
+    // Igual ao Live: conteúdo bônus da Academy só para o plano anual.
+    ['academy', BONUS_ENTITLEMENT, 'year'],
   ];
   for (const [app, entitlement, interval] of policies) {
     const rows = await db.query(

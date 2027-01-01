@@ -63,7 +63,7 @@ export async function sessionUser(
 /** Páginas com formulários que redirecionam para a Stripe (Checkout/Portal): a CSP libera só esses destinos. */
 export const STRIPE_FORM_TARGETS = 'https://checkout.stripe.com https://billing.stripe.com';
 
-function send(reply: FastifyReply, code: number, body: string) {
+export function send(reply: FastifyReply, code: number, body: string) {
   const csp = reply.getHeader('content-security-policy');
   if (typeof csp === 'string') {
     reply.header(
@@ -75,6 +75,30 @@ function send(reply: FastifyReply, code: number, body: string) {
     );
   }
   return reply.code(code).type('text/html').header('cache-control', 'no-store').send(body);
+}
+
+/** Mercado escolhido pelo servidor: país de cobrança/perfil → país do IP → EUA (region.ts). */
+export async function marketFor(
+  db: Db,
+  rt: BillingRuntime,
+  req: FastifyRequest,
+  user?: UserRecord | null,
+): Promise<Market> {
+  let billingCountry: string | null = null;
+  if (user) {
+    const [c] = await db.query<{ country: string | null }>(
+      `select country from billing_customers where user_id = $1 and link_status = 'linked'
+            and livemode = $2 and country is not null order by created_at desc limit 1`,
+      [user.id, rt.livemode],
+    );
+    billingCountry = c?.country ?? null;
+  }
+  const ref = referenceCountry({
+    billingCountry,
+    profileCountry: user?.country ?? null,
+    ipCountry: visitorCountry(req.raw) ?? null,
+  });
+  return marketForCountry(ref.country);
 }
 
 const priceIdSchema = z.string().regex(/^price_[A-Za-z0-9]+$/);
@@ -101,25 +125,6 @@ export function registerSubscriptionAccountRoutes(
       signOutHref: '/oauth/logout?client_id=gamepro-account',
     });
   const tr = (l: Locale, k: BillingKey) => escapeHtml(bt(l, k));
-
-  /** Mercado escolhido pelo servidor: país de cobrança/perfil → país do IP → EUA (region.ts). */
-  async function marketFor(req: FastifyRequest, user?: UserRecord | null): Promise<Market> {
-    let billingCountry: string | null = null;
-    if (user) {
-      const [c] = await db.query<{ country: string | null }>(
-        `select country from billing_customers where user_id = $1 and link_status = 'linked'
-            and livemode = $2 and country is not null order by created_at desc limit 1`,
-        [user.id, rt.livemode],
-      );
-      billingCountry = c?.country ?? null;
-    }
-    const ref = referenceCountry({
-      billingCountry,
-      profileCountry: user?.country ?? null,
-      ipCountry: visitorCountry(req.raw) ?? null,
-    });
-    return marketForCountry(ref.country);
-  }
 
   async function plansHtml(
     user: UserRecord,
@@ -311,10 +316,13 @@ export function registerSubscriptionAccountRoutes(
         );
         if (s.access_status === 'active' && !canceling && !s.dispute_hold) {
           actions.push(
-            postButton(locale, '/account/subscription/portal', 'changePlan', 'btn btn-ghost', {
-              flow: 'subscription_update',
-              subscription: s.id,
-            }),
+            // Mensal: direto para a confirmação do anual (o portal geral não troca de plano).
+            s.interval === 'month'
+              ? postButton(locale, '/account/bonus/upgrade', 'changePlan', 'btn btn-ghost')
+              : postButton(locale, '/account/subscription/portal', 'changePlan', 'btn btn-ghost', {
+                  flow: 'subscription_update',
+                  subscription: s.id,
+                }),
           );
         }
       }
@@ -336,6 +344,7 @@ ${cancel}</section>`;
     const entLabel = (e: (typeof ents)[number]) => {
       const app = APP_NAMES[e.app] ?? e.app;
       if (e.entitlement === 'all_access') return `${app} · ${bt(locale, 'entAll')}`;
+      if (e.entitlement === 'bonus_content') return `${app} · ${bt(locale, 'entBonus')}`;
       return `${app} · ${e.entitlement}`;
     };
     const entsHtml = ents.length
@@ -416,7 +425,7 @@ ${faq}`;
     return send(
       reply,
       200,
-      page(locale, await overview(s.user, locale, notice, await marketFor(req, s.user))),
+      page(locale, await overview(s.user, locale, notice, await marketFor(db, rt, req, s.user))),
     );
   });
 
@@ -455,7 +464,7 @@ ${faq}`;
             s.user,
             locale,
             alertBox('error', bt(locale, key)),
-            await marketFor(req, s.user),
+            await marketFor(db, rt, req, s.user),
           ),
         ),
       );
@@ -489,7 +498,7 @@ ${faq}`;
               s.user,
               locale,
               alertBox('error', bt(locale, key)),
-              await marketFor(req, s.user),
+              await marketFor(db, rt, req, s.user),
             ),
           ),
         );
@@ -551,7 +560,7 @@ ${faq}`;
             s.user,
             locale,
             alertBox('error', bt(locale, 'actionFailed')),
-            await marketFor(req, s.user),
+            await marketFor(db, rt, req, s.user),
           ),
         ),
       );
@@ -628,7 +637,7 @@ ${faq}`;
             s.user,
             locale,
             linked ? alertBox('success', bt(locale, 'claimDone')) : undefined,
-            await marketFor(req, s.user),
+            await marketFor(db, rt, req, s.user),
           ),
         ),
       );
@@ -762,7 +771,7 @@ ${faq}`;
           s.user,
           locale,
           alertBox('success', bt(locale, 'claimDone')),
-          await marketFor(req, s.user),
+          await marketFor(db, rt, req, s.user),
         ),
       ),
     );
@@ -810,7 +819,7 @@ ${faq}`;
     trackStep(req, origin, 'view_subscribe_page');
     // Página pública de planos. A moeda é automática (dono, 01/01/2027): país da conta, ou o do IP para quem
     // não entrou. Sem seletor de região; um ?region= de link antigo é ignorado.
-    const market = await marketFor(req, s?.user ?? null);
+    const market = await marketFor(db, rt, req, s?.user ?? null);
     return send(
       reply,
       200,
