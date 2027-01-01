@@ -1,7 +1,7 @@
 /**
  * /subscribe — página pública de planos do Passe GamePro (Missão 4.0, pedido do dono de 21/12/2026).
  *
- * Uma única dobra (100dvh, sem rolagem) em desktop e celular, sem menu lateral, nos 5 idiomas detectados.
+ * Os planos ocupam a primeira dobra (100dvh) em desktop e celular, sem menu lateral, nos 5 idiomas detectados.
  * Padrões de conversão aplicados (pesquisa de 21/12): cards de plano lado a lado com um destaque, alternância
  * Mensal/Anual com a economia visível no próprio botão e o Anual selecionado de início, o valor cobrado de
  * fato sempre ao lado do equivalente mensal, um único botão de ação por card e a região do visitante primeiro.
@@ -13,6 +13,7 @@ import type { Db } from '../db/db.js';
 import type { Locale } from '../identity/users.js';
 import { escapeHtml, languageSelector } from '../interaction/html.js';
 import { attributionFields, attributionQuery, type AttributionParams } from './attribution.js';
+import { moreLink, subscribeMoreHtml } from './subscribe-more.js';
 import { sellablePrices, type SellablePrice } from './catalog.js';
 import { MARKETS, marketFromNickname, type Market } from './region.js';
 
@@ -535,6 +536,7 @@ export function subscribePageHtml(opts: {
 </head>
 <body class="pp-body">
 <div class="pp-bg" aria-hidden="true"><span class="pp-glow"></span><span class="pp-grid"></span></div>
+<div class="pp-fold">
 <header class="pp-top">
   <a class="brand" href="/?lang=${lang}" aria-label="GamePro HUB ID"><img class="brand-logo" src="/assets/brand/gamepro-logo.png" alt="" width="130" height="28"></a>
   ${languageSelector(locale)}
@@ -549,7 +551,7 @@ export function subscribePageHtml(opts: {
       <li>${check}<span>${tx('secure')}</span></li>
       ${opts.signedInEmail ? '' : `<li>${check}<span>${tx(trial ? 'trialAccount' : 'account')}</span></li>`}
     </ul>
-    ${access('pp-wide')}
+    <div class="pp-links pp-wide">${access('pp-wide')}${moreLink(locale)}</div>
   </section>
   <section class="pp-offer" aria-label="${tx('eyebrow')}" data-market="${market}">
     <input class="pp-radio" type="radio" name="bill" id="bill-y" autocomplete="off"${opts.phone ? '' : ' checked'}>
@@ -565,8 +567,11 @@ export function subscribePageHtml(opts: {
       ${others ? `<details class="pp-regions"><summary>${tx('otherRegions')}</summary><div class="pp-region-list">${others}</div></details>` : ''}
     </div>
     ${access('pp-narrow')}
+    <span class="pp-narrow">${moreLink(locale)}</span>
   </section>
 </main>
+</div>
+${subscribeMoreHtml(locale, offer.trialDays)}
 </body>
 </html>`;
 }

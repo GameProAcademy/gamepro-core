@@ -1,3 +1,4 @@
+import { LOCALES } from '../identity/users.js';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -14,7 +15,18 @@ const png = (file: string, crossOrigin = false): Entry => ({
   crossOrigin,
   type: 'image/png',
 });
+/** Telas do produto por idioma e fotos de alunos da página de planos (billing/subscribe-more.ts). */
+const PRODUCT = Object.fromEntries(
+  [
+    ...['rounds', 'coach', 'academy'].flatMap((n) => LOCALES.map((l) => `${n}-${l}`)),
+    ...['r4kill', 'shumi', 'fofes'].map((n) => `aluno-${n}`),
+  ].map((n): [string, Entry] => {
+    const file = `product/${n}.webp`;
+    return [file, { file, crossOrigin: false, type: 'image/webp' }];
+  }),
+);
 const IMAGES: Record<string, Entry> = {
+  ...PRODUCT,
   // Logo oficial enviada pelo dono (15/12/2026); usada no cabeçalho do site.
   'brand/gamepro-logo.png': png('brand/gamepro-logo.png'),
   // Logo + "HUB ID" (3x) para os e-mails: carregada por clientes e webmails de outros domínios.
