@@ -606,6 +606,29 @@ a.mono-id:hover{color:var(--primary);border-color:var(--primary)}
 .role-list dt{font-weight:700;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .role-list dd{margin:6px 0 0;color:var(--muted-foreground);font-size:13px}
 .block-form{display:flex;flex-direction:column;gap:10px}
+.bonus-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.bonus-card{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:12px;align-content:start;padding:22px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:linear-gradient(160deg,oklch(0.21 0.016 252 / 90%),oklch(0.155 0.012 252 / 90%));color:var(--foreground);text-decoration:none}
+.bonus-card .badge{justify-self:end}
+.bonus-card h2,.bonus-card p,.bonus-card .bonus-open{grid-column:1/-1;margin:0}
+.bonus-card h2{font:700 21px/1.2 var(--font-display)}
+.bonus-card p{color:var(--muted-foreground);font-size:15px;line-height:1.5}
+.bonus-icon{display:grid;place-items:center;width:44px;height:44px;border-radius:var(--radius-sm);background:oklch(0.9 0.19 131 / 12%);color:var(--primary)}
+.bonus-icon svg{width:22px;height:22px}
+.bonus-open{display:inline-flex;align-items:center;gap:8px;font-weight:700;color:var(--primary)}
+.bonus-open svg{width:16px;height:16px}
+a.bonus-card{transition:border-color .2s,transform .2s}
+a.bonus-card:hover,a.bonus-card:focus-visible{border-color:var(--primary);transform:translateY(-2px)}
+.bonus-card.is-locked .bonus-icon{background:oklch(0.75 0.16 52 / 12%);color:var(--warning)}
+.bonus-card.is-locked h2{color:oklch(0.85 0.01 252)}
+body.app .bonus-cta{border-color:oklch(0.9 0.19 131 / 45%)}
+.bonus-cta form{margin:0}
+.bonus-price{margin:0;font:700 26px/1.1 var(--font-display);color:var(--primary)}
+.bonus-back{align-self:flex-start;color:var(--muted-foreground);font-size:14px;text-decoration:none;padding:6px 0}
+.bonus-back:hover{color:var(--primary)}
+.bonus-body{display:flex;flex-direction:column;gap:18px}
+.bonus-soon{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:44px 24px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm)}
+.bonus-soon h2{margin:0;font:700 22px/1.2 var(--font-display)}
+.bonus-soon p{margin:0;max-width:52ch;color:var(--muted-foreground);line-height:1.5}
 .badge-stack{display:flex;flex-wrap:wrap;gap:4px}
 .badge-app-cs2pro{color:oklch(0.84 0.11 225);border-color:oklch(0.72 0.14 235 / 50%);background:oklch(0.72 0.14 235 / 14%)}
 .badge-app-academy{color:oklch(0.82 0.12 305);border-color:oklch(0.66 0.18 300 / 55%);background:oklch(0.66 0.18 300 / 16%)}

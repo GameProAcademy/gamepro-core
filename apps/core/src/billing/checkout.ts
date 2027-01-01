@@ -18,7 +18,7 @@ export interface BillingRuntime {
   ga?: GaClient;
 }
 
-const STRIPE_LOCALE: Record<Locale, string> = {
+export const STRIPE_LOCALE: Record<Locale, string> = {
   'pt-BR': 'pt-BR',
   'pt-PT': 'pt',
   en: 'en',

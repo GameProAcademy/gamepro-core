@@ -99,7 +99,7 @@ beforeAll(async () => {
   for (const [app, ent, interval] of [
     ['cs2pro', 'all_access', null],
     ['academy', 'all_access', null],
-    ['academy', 'yearly_extra', 'year'],
+    ['academy', 'bonus_content', 'year'],
   ] as const) {
     await h.db.query(
       `insert into gamepro_plan_entitlements (plan_id, app_key, entitlement_key, recurring_interval)
@@ -123,12 +123,12 @@ describe('planos GamePro', () => {
     expect(hist?.action).toBe('plan.created');
   });
 
-  it('assinatura mensal concede as plataformas do plano (sem o benefício do anual) e avisa cada plataforma', async () => {
+  it('assinatura mensal concede as plataformas do plano (sem o bônus do anual) e avisa cada plataforma', async () => {
     await addSubscription('sub_planM', 'price_planM', 'month');
     const g = await grants();
     expect(g['cs2pro:all_access']).toBe('active');
     expect(g['academy:all_access']).toBe('active');
-    expect(g['academy:yearly_extra']).toBeUndefined();
+    expect(g['academy:bonus_content']).toBeUndefined();
     const ev = await lastEvent('cs2pro-web');
     expect(ev?.entitlements.map((x) => x.app)).toEqual(['cs2pro']);
     expect(ev?.gamepro_id).toMatch(/^[A-Za-z0-9]{6}$/);
@@ -172,16 +172,16 @@ describe('planos GamePro', () => {
     expect(r?.changed).toBe(false);
   });
 
-  it('assinatura anual ganha o benefício do ciclo; desligar revoga só ele', async () => {
+  it('assinatura anual ganha o bônus; desligar o benefício revoga só o bônus', async () => {
     await addSubscription('sub_planY', 'price_planY', 'year');
-    expect((await grants())['academy:yearly_extra']).toBe('active');
+    expect((await grants())['academy:bonus_content']).toBe('active');
     const [bonus] = await h.db.query<{ id: string }>(
-      `select id from gamepro_plan_entitlements where plan_id = $1 and entitlement_key = 'yearly_extra'`,
+      `select id from gamepro_plan_entitlements where plan_id = $1 and entitlement_key = 'bonus_content'`,
       [planId],
     );
     expect(await toggleBenefit(h.db, planId, bonus?.id ?? '', false, userId)).toBe(true);
     const g = await grants();
-    expect(g['academy:yearly_extra']).toBe('revoked');
+    expect(g['academy:bonus_content']).toBe('revoked');
     expect(g['academy:all_access']).toBe('active');
   });
 

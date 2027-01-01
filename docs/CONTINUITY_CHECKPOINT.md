@@ -3,6 +3,8 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Membros com pagamento e acesso (01/01/2027, pedido do dono, 18:27 BRT)
+
 ## Lobby ligado para todas as contas (01/01/2027, 22:08 UTC, aprovação do dono às 19:08 BRT)
 
 - `oauth_clients.events_uri` de `gamepro-lobby-web` = `https://lobby.gamepro.gg/auth/gamepro-events`, gravado por SQL em produção, sem
@@ -15,10 +17,19 @@
 - **Membros** (`admin/member-access.ts`): filtro "Pagamento" (Pagos, No teste grátis, Gratuitos) e uma tag colorida por produto em
   que a pessoa entra (Insights, Academy, Lobby), com a mesma regra do login (teste compara as duas). Liberado pelo admin sem pagar
   conta como gratuito. O CSV ganhou `pagamento` e `acessos`.
-- **Sem bônus do anual** (migration 0033): `academy:bonus_content` inativo no plano e na política, direitos revogados com histórico.
-  Saiu de `/subscribe`, Minha assinatura e do Admin. Mensal e anual dão o mesmo; `all_access` não mudou.
-- **Academy para todo cadastrado**: ordem do dono. É a chave que já existe em Admin → Produtos → Academy → "Cadastro e acesso" =
-  Grátis (`pricing = 'free'`), não é código. O Core avisa a Academy (`commercial.mode`), que passa a `access_mode = 'open'`.
+- **Bônus do anual continua** (ordem do dono às 18:53 BRT, que substitui a das 18:27). A 0033 desligou e a 0034 devolve tudo ao que
+  era, com histórico; publicar sempre as duas juntas. A Academy segue **paga**: qualquer Passe vigente (`academy:all_access`) abre
+  todos os cursos publicados.
+
+## Item Bônus no GamePro ID (01/01/2027)
+
+- `/account/bonus` (`src/bonus/`): item no menu para todos. **A lista está vazia**: o dono ainda vai definir os bônus, e a página diz
+  "em breve". Cada item novo em `BONUSES` (`content.ts`, textos nos 5 idiomas) ganha card e página. Com `academy:bonus_content`
+  (anual vigente ou conta admin) o card abre; sem ele, aparece fechado, com o botão. O conteúdo só sai do servidor para quem tem direito.
+- **Mudar para o anual** (`billing/upgrade.ts`): portal da Stripe no fluxo `subscription_update_confirm`, com uma configuração só
+  para isso por preço anual (`metadata.gamepro_upgrade_price`), criada na primeira vez. A configuração geral do portal Live continua
+  sem troca de plano. O botão "Trocar plano" do mensal em Minha assinatura usa o mesmo caminho.
+- Sem assinatura: checkout do anual do mercado da pessoa. Pagamento pendente ou cancelamento agendado: vai para Minha assinatura.
 
 ## Teste grátis e medição de vendas (01/01/2027, pedido do dono)
 
