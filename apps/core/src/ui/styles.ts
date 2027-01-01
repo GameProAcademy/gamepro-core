@@ -559,6 +559,8 @@ body.app .nav-item.nav-child svg{width:14px;height:14px}
 .page-actions .btn{width:auto}
 
 /* Formulários do Admin: grade responsiva com rótulos acima dos campos. */
+.sub-switch{display:grid;gap:12px;margin:28px 0 24px;padding:20px;border:1px solid var(--border);border-left:3px solid var(--primary);border-radius:12px;background:rgba(255,255,255,.03)}
+.sub-switch>*{margin:0}
 .form-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:16px 18px;align-items:start}
 .form-grid .field{margin:0}
 .form-grid .field.wide,.form-grid .wide,.form-grid .form-actions{grid-column:1/-1}
