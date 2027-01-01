@@ -168,7 +168,7 @@ export function registerSubscriptionAccountRoutes(
     const cta = trialDays > 0 ? days('trialCta') : tr(locale, 'subscribe');
     const head = `<thead><tr><th>${tr(locale, 'plans')}</th><th>${tr(locale, 'market')}</th><th>${tr(locale, 'amount')}</th><th></th></tr></thead>`;
     const table = (list: typeof prices) =>
-      `<div class="table-wrap"><table class="data">${head}<tbody>${list.map(row).join('\n')}</tbody></table></div>${trialDays > 0 ? `<p class="hint" data-trial-terms>${days('trialTerms')}</p>` : ''}`;
+      `${trialDays > 0 ? `<div data-trial-terms>${alertBox('success', bt(locale, 'trialTerms').replaceAll('{days}', String(trialDays)))}</div>` : ''}<div class="table-wrap"><table class="data">${head}<tbody>${list.map(row).join('\n')}</tbody></table></div>`;
     // Só os preços do mercado da pessoa (país de cobrança/perfil → IP → EUA; pedido do dono, 22/12/2026).
     // Sem preço nesse mercado, mostra todos para não deixar a página sem plano.
     const mine = prices.filter((p) => p.market === region);

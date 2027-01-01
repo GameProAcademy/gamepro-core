@@ -187,7 +187,8 @@ describe('teste grátis de 7 dias', () => {
     const on = await page('&utm_source=gamepro_hub&gp_src=instagram&gp_ga=1.2.3');
     expect(on).toContain('data-trial="7"');
     expect(on).toContain('Testar 7 dias grátis');
-    expect(on).toMatch(/7 dias grátis, depois R\$\s19,90\/mês/);
+    expect(on).toContain('Teste tudo por 7 dias grátis.');
+    expect(on).toMatch(/pp-free">7 dias grátis<[^]*?depois R\$\s19,90\/mês/);
     expect(on).toContain('name="gp_src" value="instagram"');
     for (const l of ['pt-PT', 'en', 'es', 'fr']) {
       const html = await (await fetch(`${h.base}/subscribe?lang=${l}&region=BR`)).text();

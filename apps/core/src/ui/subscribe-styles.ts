@@ -48,6 +48,9 @@ export const SUBSCRIBE_CSS = `
 .pp-billed{margin:6px 0 clamp(10px,2vh,20px);color:var(--muted-foreground);font-size:13px}
 .pp-feats{list-style:none;padding:0;margin:0 0 clamp(12px,2.2vh,22px);display:grid;gap:clamp(6px,1.1vh,10px);font-size:15px}
 .pp-bonus span{color:var(--primary);font-weight:600}
+.pp-new{display:inline-flex;align-self:flex-start;letter-spacing:.12em;padding:8px 14px;border-radius:999px;background:var(--gradient-primary);color:var(--primary-foreground)}
+.pp-amount.pp-free{color:var(--primary);font-size:clamp(28px,2.5vw,38px);line-height:1.1}
+.pp-billed.pp-then{color:var(--foreground);font-size:16px;font-weight:600}
 .pp-note{margin:0;max-width:60ch;text-align:center;font-size:13px;line-height:1.45;color:var(--muted-foreground)}
 .pp-cta{width:100%;min-height:52px;border:0;border-radius:12px;cursor:pointer;font:700 15px/1 var(--font-display);letter-spacing:.12em;text-transform:uppercase;background:var(--gradient-primary);color:var(--primary-foreground);box-shadow:0 10px 30px -12px oklch(0.9 0.19 131 / 70%);position:relative;overflow:hidden;isolation:isolate;transition:transform .18s cubic-bezier(.2,.8,.3,1.2),filter .18s,box-shadow .18s}
 .pp-cta:focus-visible{outline:2px solid var(--foreground);outline-offset:3px}
@@ -83,6 +86,7 @@ export const SUBSCRIBE_CSS = `
   .pp-narrow{display:inline-flex}
   .pp-login{padding:12px 14px;font-size:12px}
   .pp-h1{font-size:clamp(24px,7vw,34px);margin:6px 0 0}
+  .pp-new{align-self:center;font-size:11px;padding:7px 12px}
   .pp-cards.pp-n2,.pp-cards.pp-n3{grid-template-columns:1fr}
   /* Mensal e Anual em fila: desliza com o dedo e um pedaço do próximo card fica à vista na lateral. */
   .pp-cards.pp-intervals{--pp-edge:clamp(16px,4vw,56px);display:flex;gap:12px;width:calc(100% + 2*var(--pp-edge));box-sizing:border-box;margin:-14px calc(-1*var(--pp-edge)) -36px;padding:14px var(--pp-edge) 36px;scroll-padding-inline:var(--pp-edge);overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none}
