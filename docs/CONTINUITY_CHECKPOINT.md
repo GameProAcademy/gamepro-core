@@ -5,6 +5,10 @@
 
 ## Teste grátis e medição de vendas (01/01/2027, pedido do dono)
 
+- **Produção em `c2efbc1`** (#131 e #132, deploy `21a919c8`, 01/01 08:31 UTC, aprovação do dono às 05:29 BRT; volta: `a4c6d1f`).
+  Migration 0032 aplicada. `trial_days` = 7 em produção desde 01/01 08:36 UTC (gravado por SQL; para desligar: Admin → 0).
+  Cópia do banco: branch Neon `backup-antes-0032-2027-01-01`. Checkout real conferido até a tela da Stripe, sem pagar:
+  "7 dias grátis", R$ 0,00 hoje. gamepro.gg 3.8.7 no ar. Falta: `GA4_API_SECRET` (o dono cria) e um teste completo com cartão.
 - **Teste grátis**: `billing_settings.trial_days` (Admin → Configurações de venda). Cartão sempre pedido
   (`payment_method_collection=always`), cobrança automática no fim; cartão removido no teste → cancela sem cobrar.
   Um teste por pessoa, pela conta ou pelo e-mail (`trialDaysFor`). Limite conhecido: visitante sem login só informa o
