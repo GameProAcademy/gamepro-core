@@ -299,7 +299,7 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       .header('access-control-allow-origin', '*')
       .send(font);
   });
-  for (const dir of ['brand', 'email', 'icon', 'flags'] as const) {
+  for (const dir of ['brand', 'email', 'icon', 'flags', 'product'] as const) {
     app.get(`/assets/${dir}/:file`, async (req, reply) => {
       const img = await loadImage(`${dir}/${(req.params as { file: string }).file}`);
       if (!img) return reply.code(404).send({ error: 'not_found' });

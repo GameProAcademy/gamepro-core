@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readParams, resolveAttribution, salesBySource } from '../src/billing/attribution.js';
 import { createCheckout, trialDaysFor } from '../src/billing/checkout.js';
 import { checkoutDoneState } from '../src/billing/checkout-done.js';
+import { subscribeMoreHtml } from '../src/billing/subscribe-more.js';
 import { createGaClient, sendGaConversions, type GaClient } from '../src/billing/ga4.js';
 import { billingMetrics } from '../src/billing/metrics.js';
 import { applyEvent } from '../src/billing/processor.js';
@@ -196,6 +197,25 @@ describe('teste grátis de 7 dias', () => {
       expect(html).not.toMatch(/\{\w+\}/);
     }
     expect(sent.at(-1)).toMatchObject({ name: 'view_subscribe_page', who: { clientId: '1.2' } });
+  });
+
+  it('abaixo dos planos: telas, alunos e dúvidas em cada idioma, com a cobrança certa para o teste', async () => {
+    for (const l of ['pt-BR', 'pt-PT', 'en', 'es', 'fr']) {
+      const html = await (await fetch(`${h.base}/subscribe?lang=${l}&region=BR`)).text();
+      const more = html.slice(html.indexOf('data-subscribe-more'));
+      expect(more.match(/class="pp-shot"/g)).toHaveLength(3);
+      expect(more.match(/class="pp-voice"/g)).toHaveLength(3);
+      expect(more.match(/class="pp-q"/g)).toHaveLength(6);
+      const images = [...more.matchAll(/src="(\/assets\/product\/[^"]+)"/g)].map((m) => m[1] ?? '');
+      expect(images).toHaveLength(6);
+      for (const src of images) {
+        const img = await fetch(h.base + src);
+        expect([img.status, img.headers.get('content-type')]).toEqual([200, 'image/webp']);
+      }
+    }
+    expect(subscribeMoreHtml('pt-BR', 7)).toContain('Só depois dos 7 dias grátis');
+    expect(subscribeMoreHtml('pt-BR', 0)).toContain('Na hora da assinatura');
+    expect(subscribeMoreHtml('pt-BR', 0)).not.toContain('grátis');
   });
 
   it('o formulário leva a origem para a Stripe e mede o começo do pagamento', async () => {
