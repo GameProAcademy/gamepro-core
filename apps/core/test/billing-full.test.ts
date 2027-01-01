@@ -1,3 +1,4 @@
+import { resetPaymentModeCache } from '../src/billing/payment-mode.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedTestModePolicies, TEST_MODE_PASS_PRODUCT } from '../src/billing/catalog.js';
 import { storeEvent, stripeEventSchema, type StripeEvent } from '../src/billing/events.js';
@@ -411,11 +412,40 @@ describe('catálogo, checkout, portal e conta automática', () => {
   it('trial vem só da configuração do Admin (desligado por padrão)', async () => {
     const root = await mfaBrowser('root@example.com');
     let csrf = await csrfOf(root, '/admin/subscriptions/settings');
-    await root.post('/admin/subscriptions/settings', {
+    const offer = async () =>
+      (await (await fetch(`${h.base}/offer.json`)).json()) as { trial_days: number };
+    const settings = async () =>
+      (
+        await root.request('/admin/subscriptions/settings', { headers: { accept: 'text/html' } })
+      ).text();
+    expect(await settings()).toContain('data-trial-switch="off"');
+    expect(await offer()).toEqual({ trial_days: 0 });
+    await root.post('/admin/subscriptions/settings/trial', {
       _csrf: csrf,
-      trial_days: '7',
-      checkout_open: 'true',
+      trial: 'on',
+      trial_days: '0',
     });
+    expect(await offer()).toEqual({ trial_days: 0 });
+    await root.post('/admin/subscriptions/settings/trial', {
+      _csrf: csrf,
+      trial: 'on',
+      trial_days: '7',
+    });
+    expect(await offer()).toEqual({ trial_days: 7 });
+    expect(await settings()).toContain('data-trial-switch="on"');
+    // Com o pagamento desligado, a chave some, não pode ser ligada e a oferta não aparece.
+    const pay = (v: 'free' | 'paid') =>
+      h.db.query(`update billing_settings set value = $1::jsonb where key = 'payment_mode'`, [
+        JSON.stringify(v),
+      ]);
+    await pay('free');
+    resetPaymentModeCache();
+    expect(await settings()).not.toContain('data-trial-switch');
+    expect(await offer()).toEqual({ trial_days: 0 });
+    await root.post('/admin/subscriptions/settings/trial', { _csrf: csrf, trial: 'off' });
+    await pay('paid');
+    resetPaymentModeCache();
+    expect(await offer()).toEqual({ trial_days: 7 });
     await seedUser(h, 'trial@example.com');
     const b = await plainBrowser('trial@example.com');
     await b.post('/account/subscription/checkout', { price: 'price_brlMonth' });
@@ -429,11 +459,8 @@ describe('catálogo, checkout, portal e conta automática', () => {
     });
     expect(JSON.stringify(params)).toContain('checkout=trial');
     csrf = await csrfOf(root, '/admin/subscriptions/settings');
-    await root.post('/admin/subscriptions/settings', {
-      _csrf: csrf,
-      trial_days: '0',
-      checkout_open: 'true',
-    });
+    await root.post('/admin/subscriptions/settings/trial', { _csrf: csrf, trial: 'off' });
+    expect(await offer()).toEqual({ trial_days: 0 });
   });
 
   it('pagamento confirmado sem GamePro ID cria a conta, concede o acesso e manda o link de senha; senha definida permite entrar', async () => {

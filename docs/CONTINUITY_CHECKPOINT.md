@@ -5,6 +5,10 @@
 
 ## Teste grátis e medição de vendas (01/01/2027, pedido do dono)
 
+- **Chave dos dias grátis** (pedido do dono, 01/01 13:48 BRT): Admin → Configurações de venda → dentro de "Pagamento Global",
+  só aparece com o pagamento ligado (`POST /settings/trial`, auditoria `billing.trial`). Ligada: `/subscribe` e as páginas de
+  vendas do gamepro.gg mostram os dias grátis; desligada: pagamento normal. O site lê `GET /offer.json`
+  (`{"trial_days": n}`, CORS aberto, 30 s de cache, 0 com o pagamento desligado, não acorda o banco).
 - **Produção em `c2efbc1`** (#131 e #132, deploy `21a919c8`, 01/01 08:31 UTC, aprovação do dono às 05:29 BRT; volta: `a4c6d1f`).
   Migration 0032 aplicada. `trial_days` = 7 em produção desde 01/01 08:36 UTC (gravado por SQL; para desligar: Admin → 0).
   Cópia do banco: branch Neon `backup-antes-0032-2027-01-01`. Checkout real conferido até a tela da Stripe, sem pagar:

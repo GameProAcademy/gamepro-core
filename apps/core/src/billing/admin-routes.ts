@@ -3667,6 +3667,30 @@ ${detailHtml}`,
     );
     const modeLabel = (m: string) =>
       m === 'paid' ? a('LIGADO (modo pago)') : a('DESLIGADO (modo gratuito)');
+    const days = Number(get('trial_days') ?? 0);
+    // Chave do teste grátis: só existe com o pagamento ligado.
+    const trialSwitch =
+      mode !== 'paid'
+        ? ''
+        : `<div data-trial-switch="${days > 0 ? 'on' : 'off'}"><h3>${e(a('7 dias grátis — Liga/Desliga'))}</h3>
+<p>${e(a('Agora está:'))} ${pill(days > 0 ? a('LIGADO ({days} dias grátis)', { days }) : a('DESLIGADO (pagamento direto)'), days > 0 ? 'ok' : 'warn')}</p>
+<p class="hint">${e(
+            days > 0
+              ? a(
+                  'A tela de inscrição e as páginas de vendas do gamepro.gg mostram o teste grátis. O cartão é cadastrado e a cobrança só sai no fim do teste.',
+                )
+              : a(
+                  'A tela de inscrição e as páginas de vendas do gamepro.gg mostram o pagamento normal, cobrado na hora.',
+                ),
+          )} ${e(a('Quem já está em teste não muda.'))}</p>
+${formGrid(
+  s,
+  `${BASE}/settings/trial`,
+  days > 0
+    ? '<input type="hidden" name="trial" value="off">'
+    : `<input type="hidden" name="trial" value="on">${field('s-trial', a('Dias de teste grátis'), '<input id="s-trial" name="trial_days" type="number" min="1" max="90" required value="7">')}`,
+  days > 0 ? a('Desligar os dias grátis') : a('Ligar os dias grátis'),
+)}</div>`;
     const paymentCard = hudCard(
       a('Pagamento Global — Liga/Desliga'),
       `<p data-payment-mode="${e(mode)}">${e(a('Agora está:'))} ${pill(modeLabel(mode), mode === 'paid' ? 'ok' : 'warn')}</p>
@@ -3688,6 +3712,7 @@ ${formGrid(
     ? a('Desligar pagamento (ir para o modo gratuito)')
     : a('Ligar pagamento (ir para o modo pago)'),
 )}
+${trialSwitch}
 ${table(
   [a('Plataforma'), a('Último aviso'), a('Erro')],
   delivery.map((d) => [e(d.app_key), statusPill(d.status), e(d.last_error ?? '—')]),
@@ -3720,20 +3745,19 @@ ${hudCard(
   formGrid(
     s,
     `${BASE}/settings`,
-    `${field('s-trial', a('Dias de teste grátis (0 = sem teste)'), `<input id="s-trial" name="trial_days" inputmode="numeric" pattern="[0-9]+" value="${e(String(get('trial_days') ?? 0))}">`)}
-${field(
-  's-open',
-  a('Checkout aberto'),
-  select(
-    's-open',
-    'checkout_open',
-    [
-      ['true', a('sim')],
-      ['false', a('não')],
-    ],
-    get('checkout_open') === true ? 'true' : 'false',
-  ),
-)}`,
+    `${field(
+      's-open',
+      a('Checkout aberto'),
+      select(
+        's-open',
+        'checkout_open',
+        [
+          ['true', a('sim')],
+          ['false', a('não')],
+        ],
+        get('checkout_open') === true ? 'true' : 'false',
+      ),
+    )}`,
     a('Salvar'),
   ),
   { icon: 'sliders', tag: 'CONFIG' },
@@ -3746,13 +3770,7 @@ ${field(
   app.post(`${BASE}/settings`, async (req, reply) => {
     const g = await guardPost(req, reply, 'settings');
     if (!g) return reply;
-    const trial = z.coerce.number().int().min(0).max(90).safeParse(g.body.trial_days);
     const open = g.body.checkout_open === 'true';
-    if (!trial.success) return back(reply, '/settings', { err: a('Trial entre 0 e 90 dias.') });
-    await db.query(
-      `update billing_settings set value = $2::jsonb, updated_by = $3, updated_at = now() where key = $1`,
-      ['trial_days', JSON.stringify(trial.data), g.session.user.id],
-    );
     await db.query(
       `update billing_settings set value = $2::jsonb, updated_by = $3, updated_at = now() where key = $1`,
       ['checkout_open', JSON.stringify(open), g.session.user.id],
@@ -3763,9 +3781,41 @@ ${field(
       'billing.settings',
       { type: 'billing_settings', id: 'commercial' },
       'success',
-      { trial_days: trial.data, checkout_open: open },
+      { checkout_open: open },
     );
     return back(reply, '/settings', { ok: a('Configurações salvas.') });
+  });
+
+  /** Chave dos dias grátis, dentro do Pagamento Global. Vale para novas assinaturas; não mexe nas que existem. */
+  app.post(`${BASE}/settings/trial`, async (req, reply) => {
+    const g = await guardPost(req, reply, 'settings');
+    if (!g) return reply;
+    const on = z.enum(['on', 'off']).safeParse(g.body.trial);
+    const input = z.coerce.number().int().min(1).max(90).safeParse(g.body.trial_days);
+    if (!on.success || (on.data === 'on' && !input.success))
+      return back(reply, '/settings', { err: a('Escolha entre 1 e 90 dias grátis.') });
+    if ((await getPaymentMode(db, { fresh: true })) !== 'paid')
+      return back(reply, '/settings', {
+        err: a('Ligue o pagamento antes de ligar os dias grátis.'),
+      });
+    const days = on.data === 'on' && input.success ? input.data : 0;
+    await db.query(
+      `update billing_settings set value = $2::jsonb, updated_by = $3, updated_at = now() where key = $1`,
+      ['trial_days', JSON.stringify(days), g.session.user.id],
+    );
+    await adminAudit(
+      g.session,
+      req,
+      'billing.trial',
+      { type: 'billing_settings', id: 'trial_days' },
+      'success',
+      { trial_days: days },
+    );
+    return back(reply, '/settings', {
+      ok: days
+        ? a('Dias grátis ligados. As páginas de vendas mudam em até 1 minuto.')
+        : a('Dias grátis desligados. As páginas de vendas mudam em até 1 minuto.'),
+    });
   });
 
   app.post(`${BASE}/settings/payment-mode`, async (req, reply) => {
