@@ -35,6 +35,12 @@ Exigências:
   `apps/core/src/i18n/admin-translations.ts`. O teste `admin-unified.test.ts` falha se faltar tradução em en,
   es ou fr para qualquer frase usada.
 
+## Pagamento e acesso na lista
+
+- Filtro Pagamento: `Pagos` tem assinatura vigente já cobrada (em dia ou em carência); `No teste grátis` está nos dias grátis;
+  `Gratuitos` é o resto, inclusive quem o admin liberou sem pagar.
+- Cada tag colorida ao lado do status é um produto em que a pessoa entra agora, pela mesma regra do login.
+
 ## O que fica registrado
 
 - `users.signup_ip`, `users.last_ip` e `users.last_login_at`, atualizados pelo `audit()` em cadastro, login,

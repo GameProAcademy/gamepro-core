@@ -36,6 +36,7 @@ import {
   type LaunchStatus,
 } from '../identity/app-access.js';
 import { toCsv } from '../billing/metrics.js';
+import { MEMBER_PLAN_SQL, memberApps, type MemberApp, type MemberPlan } from './member-access.js';
 import { can, rolesOf, type AdminRole, type Permission } from '../billing/rbac.js';
 import type { Db, SqlParam } from '../db/db.js';
 import { countryName, isCountry } from '../i18n/countries.js';
@@ -121,14 +122,26 @@ interface MemberRow {
   signup_ip: string | null;
   last_ip: string | null;
   roles: string | null;
+  plan: MemberPlan;
 }
+
+const PLAN_CSV: Record<MemberPlan, string> = {
+  paid: 'pago',
+  trial: 'teste gratis',
+  free: 'gratuito',
+};
+
+/** Uma tag por produto em que a pessoa entra, cada um com a sua cor. */
+const appBadges = (apps: MemberApp[]) =>
+  apps.map((x) => `<span class="badge badge-app-${e(x.key)}">${e(x.label)}</span>`).join('');
 
 const MEMBER_SELECT = `
   select u.id, u.public_id, u.status, p.display_name, e.email, (e.verified_at is not null) as verified,
          u.mfa_email_enabled as mfa, p.country, u.created_at, u.last_login_at,
          host(u.signup_ip) as signup_ip, host(u.last_ip) as last_ip,
          (select string_agg(r.role, ', ' order by r.role) from admin_role_assignments r
-           where r.user_id = u.id and r.revoked_at is null) as roles
+           where r.user_id = u.id and r.revoked_at is null) as roles,
+         ${MEMBER_PLAN_SQL} as plan
     from users u
     join user_profiles p on p.user_id = u.id
     join user_emails e on e.user_id = u.id and e.is_primary`;
@@ -138,6 +151,7 @@ const filterSchema = z.object({
   status: z.enum(['all', 'active', 'suspended']).optional().default('all'),
   verified: z.enum(['all', 'yes', 'no']).optional().default('all'),
   mfa: z.enum(['all', 'yes', 'no']).optional().default('all'),
+  plan: z.enum(['all', 'paid', 'trial', 'free']).optional().default('all'),
   staff: z.enum(['all', 'yes']).optional().default('all'),
   locale: z
     .enum(['all', ...LOCALES])
@@ -182,6 +196,10 @@ function buildWhere(f: Filters, ips: boolean): { sql: string; params: SqlParam[]
   }
   if (f.mfa !== 'all')
     where.push(f.mfa === 'yes' ? 'u.mfa_email_enabled' : 'not u.mfa_email_enabled');
+  if (f.plan !== 'all') {
+    params.push(f.plan);
+    where.push(`${MEMBER_PLAN_SQL} = $${params.length}`);
+  }
   if (f.staff === 'yes') {
     where.push(
       'exists (select 1 from admin_role_assignments r where r.user_id = u.id and r.revoked_at is null)',
@@ -468,6 +486,10 @@ ${hudCard(
       `${MEMBER_SELECT} ${sql} order by ${ORDER[f.sort]} limit ${PAGE_SIZE} offset ${(f.page - 1) * PAGE_SIZE}`,
       params,
     );
+    const apps = await memberApps(
+      db,
+      rows.map((r) => r.id),
+    );
     const qs = (over: Partial<Filters>) =>
       new URLSearchParams(
         Object.entries({ ...f, ...over }).map(([k, v]) => [k, String(v)]),
@@ -483,10 +505,10 @@ ${hudCard(
         ? `<td class="pick"><input type="checkbox" name="ids" value="${e(r.public_id)}" form="bulk" aria-label="${e(a('Selecionar {name}', { name: r.display_name }))}"></td>`
         : '';
     const table = rows.length
-      ? `<div class="table-wrap"><table class="data"><thead><tr>${manageAny ? `<th class="pick"><input type="checkbox" data-select-all="ids" aria-label="${e(a('Selecionar todos desta página'))}"></th>` : ''}<th>${a('Membro')}</th><th>${a('Status')}</th><th>${a('Cadastro')}</th><th>${a('Último acesso')}</th></tr></thead><tbody>${rows
+      ? `<div class="table-wrap"><table class="data"><thead><tr>${manageAny ? `<th class="pick"><input type="checkbox" data-select-all="ids" aria-label="${e(a('Selecionar todos desta página'))}"></th>` : ''}<th>${a('Membro')}</th><th>${a('Status e acesso')}</th><th>${a('Cadastro')}</th><th>${a('Último acesso')}</th></tr></thead><tbody>${rows
           .map(
             (r) =>
-              `<tr>${box(r)}<td>${memberCell(r, true)}</td><td>${statusBadge(r.status)}</td>
+              `<tr>${box(r)}<td>${memberCell(r, true)}</td><td><div class="badge-stack">${statusBadge(r.status)}${appBadges(apps.get(r.id) ?? [])}</div></td>
 <td class="when">${dt(r.created_at)}${ips && r.signup_ip ? `<br><span class="ip">${e(r.signup_ip)}</span>` : ''}</td>
 <td class="when">${dt(r.last_login_at)}${ips && r.last_ip ? `<br><span class="ip">${e(r.last_ip)}</span>` : ''}</td></tr>`,
           )
@@ -521,6 +543,12 @@ ${flash(req)}
     ['all', a('Todos')],
     ['active', a('Ativos')],
     ['suspended', a('Bloqueados')],
+  ])}</div>
+  <div class="field"><label for="f-plan">${a('Pagamento')}</label>${opt('plan', f.plan, [
+    ['all', a('Todos')],
+    ['paid', a('Pagos')],
+    ['trial', a('No teste grátis')],
+    ['free', a('Gratuitos')],
   ])}</div>
   <div class="field"><label for="f-verified">${a('E-mail')}</label>${opt('verified', f.verified, [
     ['all', a('Todos')],
@@ -577,6 +605,10 @@ ${hudCard(a('Membros'), table, { icon: 'users', tag: 'ROSTER' })}
       `${MEMBER_SELECT} ${sql} order by ${ORDER[f.sort]} limit 50000`,
       params,
     );
+    const apps = await memberApps(
+      db,
+      rows.map((r) => r.id),
+    );
     await adminAudit(s, req, 'admin.member.export', 'csv', 'success', { rows: rows.length, ips });
     const header = [
       'gamepro_id',
@@ -590,6 +622,8 @@ ${hudCard(a('Membros'), table, { icon: 'users', tag: 'ROSTER' })}
       'ultimo_acesso',
       ...(ips ? ['ip_cadastro', 'ultimo_ip'] : []),
       'papeis',
+      'pagamento',
+      'acessos',
     ];
     const data = rows.map((r) => [
       r.public_id,
@@ -603,6 +637,8 @@ ${hudCard(a('Membros'), table, { icon: 'users', tag: 'ROSTER' })}
       r.last_login_at ? new Date(r.last_login_at).toISOString() : '',
       ...(ips ? [r.signup_ip ?? '', r.last_ip ?? ''] : []),
       r.roles ?? '',
+      PLAN_CSV[r.plan],
+      (apps.get(r.id) ?? []).map((x) => x.label).join(', '),
     ]);
     return reply
       .type('text/csv; charset=utf-8')
@@ -752,7 +788,8 @@ ${hudCard(
       `select host(u.signup_ip) as signup_ip, host(u.last_ip) as last_ip, u.last_login_at, u.blocked_at, u.block_reason,
               (select p.display_name from user_profiles p where p.user_id = u.blocked_by) as blocked_by,
               (select string_agg(r.role, ', ' order by r.role) from admin_role_assignments r
-                where r.user_id = u.id and r.revoked_at is null) as roles
+                where r.user_id = u.id and r.revoked_at is null) as roles,
+         ${MEMBER_PLAN_SQL} as plan
          from users u where u.id = $1`,
       [u.id],
     );

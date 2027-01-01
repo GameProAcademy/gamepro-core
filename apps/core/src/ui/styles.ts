@@ -607,6 +607,9 @@ a.mono-id:hover{color:var(--primary);border-color:var(--primary)}
 .role-list dd{margin:6px 0 0;color:var(--muted-foreground);font-size:13px}
 .block-form{display:flex;flex-direction:column;gap:10px}
 .badge-stack{display:flex;flex-wrap:wrap;gap:4px}
+.badge-app-cs2pro{color:oklch(0.84 0.11 225);border-color:oklch(0.72 0.14 235 / 50%);background:oklch(0.72 0.14 235 / 14%)}
+.badge-app-academy{color:oklch(0.82 0.12 305);border-color:oklch(0.66 0.18 300 / 55%);background:oklch(0.66 0.18 300 / 16%)}
+.badge-app-lobby{color:oklch(0.86 0.13 80);border-color:oklch(0.76 0.15 75 / 50%);background:oklch(0.76 0.15 75 / 14%)}
 .badge svg{width:12px;height:12px;margin-right:6px}
 .country-code{display:inline-flex;align-items:center;gap:6px;font:600 12px var(--font-mono)}
 .country-code .flag{width:18px;height:auto;border-radius:2px}

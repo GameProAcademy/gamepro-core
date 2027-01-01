@@ -80,7 +80,7 @@ export async function recalcPlan(tx: Db, planId: string, reason: string): Promis
 
 /**
  * Define as plataformas com acesso completo (`all_access`, mensal e anual) do plano. Plataformas fora da lista
- * ficam inativas no plano (a linha fica, para histórico). Benefícios específicos (ex.: bônus do anual) não
+ * ficam inativas no plano (a linha fica, para histórico). Benefícios específicos não
  * mudam aqui. Devolve quantas assinaturas foram reavaliadas.
  */
 export async function setPlanPlatforms(

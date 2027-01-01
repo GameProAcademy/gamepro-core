@@ -336,7 +336,6 @@ ${cancel}</section>`;
     const entLabel = (e: (typeof ents)[number]) => {
       const app = APP_NAMES[e.app] ?? e.app;
       if (e.entitlement === 'all_access') return `${app} · ${bt(locale, 'entAll')}`;
-      if (e.entitlement === 'bonus_content') return `${app} · ${bt(locale, 'entBonus')}`;
       return `${app} · ${e.entitlement}`;
     };
     const entsHtml = ents.length

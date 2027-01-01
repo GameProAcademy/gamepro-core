@@ -30,7 +30,6 @@ type Key =
   | 'billedMonthly'
   | 'cta'
   | 'popular'
-  | 'bonus'
   | 'cancel'
   | 'secure'
   | 'account'
@@ -67,7 +66,6 @@ const T: Record<Locale, Record<Key, string>> = {
     billedMonthly: 'Cobrado todo mês',
     cta: 'Assinar agora',
     popular: 'Mais escolhido',
-    bonus: 'Conteúdo bônus exclusivo',
     cancel: 'Cancele quando quiser',
     secure: 'Pagamento seguro pela Stripe',
     account: 'Seu GamePro ID é criado após o pagamento',
@@ -105,7 +103,6 @@ const T: Record<Locale, Record<Key, string>> = {
     billedMonthly: 'Cobrado todos os meses',
     cta: 'Subscrever agora',
     popular: 'Mais escolhido',
-    bonus: 'Conteúdo bónus exclusivo',
     cancel: 'Cancele quando quiser',
     secure: 'Pagamento seguro pela Stripe',
     account: 'O seu GamePro ID é criado após o pagamento',
@@ -143,7 +140,6 @@ const T: Record<Locale, Record<Key, string>> = {
     billedMonthly: 'Billed every month',
     cta: 'Subscribe now',
     popular: 'Most popular',
-    bonus: 'Exclusive bonus content',
     cancel: 'Cancel anytime',
     secure: 'Secure payment by Stripe',
     account: 'Your GamePro ID is created after payment',
@@ -181,7 +177,6 @@ const T: Record<Locale, Record<Key, string>> = {
     billedMonthly: 'Cobrado cada mes',
     cta: 'Suscribirme',
     popular: 'Más elegido',
-    bonus: 'Contenido extra exclusivo',
     cancel: 'Cancela cuando quieras',
     secure: 'Pago seguro con Stripe',
     account: 'Tu GamePro ID se crea después del pago',
@@ -219,7 +214,6 @@ const T: Record<Locale, Record<Key, string>> = {
     billedMonthly: 'Facturé chaque mois',
     cta: 'Je m’abonne',
     popular: 'Le plus choisi',
-    bonus: 'Contenu bonus exclusif',
     cancel: 'Résiliable à tout moment',
     secure: 'Paiement sécurisé par Stripe',
     account: 'Votre GamePro ID est créé après le paiement',
@@ -283,7 +277,6 @@ export interface PlanOffer {
   month: SellablePrice | null;
   year: SellablePrice | null;
   apps: string[];
-  yearBonus: boolean;
 }
 
 /** Ofertas por plano para um mercado (só preços à venda, de planos ativos). Exportado para teste. */
@@ -323,7 +316,6 @@ export async function planOffers(db: Db, livemode: boolean): Promise<PlanOffer[]
             .map((x) => x.app_key),
         ),
       ],
-      yearBonus: perks.some((x) => x.slug === pr.plan_slug && x.recurring_interval === 'year'),
     };
     if (pr.recurring_interval === 'month' && !o.month) o.month = pr;
     if (pr.recurring_interval === 'year' && !o.year) o.year = pr;
@@ -340,23 +332,15 @@ export function savingsPct(o: PlanOffer): number {
 
 const check =
   '<svg viewBox="0 0 20 20" aria-hidden="true" class="pp-ic"><path d="M4 10.5l3.5 3.5L16 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const cross =
-  '<svg viewBox="0 0 20 20" aria-hidden="true" class="pp-ic pp-ic-x"><path d="M6 6l8 8M14 6l-8 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
 const APP_ORDER = ['cs2pro', 'academy', 'community'];
 
-function features(o: PlanOffer, locale: Locale, bonus: 'on' | 'off' | 'year-only'): string {
+function features(o: PlanOffer, locale: Locale): string {
   const tx = (k: Key) => escapeHtml(subscribeText(locale, k));
   const apps = [...o.apps].sort((x, y) => APP_ORDER.indexOf(x) - APP_ORDER.indexOf(y));
   const items = apps.map(
     (a) => `<li>${check}<span>${FEAT_KEY[a] ? tx(FEAT_KEY[a]) : escapeHtml(a)}</span></li>`,
   );
-  if (o.yearBonus) {
-    if (bonus === 'on') items.push(`<li class="pp-bonus">${check}<span>${tx('bonus')}</span></li>`);
-    else if (bonus === 'off')
-      items.push(`<li class="pp-off">${cross}<span>${tx('bonus')}</span></li>`);
-    else items.push(`<li class="pp-bonus pp-y">${check}<span>${tx('bonus')}</span></li>`);
-  }
   return `<ul class="pp-feats">${items.join('')}</ul>`;
 }
 
@@ -405,14 +389,14 @@ function intervalCards(
   <span class="pp-kicker">${tx('monthly')}</span>
   <h2 class="pp-name">${escapeHtml(o.name)}</h2>
   ${priceMonth(o.month, locale, offer.trialDays)}
-  ${features(o, locale, 'off')}
+  ${features(o, locale)}
   ${buy(o.month, locale, offer)}
 </article><article class="pp-card pp-card-y" data-plan="${escapeHtml(o.slug)}" data-interval="year">
   <span class="pp-badge">${tx('bestValue')}</span>
   <span class="pp-kicker">${tx('yearly')}</span>
   <h2 class="pp-name">${escapeHtml(o.name)}</h2>
   ${priceYear(o.year, locale, pct, offer.trialDays)}
-  ${features(o, locale, 'on')}
+  ${features(o, locale)}
   ${buy(o.year, locale, offer)}
 </article>`;
 }
@@ -431,7 +415,7 @@ function planCard(o: PlanOffer, locale: Locale, featured: boolean, offer: Offer)
   ${featured ? `<span class="pp-badge">${tx('popular')}</span>` : ''}
   <h2 class="pp-name">${escapeHtml(o.name)}</h2>
   ${m}${y}
-  ${features(o, locale, 'year-only')}
+  ${features(o, locale)}
   ${o.month ? `<div class="pp-m">${buy(o.month, locale, offer)}</div>` : ''}${o.year ? `<div class="pp-y">${buy(o.year, locale, offer)}</div>` : ''}
 </article>`;
 }

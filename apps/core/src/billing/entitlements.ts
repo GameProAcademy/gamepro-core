@@ -78,7 +78,7 @@ async function applySubscriptionGrants(
            join billing_subscriptions s on s.stripe_subscription_id = i.stripe_subscription_id
            join billing_access_policies p on p.stripe_product_id = i.stripe_product_id and p.active
                                          and p.livemode = s.livemode
-                                         -- Política por ciclo: conteúdo bônus só no plano anual (paridade WordPress).
+                                         -- Política pode valer só para um ciclo.
                                          and (p.recurring_interval is null
                                               or p.recurring_interval = i.recurring_interval)
            join billing_applications a on a.app_key = p.app_key and a.active

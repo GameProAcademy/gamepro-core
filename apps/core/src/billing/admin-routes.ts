@@ -24,7 +24,7 @@ import { audit } from '../lib/audit.js';
 import { sameOriginRequest } from '../lib/same-origin.js';
 import { formatMoney } from '../mail/billing-templates.js';
 import { sessionUser } from './account-routes.js';
-import { syncCatalog } from './catalog.js';
+import { RETIRED_BONUS_ENTITLEMENT, syncCatalog } from './catalog.js';
 import type { BillingRuntime } from './checkout.js';
 import { syncSubscriptionGrants } from './entitlements.js';
 import { enqueueEntitlementsEvent } from './entitlement-events.js';
@@ -1122,8 +1122,8 @@ ${hudCard(
       active: boolean;
     }>(
       `select id, stripe_product_id, app_key, entitlement_key, active from billing_access_policies
-        where livemode = $1 order by stripe_product_id, app_key`,
-      [livemode],
+        where livemode = $1 and entitlement_key <> $2 order by stripe_product_id, app_key`,
+      [livemode, RETIRED_BONUS_ENTITLEMENT],
     );
     const cat = can(s.roles, 'catalog');
     const mode = livemode ? 'Live' : a('Teste');
@@ -1416,7 +1416,11 @@ ${field('pol-ent', a('Direito'), '<input id="pol-ent" name="entitlement" require
         .filter((b) => b.active && b.entitlement_key === ALL_ACCESS && !b.recurring_interval)
         .map((b) => b.app_key),
     );
-    const other = benefits.filter((b) => b.entitlement_key !== ALL_ACCESS || b.recurring_interval);
+    const other = benefits.filter(
+      (b) =>
+        b.entitlement_key !== RETIRED_BONUS_ENTITLEMENT &&
+        (b.entitlement_key !== ALL_ACCESS || b.recurring_interval),
+    );
     const mode = livemode ? 'Live' : a('Teste');
     const platformsForm = `<form method="post" action="${BASE}/plans/${e(plan.id)}/platforms" class="plan-platforms">${hidden(s)}
 ${apps
@@ -1437,33 +1441,37 @@ ${cat ? `<button class="btn" type="submit">${e(a('Salvar plataformas'))}</button
         `<p class="hint">${e(a('Mudar plataformas recalcula os direitos de quem assina; preço e assinatura na Stripe não mudam.'))}</p>${platformsForm}`,
         { icon: 'key', tag: 'ACCESS' },
       )}
-${hudCard(
-  a('Benefícios específicos'),
-  table(
-    [a('App'), a('Direito'), a('Ciclo'), a('Ativa'), ''],
-    other.map((b) => [
-      e(b.app_key),
-      `<code class="mono-id">${e(b.entitlement_key)}</code>`,
-      e(
-        b.recurring_interval === 'year'
-          ? a('Só ciclo anual')
-          : b.recurring_interval === 'month'
-            ? a('mensal')
-            : '—',
-      ),
-      yesNo(b.active),
-      cat
-        ? quickPost(
-            s,
-            `${BASE}/plans/${e(plan.id)}/benefits/${e(b.id)}`,
-            `<input type="hidden" name="active" value="${b.active ? 'false' : 'true'}">`,
-            b.active ? a('Desativar') : a('Ativar'),
-          )
-        : '',
-    ]),
-  ),
-  { icon: 'crown', tag: 'BONUS' },
-)}
+${
+  other.length
+    ? hudCard(
+        a('Benefícios específicos'),
+        table(
+          [a('App'), a('Direito'), a('Ciclo'), a('Ativa'), ''],
+          other.map((b) => [
+            e(b.app_key),
+            `<code class="mono-id">${e(b.entitlement_key)}</code>`,
+            e(
+              b.recurring_interval === 'year'
+                ? a('Só ciclo anual')
+                : b.recurring_interval === 'month'
+                  ? a('mensal')
+                  : '—',
+            ),
+            yesNo(b.active),
+            cat
+              ? quickPost(
+                  s,
+                  `${BASE}/plans/${e(plan.id)}/benefits/${e(b.id)}`,
+                  `<input type="hidden" name="active" value="${b.active ? 'false' : 'true'}">`,
+                  b.active ? a('Desativar') : a('Ativar'),
+                )
+              : '',
+          ]),
+        ),
+        { icon: 'crown', tag: 'BONUS' },
+      )
+    : ''
+}
 ${hudCard(
   a('Preços do plano ({mode})', { mode }),
   table(
