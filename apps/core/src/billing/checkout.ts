@@ -3,7 +3,9 @@ import { createHash } from 'node:crypto';
 import type { Db } from '../db/db.js';
 import type { Locale } from '../identity/users.js';
 import { audit } from '../lib/audit.js';
+import { attributionMetadata, type Attribution } from './attribution.js';
 import { sellablePrices } from './catalog.js';
+import type { GaClient } from './ga4.js';
 import type { StripeApi } from './stripe-api.js';
 
 export interface BillingRuntime {
@@ -12,6 +14,8 @@ export interface BillingRuntime {
   livemode: boolean;
   issuer: string;
   portalConfiguration?: string;
+  /** Google Analytics pelo servidor; ausente = nada é enviado. */
+  ga?: GaClient;
 }
 
 const STRIPE_LOCALE: Record<Locale, string> = {
@@ -27,6 +31,28 @@ async function setting<T>(db: Db, key: 'trial_days' | 'checkout_open', fallback:
     key,
   ]);
   return row ? row.value : fallback;
+}
+
+/**
+ * Dias de teste grátis para esta pessoa: a configuração do Admin, e 0 para quem já fez um teste (pela conta ou
+ * pelo e-mail). Visitante sem e-mail conhecido vê a oferta; a Stripe só pergunta o e-mail no checkout.
+ */
+export async function trialDaysFor(
+  db: Db,
+  livemode: boolean,
+  who: { userId: string | null; email: string | null },
+): Promise<number> {
+  const days = Number(await setting(db, 'trial_days', 0));
+  if (!(days > 0)) return 0;
+  if (!who.userId && !who.email) return days;
+  const [used] = await db.query(
+    `select 1 from billing_subscriptions s join billing_customers c on c.id = s.customer_id
+      where s.livemode = $1 and s.trial_end is not null
+        and s.stripe_status not in ('incomplete', 'incomplete_expired')
+        and (c.user_id = $2::uuid or c.email_normalized = lower($3::text)) limit 1`,
+    [livemode, who.userId, who.email],
+  );
+  return used ? 0 : days;
 }
 
 export type CheckoutResult =
@@ -49,6 +75,8 @@ export async function createCheckout(
     priceId: string;
     locale: Locale;
     ip?: string;
+    /** De onde a pessoa veio (billing/attribution.ts). */
+    attribution?: Attribution;
   },
 ): Promise<CheckoutResult> {
   if (!rt.stripe || rt.stripe.livemode !== rt.livemode) return { ok: false, reason: 'unavailable' };
@@ -78,7 +106,7 @@ export async function createCheckout(
     );
     customer = c?.stripe_customer_id;
   }
-  const trialDays = Number(await setting(db, 'trial_days', 0));
+  const trialDays = await trialDaysFor(db, rt.livemode, input);
   const meta = {
     gamepro_origin: 'core',
     gamepro_locale: input.locale,
@@ -86,30 +114,41 @@ export async function createCheckout(
     gamepro_plan: price.plan_slug,
     ...(price.market ? { gamepro_market: price.market } : {}),
     ...(input.userId ? { gamepro_user_id: input.userId } : {}),
+    ...(trialDays > 0 ? { gamepro_trial: String(trialDays) } : {}),
+    ...(input.attribution ? attributionMetadata(input.attribution) : {}),
   };
   const params = {
     mode: 'subscription',
     line_items: [{ price: price.stripe_price_id, quantity: 1 }],
     // Quem compra sem estar logado vê a página "Verifique seu e-mail" (estado real lido da Stripe e do Core).
     success_url: input.userId
-      ? `${rt.issuer}/account/subscription?checkout=success&lang=${encodeURIComponent(input.locale)}`
+      ? `${rt.issuer}/account/subscription?checkout=${trialDays > 0 ? 'trial' : 'success'}&lang=${encodeURIComponent(input.locale)}`
       : `${rt.issuer}/checkout/done?session_id={CHECKOUT_SESSION_ID}&lang=${encodeURIComponent(input.locale)}`,
     cancel_url: `${rt.issuer}/account/subscription?checkout=canceled&lang=${encodeURIComponent(input.locale)}`,
     locale: STRIPE_LOCALE[input.locale],
     allow_promotion_codes: true,
+    // O cartão é sempre pedido, também no teste grátis: a cobrança sai sozinha no fim dele.
+    payment_method_collection: 'always',
     ...(input.userId ? { client_reference_id: input.userId } : {}),
     ...(customer ? { customer } : input.email ? { customer_email: input.email } : {}),
     metadata: meta,
     subscription_data: {
       metadata: meta,
-      ...(trialDays > 0 ? { trial_period_days: trialDays } : {}),
+      ...(trialDays > 0
+        ? {
+            trial_period_days: trialDays,
+            // Cartão removido durante o teste: a assinatura termina sem cobrança.
+            trial_settings: { end_behavior: { missing_payment_method: 'cancel' } },
+          }
+        : {}),
     },
   };
-  // Cliques repetidos na mesma janela de 10 min reaproveitam a mesma sessão (idempotência da Stripe).
+  // Cliques repetidos na mesma janela de 10 min reaproveitam a mesma sessão (idempotência da Stripe). Os
+  // parâmetros entram na chave: a Stripe recusa a mesma chave com um pedido diferente (outra origem, outro teste).
   const bucket = Math.floor(Date.now() / 600_000);
   const key = createHash('sha256')
     .update(
-      `${input.userId ?? input.email ?? input.ip ?? 'guest'}|${price.stripe_price_id}|${bucket}`,
+      `${input.userId ?? input.email ?? input.ip ?? 'guest'}|${price.stripe_price_id}|${bucket}|${JSON.stringify(params)}`,
     )
     .digest('hex');
   const session = await rt.stripe.post('/v1/checkout/sessions', params, `checkout-${key}`);
@@ -124,7 +163,18 @@ export async function createCheckout(
     targetId: price.stripe_price_id,
     outcome: 'success',
     ip: input.ip ?? null,
-    metadata: { session: String(session.id), guest: !input.userId },
+    metadata: {
+      session: String(session.id),
+      guest: !input.userId,
+      trial_days: trialDays,
+      ...(input.attribution
+        ? {
+            source: input.attribution.source,
+            medium: input.attribution.medium,
+            campaign: input.attribution.campaign ?? null,
+          }
+        : {}),
+    },
   });
   return { ok: true, url };
 }

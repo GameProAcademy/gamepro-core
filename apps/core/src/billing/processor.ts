@@ -1,3 +1,4 @@
+import { recordAttribution } from './attribution.js';
 import { z } from 'zod';
 import type { Db } from '../db/db.js';
 import { ACCOUNT_SETUP_TTL_SECONDS, issueToken } from '../identity/tokens.js';
@@ -227,6 +228,30 @@ async function markOnce(tx: Db, subscriptionId: string, key: string): Promise<bo
   return rows.length > 0;
 }
 
+/** Fim do teste e valor que será cobrado, para os e-mails do teste grátis. */
+async function trialTerms(
+  tx: Db,
+  subscriptionId: string | null | undefined,
+): Promise<(l: Locale) => { date?: string; amount?: string }> {
+  const [r] = await tx.query<{
+    trial_end: string | null;
+    total: string | null;
+    cur: string | null;
+  }>(
+    `select s.trial_end,
+            (select sum(i.unit_amount * i.quantity) from billing_subscription_items i
+              where i.stripe_subscription_id = s.stripe_subscription_id) as total,
+            coalesce(s.currency, (select max(i.currency) from billing_subscription_items i
+              where i.stripe_subscription_id = s.stripe_subscription_id)) as cur
+       from billing_subscriptions s where s.stripe_subscription_id = $1`,
+    [subscriptionId ?? ''],
+  );
+  return (l) => ({
+    date: r?.trial_end ? formatDate(new Date(r.trial_end), l) : undefined,
+    amount: r?.total && r.cur ? formatMoney(Number(r.total), r.cur, l) : undefined,
+  });
+}
+
 async function notifySubscription(
   tx: Db,
   opts: ApplyOptions,
@@ -248,6 +273,21 @@ async function notifySubscription(
     ...extra(c.locale),
   }));
   return true;
+}
+
+/** Assinatura começou: confirma o pagamento ou, no teste grátis, diz quando e quanto será cobrado. */
+async function notifyStarted(
+  tx: Db,
+  opts: ApplyOptions,
+  subscriptionId: string,
+  stripeStatus: string,
+): Promise<void> {
+  if (stripeStatus === 'trialing') {
+    const terms = await trialTerms(tx, subscriptionId);
+    await notifySubscription(tx, opts, subscriptionId, 'started', 'billing_trial_started', terms);
+  } else {
+    await notifySubscription(tx, opts, subscriptionId, 'started', 'billing_subscription_started');
+  }
 }
 
 export async function applySubscription(
@@ -328,6 +368,7 @@ export async function applySubscription(
       sub.start_date ? new Date(sub.start_date * 1000) : null,
     ],
   );
+  await recordAttribution(tx, sub.id, event.livemode, sub.metadata);
   await tx.query('delete from billing_subscription_items where stripe_subscription_id = $1', [
     sub.id,
   ]);
@@ -406,7 +447,7 @@ export async function applySubscription(
       if (before === 'grace' || before === 'suspended') {
         await notifySubscription(tx, opts, sub.id, null, 'billing_access_restored');
       } else {
-        await notifySubscription(tx, opts, sub.id, 'started', 'billing_subscription_started');
+        await notifyStarted(tx, opts, sub.id, sub.status);
       }
     } else if (after === 'suspended' && (before === 'active' || before === 'grace')) {
       await notifySubscription(tx, opts, sub.id, null, 'billing_access_suspended');
@@ -612,7 +653,11 @@ async function applyCheckout(
       if (token && opts.ctx) {
         const issuer = opts.ctx.issuer;
         const plan = await planOfCheckout(tx, cs.metadata?.gamepro_plan, cs.subscription);
-        await notifyUser(tx, opts.ctx, created, 'billing_account_created', (c) => ({
+        const trial = Number(cs.metadata?.gamepro_trial ?? 0) > 0;
+        const terms = trial ? await trialTerms(tx, cs.subscription) : undefined;
+        const template = trial ? 'billing_trial_account_created' : 'billing_account_created';
+        await notifyUser(tx, opts.ctx, created, template, (c) => ({
+          ...(terms ? terms(c.locale) : {}),
           url: welcome
             ? `${issuer}/welcome?token=${welcome}&lang=${encodeURIComponent(c.locale)}`
             : `${issuer}/account/password/reset?token=${token}&lang=${encodeURIComponent(c.locale)}`,
@@ -678,20 +723,18 @@ async function applyCheckout(
     ]);
   }
   // Grants dependem do vínculo: reavalia as assinaturas deste cliente.
-  const subs = await tx.query<{ stripe_subscription_id: string; access_status: AccessStatus }>(
-    'select stripe_subscription_id, access_status from billing_subscriptions where customer_id = $1',
+  const subs = await tx.query<{
+    stripe_subscription_id: string;
+    access_status: AccessStatus;
+    stripe_status: string;
+  }>(
+    'select stripe_subscription_id, access_status, stripe_status from billing_subscriptions where customer_id = $1',
     [customer.id],
   );
   for (const s of subs) {
     await syncSubscriptionGrants(tx, s.stripe_subscription_id, `stripe:${event.type}:${event.id}`);
     if (status === 'linked' && s.access_status === 'active' && event.id.startsWith('evt_')) {
-      await notifySubscription(
-        tx,
-        opts,
-        s.stripe_subscription_id,
-        'started',
-        'billing_subscription_started',
-      );
+      await notifyStarted(tx, opts, s.stripe_subscription_id, s.stripe_status);
     }
   }
 }
@@ -974,8 +1017,12 @@ export async function applyEvent(
       return 'processed';
     case 'customer.subscription.trial_will_end': {
       const sub = subscriptionSchema.parse(obj);
+      // Quem já cancelou durante o teste não será cobrado: não recebe o aviso de cobrança.
+      if (sub.cancel_at_period_end) return 'processed';
+      const terms = await trialTerms(tx, sub.id);
       await notifySubscription(tx, opts, sub.id, 'trial_end', 'billing_trial_will_end', (l) => ({
-        date: sub.trial_end ? formatDate(new Date(sub.trial_end * 1000), l) : undefined,
+        ...terms(l),
+        ...(sub.trial_end ? { date: formatDate(new Date(sub.trial_end * 1000), l) } : {}),
       }));
       return 'processed';
     }

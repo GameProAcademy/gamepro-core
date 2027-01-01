@@ -21,6 +21,8 @@ import type { RenderedEmail } from './templates.js';
 export const BILLING_TEMPLATES = [
   'billing_subscription_started',
   'billing_account_created',
+  'billing_trial_started',
+  'billing_trial_account_created',
   'billing_claim_subscription',
   'billing_payment_succeeded',
   'billing_payment_failed',
@@ -162,6 +164,23 @@ const PT_BR: Table = {
     cta: 'Entrar agora',
     cta2: 'Definir senha',
   },
+  billing_trial_started: {
+    subject: 'Seu teste grátis do Passe GamePro começou',
+    title: 'Teste grátis ativado',
+    intro:
+      'Seu acesso a tudo do Passe GamePro já está liberado e nada foi cobrado hoje. Na data abaixo o teste termina e a assinatura é cobrada no cartão cadastrado.',
+    info: 'Não quer continuar? Cancele antes dessa data em “Minha assinatura” e você não paga nada. Avisamos por e-mail antes da cobrança.',
+    cta: 'Ver minha assinatura',
+  },
+  billing_trial_account_created: {
+    subject: 'Bem-vindo ao Passe GamePro: seu teste grátis começou',
+    title: 'Bem-vindo à GamePro',
+    intro:
+      'Seu teste grátis está ativo, nada foi cobrado hoje, e criamos o seu GamePro ID com este e-mail. Ele é a sua conta única em todas as plataformas incluídas no Passe. Na data abaixo o teste termina e a assinatura é cobrada no cartão cadastrado.',
+    info: 'Não quer continuar? Cancele antes dessa data em “Minha assinatura” e você não paga nada. O link de acesso funciona uma única vez e vale por 24 horas; o link para definir a senha vale por 72 horas. Precisa de ajuda? Escreva para support@gamepro.network.',
+    cta: 'Entrar agora',
+    cta2: 'Definir senha',
+  },
   billing_claim_subscription: {
     subject: 'Vincule sua assinatura ao seu GamePro ID',
     title: 'Confirme o vínculo da assinatura',
@@ -236,7 +255,8 @@ const PT_BR: Table = {
     subject: 'Seu período de teste GamePro está terminando',
     title: 'Fim do período de teste',
     intro:
-      'Seu período de teste termina na data abaixo. Depois, a assinatura será cobrada automaticamente.',
+      'Seu teste termina na data abaixo e a assinatura será cobrada automaticamente no cartão cadastrado.',
+    info: 'Não quer continuar? Cancele antes dessa data em “Minha assinatura” e você não paga nada.',
     cta: 'Gerenciar assinatura',
   },
   billing_refund_issued: {
@@ -320,6 +340,23 @@ const PT_PT: Table = {
     cta: 'Entrar agora',
     cta2: 'Definir palavra-passe',
   },
+  billing_trial_started: {
+    subject: 'O seu teste grátis do Passe GamePro começou',
+    title: 'Teste grátis ativado',
+    intro:
+      'O seu acesso a tudo o que inclui o Passe GamePro já está disponível e nada foi cobrado hoje. Na data abaixo o teste termina e a subscrição é cobrada no cartão registado.',
+    info: 'Não quer continuar? Cancele antes dessa data em “A minha subscrição” e não paga nada. Avisamos por e-mail antes da cobrança.',
+    cta: 'Ver a minha subscrição',
+  },
+  billing_trial_account_created: {
+    subject: 'Bem-vindo ao Passe GamePro: o seu teste grátis começou',
+    title: 'Bem-vindo à GamePro',
+    intro:
+      'O seu teste grátis está ativo, nada foi cobrado hoje, e criámos o seu GamePro ID com este e-mail. É a sua conta única em todas as plataformas incluídas no Passe. Na data abaixo o teste termina e a subscrição é cobrada no cartão registado.',
+    info: 'Não quer continuar? Cancele antes dessa data em “A minha subscrição” e não paga nada. A ligação de acesso funciona uma única vez e é válida durante 24 horas; a ligação para definir a palavra-passe é válida durante 72 horas. Precisa de ajuda? Escreva para support@gamepro.network.',
+    cta: 'Entrar agora',
+    cta2: 'Definir palavra-passe',
+  },
   billing_claim_subscription: {
     subject: 'Associe a sua subscrição ao seu GamePro ID',
     title: 'Confirme a associação da subscrição',
@@ -394,7 +431,8 @@ const PT_PT: Table = {
     subject: 'O seu período experimental GamePro está a terminar',
     title: 'Fim do período experimental',
     intro:
-      'O seu período experimental termina na data abaixo. Depois, a subscrição será cobrada automaticamente.',
+      'O seu teste termina na data abaixo e a subscrição será cobrada automaticamente no cartão registado.',
+    info: 'Não quer continuar? Cancele antes dessa data em “A minha subscrição” e não paga nada.',
     cta: 'Gerir subscrição',
   },
   billing_refund_issued: {
@@ -460,6 +498,23 @@ const EN: Table = {
     intro:
       'We received your subscription payment and created your GamePro ID with this email. It is your single account for every platform included in the Pass.',
     info: 'The sign-in link works once and is valid for 24 hours. The link to set your password is valid for 72 hours; after that, use “Forgot password”. Need help? Write to support@gamepro.network.',
+    cta: 'Sign in now',
+    cta2: 'Set password',
+  },
+  billing_trial_started: {
+    subject: 'Your GamePro Pass free trial has started',
+    title: 'Free trial on',
+    intro:
+      'You now have access to everything in the GamePro Pass, and nothing was charged today. On the date below the trial ends and the subscription is charged to your card.',
+    info: 'Not for you? Cancel before that date in “My subscription” and you pay nothing. We email you before the charge.',
+    cta: 'View my subscription',
+  },
+  billing_trial_account_created: {
+    subject: 'Welcome to the GamePro Pass: your free trial has started',
+    title: 'Welcome to GamePro',
+    intro:
+      'Your free trial is on, nothing was charged today, and we created your GamePro ID with this email. It is your single account for every platform included in the Pass. On the date below the trial ends and the subscription is charged to your card.',
+    info: 'Not for you? Cancel before that date in “My subscription” and you pay nothing. The sign-in link works once and is valid for 24 hours; the link to set your password is valid for 72 hours. Need help? Write to support@gamepro.network.',
     cta: 'Sign in now',
     cta2: 'Set password',
   },
@@ -535,7 +590,8 @@ const EN: Table = {
     subject: 'Your GamePro trial is ending',
     title: 'Trial ending',
     intro:
-      'Your trial ends on the date below. After that, the subscription is charged automatically.',
+      'Your trial ends on the date below and the subscription will be charged to your card automatically.',
+    info: 'Not for you? Cancel before that date in “My subscription” and you pay nothing.',
     cta: 'Manage subscription',
   },
   billing_refund_issued: {
@@ -617,6 +673,23 @@ const ES: Table = {
     cta: 'Entrar ahora',
     cta2: 'Definir contraseña',
   },
+  billing_trial_started: {
+    subject: 'Tu prueba gratis del Pase GamePro empezó',
+    title: 'Prueba gratis activada',
+    intro:
+      'Ya tienes acceso a todo el Pase GamePro y hoy no se cobró nada. En la fecha de abajo termina la prueba y la suscripción se cobra en la tarjeta registrada.',
+    info: '¿No quieres seguir? Cancela antes de esa fecha en “Mi suscripción” y no pagas nada. Te avisamos por correo antes del cobro.',
+    cta: 'Ver mi suscripción',
+  },
+  billing_trial_account_created: {
+    subject: 'Bienvenido al Pase GamePro: tu prueba gratis empezó',
+    title: 'Bienvenido a GamePro',
+    intro:
+      'Tu prueba gratis está activa, hoy no se cobró nada, y creamos tu GamePro ID con este correo. Es tu cuenta única en todas las plataformas incluidas en el Pase. En la fecha de abajo termina la prueba y la suscripción se cobra en la tarjeta registrada.',
+    info: '¿No quieres seguir? Cancela antes de esa fecha en “Mi suscripción” y no pagas nada. El enlace de acceso funciona una sola vez y es válido durante 24 horas; el enlace para definir la contraseña es válido durante 72 horas. ¿Necesitas ayuda? Escribe a support@gamepro.network.',
+    cta: 'Entrar ahora',
+    cta2: 'Definir contraseña',
+  },
   billing_claim_subscription: {
     subject: 'Vincula tu suscripción a tu GamePro ID',
     title: 'Confirma la vinculación de la suscripción',
@@ -691,7 +764,8 @@ const ES: Table = {
     subject: 'Tu periodo de prueba GamePro está terminando',
     title: 'Fin del periodo de prueba',
     intro:
-      'Tu periodo de prueba termina en la fecha indicada abajo. Después, la suscripción se cobrará automáticamente.',
+      'Tu prueba termina en la fecha de abajo y la suscripción se cobrará automáticamente en la tarjeta registrada.',
+    info: '¿No quieres seguir? Cancela antes de esa fecha en “Mi suscripción” y no pagas nada.',
     cta: 'Gestionar suscripción',
   },
   billing_refund_issued: {
@@ -774,6 +848,23 @@ const FR: Table = {
     cta: 'Se connecter maintenant',
     cta2: 'Définir le mot de passe',
   },
+  billing_trial_started: {
+    subject: 'Votre essai gratuit du Pass GamePro a commencé',
+    title: 'Essai gratuit activé',
+    intro:
+      'Vous avez accès à tout le Pass GamePro et rien n’a été débité aujourd’hui. À la date ci-dessous, l’essai se termine et l’abonnement est débité sur votre carte.',
+    info: 'Vous ne voulez pas continuer ? Résiliez avant cette date dans « Mon abonnement » et vous ne payez rien. Nous vous prévenons par e-mail avant le prélèvement.',
+    cta: 'Voir mon abonnement',
+  },
+  billing_trial_account_created: {
+    subject: 'Bienvenue dans le Pass GamePro : votre essai gratuit a commencé',
+    title: 'Bienvenue chez GamePro',
+    intro:
+      'Votre essai gratuit est actif, rien n’a été débité aujourd’hui, et nous avons créé votre GamePro ID avec cette adresse. C’est votre compte unique pour toutes les plateformes incluses dans le Pass. À la date ci-dessous, l’essai se termine et l’abonnement est débité sur votre carte.',
+    info: 'Vous ne voulez pas continuer ? Résiliez avant cette date dans « Mon abonnement » et vous ne payez rien. Le lien de connexion fonctionne une seule fois et reste valable 24 heures ; le lien pour définir votre mot de passe est valable 72 heures. Besoin d’aide ? Écrivez à support@gamepro.network.',
+    cta: 'Se connecter',
+    cta2: 'Définir le mot de passe',
+  },
   billing_claim_subscription: {
     subject: 'Associez votre abonnement à votre GamePro ID',
     title: 'Confirmez l’association de l’abonnement',
@@ -849,7 +940,8 @@ const FR: Table = {
     subject: 'Votre essai GamePro se termine',
     title: 'Fin de l’essai',
     intro:
-      'Votre essai se termine à la date ci-dessous. Ensuite, l’abonnement sera facturé automatiquement.',
+      'Votre essai se termine à la date ci-dessous et l’abonnement sera débité automatiquement sur votre carte.',
+    info: 'Vous ne voulez pas continuer ? Résiliez avant cette date dans « Mon abonnement » et vous ne payez rien.',
     cta: 'Gérer l’abonnement',
   },
   billing_refund_issued: {
@@ -926,6 +1018,7 @@ const TONE: Partial<Record<BillingTemplate, NoticeTone>> = {
   billing_dispute_access_paused: 'warning',
   billing_claim_subscription: 'warning',
   billing_account_created: 'warning',
+  billing_trial_account_created: 'warning',
   billing_admin_dispute_alert: 'danger',
   billing_admin_dead_letter: 'danger',
 };

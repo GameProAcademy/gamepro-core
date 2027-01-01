@@ -26,12 +26,14 @@ import { MARKETS, marketForCountry, referenceCountry, type Market } from './regi
 import type { PublicPlans } from './public-plans.js';
 import { isPhone, planOffers, subscribePageHtml } from './subscribe-page.js';
 import { visitorCountry } from '../i18n/geo-locale.js';
+import { readParams, resolveAttribution, type AttributionParams } from './attribution.js';
 import {
   createCheckout,
   createPortal,
   reactivateSubscription,
   type BillingRuntime,
   type PortalFlow,
+  trialDaysFor,
 } from './checkout.js';
 import { effectiveEntitlements } from './entitlements.js';
 import { syncSubscriptionGrants } from './entitlements.js';
@@ -119,7 +121,12 @@ export function registerSubscriptionAccountRoutes(
     return marketForCountry(ref.country);
   }
 
-  async function plansHtml(locale: Locale, action: string, region: Market): Promise<string> {
+  async function plansHtml(
+    user: UserRecord,
+    locale: Locale,
+    action: string,
+    region: Market,
+  ): Promise<string> {
     // Pagamento global desligado: nenhum plano à venda aparece (o servidor também recusa o checkout).
     if ((await getPaymentMode(db)) === 'free')
       return `<p class="hint" data-free-mode>${escapeHtml(paymentModeText(locale, 'freeActive'))}</p>`;
@@ -155,10 +162,13 @@ export function registerSubscriptionAccountRoutes(
     const row = (p: (typeof prices)[number]) =>
       `<tr><td>${escapeHtml(p.plan_name)}</td><td>${escapeHtml(p.nickname ?? p.currency.toUpperCase())}</td>
 <td>${escapeHtml(formatMoney(p.unit_amount, p.currency, locale))} · ${tr(locale, p.recurring_interval === 'year' ? 'yearly' : 'monthly')}${saving(p)}</td>
-<td><form method="post" action="${action}?lang=${encodeURIComponent(locale)}"><input type="hidden" name="price" value="${escapeHtml(p.stripe_price_id)}"><button class="btn" type="submit">${tr(locale, 'subscribe')}</button></form></td></tr>`;
+<td><form method="post" action="${action}?lang=${encodeURIComponent(locale)}"><input type="hidden" name="price" value="${escapeHtml(p.stripe_price_id)}"><button class="btn" type="submit">${cta}</button></form></td></tr>`;
+    const trialDays = await trialDaysFor(db, rt.livemode, { userId: user.id, email: user.email });
+    const days = (k: BillingKey) => tr(locale, k).replaceAll('{days}', String(trialDays));
+    const cta = trialDays > 0 ? days('trialCta') : tr(locale, 'subscribe');
     const head = `<thead><tr><th>${tr(locale, 'plans')}</th><th>${tr(locale, 'market')}</th><th>${tr(locale, 'amount')}</th><th></th></tr></thead>`;
     const table = (list: typeof prices) =>
-      `<div class="table-wrap"><table class="data">${head}<tbody>${list.map(row).join('\n')}</tbody></table></div>`;
+      `<div class="table-wrap"><table class="data">${head}<tbody>${list.map(row).join('\n')}</tbody></table></div>${trialDays > 0 ? `<p class="hint" data-trial-terms>${days('trialTerms')}</p>` : ''}`;
     // Só os preços do mercado da pessoa (país de cobrança/perfil → IP → EUA; pedido do dono, 22/12/2026).
     // Sem preço nesse mercado, mostra todos para não deixar a página sem plano.
     const mine = prices.filter((p) => p.market === region);
@@ -230,6 +240,7 @@ export function registerSubscriptionAccountRoutes(
     const canAct = Boolean(rt.stripe);
     const statusLabel = (s: (typeof subs)[number]): string => {
       if (s.dispute_hold) return tr(locale, 'disputeHold');
+      if (s.stripe_status === 'trialing' && !s.cancel_at_period_end) return tr(locale, 'stTrial');
       if (s.access_status === 'active' && s.cancel_at_period_end) return tr(locale, 'stCanceling');
       const key: Record<string, BillingKey> = {
         active: 'stActive',
@@ -309,7 +320,7 @@ export function registerSubscriptionAccountRoutes(
       }
       const cancel =
         canAct && live && !canceling && ['active', 'trialing', 'past_due'].includes(s.stripe_status)
-          ? `<div class="sub-actions">${postButton(locale, '/account/subscription/portal', 'cancelSub', 'btn-link-danger', { flow: 'subscription_cancel', subscription: s.id })}</div><p class="hint">${tr(locale, 'cancelHint')}</p>`
+          ? `<div class="sub-actions">${postButton(locale, '/account/subscription/portal', 'cancelSub', 'btn-link-danger', { flow: 'subscription_cancel', subscription: s.id })}</div><p class="hint">${tr(locale, s.stripe_status === 'trialing' ? 'cancelTrialHint' : 'cancelHint')}</p>`
           : '';
       return `<section class="card-block"><h2>${escapeHtml(s.products ?? s.id)}</h2>
 <dl class="kv">${rows.map(([k, v]) => `<dt>${tr(locale, k)}</dt><dd>${v}</dd>`).join('')}</dl>
@@ -384,7 +395,7 @@ ${subsHtml}
 ${manage}
 <section class="card-block"><h2>${tr(locale, 'access')}</h2>${entsHtml}</section>
 ${invHtml ? `<section class="card-block"><h2>${tr(locale, 'invoices')}</h2>${invHtml}</section>` : ''}
-${anyLive ? '' : `<section class="card-block"><h2>${tr(locale, 'plans')}</h2>${await plansHtml(locale, '/account/subscription/checkout', region)}</section>`}
+${anyLive ? '' : `<section class="card-block"><h2>${tr(locale, 'plans')}</h2>${await plansHtml(user, locale, '/account/subscription/checkout', region)}</section>`}
 ${faq}`;
   }
 
@@ -398,9 +409,11 @@ ${faq}`;
         ? alertBox('success', bt(locale, 'reactivated'))
         : q === 'success'
           ? alertBox('success', bt(locale, 'checkoutSuccess'))
-          : q === 'canceled'
-            ? alertBox('error', bt(locale, 'checkoutCanceled'))
-            : undefined;
+          : q === 'trial'
+            ? alertBox('success', bt(locale, 'checkoutTrial'))
+            : q === 'canceled'
+              ? alertBox('error', bt(locale, 'checkoutCanceled'))
+              : undefined;
     return send(
       reply,
       200,
@@ -424,6 +437,7 @@ ${faq}`;
             priceId: price.data,
             locale,
             ip: req.ip,
+            attribution: resolveAttribution({ from: 'id.gamepro.gg' }),
           })
         : ({ ok: false, reason: 'invalid_price' } as const);
       if (result.ok) return reply.redirect(result.url, 303);
@@ -755,6 +769,17 @@ ${faq}`;
     );
   });
 
+  /** Passo da compra no Google Analytics, só com o código de quem aceitou a medição. Nunca atrasa a página. */
+  const trackStep = (
+    req: FastifyRequest,
+    origin: AttributionParams,
+    step: 'view_subscribe_page' | 'begin_checkout',
+  ) => {
+    const { ga } = resolveAttribution(origin);
+    if (!ga || !rt.ga) return;
+    rt.ga.send(ga, step).catch((err: unknown) => req.log.warn({ err }, 'ga4'));
+  };
+
   // Página pública de assinatura: logado → checkout com o GamePro ID; visitante → checkout por e-mail
   // (o GamePro ID é criado só depois do pagamento confirmado pelo webhook).
   app.get('/subscribe', async (req, reply) => {
@@ -767,7 +792,14 @@ ${faq}`;
     if (s && (await getPaymentMode(db)) === 'free')
       return reply.redirect(`/account/subscription?lang=${encodeURIComponent(locale)}`, 303);
     const plans = s
-      ? { mode: await getPaymentMode(db), offers: await planOffers(db, rt.livemode) }
+      ? {
+          mode: await getPaymentMode(db),
+          offers: await planOffers(db, rt.livemode),
+          trialDays: await trialDaysFor(db, rt.livemode, {
+            userId: s.user.id,
+            email: s.user.email,
+          }),
+        }
       : await publicPlans.get();
     if (plans.mode === 'free') {
       // Modo gratuito: os planos somem; quem chega aqui vai direto ao cadastro (formulário ou FACEIT).
@@ -775,6 +807,8 @@ ${faq}`;
         .header('cache-control', 'no-store')
         .redirect(`/register?lang=${encodeURIComponent(locale)}`, 303);
     }
+    const origin = readParams(req.query);
+    trackStep(req, origin, 'view_subscribe_page');
     // Página pública de planos (uma dobra, cards lado a lado). ?region=XX troca o mercado mostrado.
     const q = req.query as { region?: unknown };
     const asked = typeof q.region === 'string' ? q.region.toUpperCase() : '';
@@ -788,6 +822,8 @@ ${faq}`;
         locale,
         market,
         offers: plans.offers,
+        trialDays: plans.trialDays,
+        origin,
         signedInEmail: s?.user.email ?? null,
         phone: isPhone(req.headers),
         cssHref: `/assets/id.css?v=${CSS_VERSION}`,
@@ -805,13 +841,16 @@ ${faq}`;
       const locale = localeOf(req, s?.user);
       const price = priceIdSchema.safeParse((req.body as { price?: unknown } | undefined)?.price);
       if (!price.success) return reply.code(400).send({ error: 'bad_request' });
+      const origin = readParams(req.body);
       const result = await createCheckout(db, rt, {
         userId: s?.user.id ?? null,
         email: s?.user.email ?? null,
         priceId: price.data,
         locale,
         ip: req.ip,
+        attribution: resolveAttribution(origin),
       });
+      if (result.ok) trackStep(req, origin, 'begin_checkout');
       if (result.ok) return reply.redirect(result.url, 303);
       return reply.redirect(`/account/subscription?lang=${encodeURIComponent(locale)}`, 303);
     },

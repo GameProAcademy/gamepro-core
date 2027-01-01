@@ -1384,6 +1384,26 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     'pt-PT':
       'Folhas de cálculo CSV por moeda, sem dados de cartão. Cada download fica no registo de auditoria.',
   },
+  'Vendas por canal (90 dias)': {
+    en: 'Sales by channel (90 days)',
+    es: 'Ventas por canal (90 días)',
+    fr: 'Ventes par canal (90 jours)',
+  },
+  Canal: { en: 'Channel', es: 'Canal', fr: 'Canal' },
+  Campanha: { en: 'Campaign', es: 'Campaña', fr: 'Campagne' },
+  'Abriram o pagamento': {
+    en: 'Opened checkout',
+    es: 'Abrieron el pago',
+    fr: 'Ont ouvert le paiement',
+  },
+  'Testes iniciados': { en: 'Trials started', es: 'Pruebas iniciadas', fr: 'Essais commencés' },
+  'Em teste agora': { en: 'In trial now', es: 'En prueba ahora', fr: 'En essai actuellement' },
+  Pagantes: { en: 'Paying', es: 'Pagan', fr: 'Payants' },
+  'Nenhuma venda com canal registrado ainda.': {
+    en: 'No sale with a recorded channel yet.',
+    es: 'Aún no hay ventas con canal registrado.',
+    fr: 'Aucune vente avec canal enregistré pour le moment.',
+  },
   'Checkout do GamePro ID': {
     en: 'GamePro ID checkout',
     es: 'Checkout de GamePro ID',

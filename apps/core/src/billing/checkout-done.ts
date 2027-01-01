@@ -15,6 +15,7 @@ import { getPaymentMode } from './payment-mode.js';
 type Key =
   | 'title'
   | 'paid'
+  | 'trial'
   | 'notConfirmed'
   | 'expired'
   | 'accountReady'
@@ -32,6 +33,8 @@ const T: Record<Locale, Record<Key, string>> = {
   'pt-BR': {
     title: 'Verifique seu e-mail',
     paid: 'Pagamento recebido. Obrigado por assinar o Passe GamePro!',
+    trial:
+      'Teste grátis ativado. Nada foi cobrado hoje. A primeira cobrança só acontece no fim do teste, e você pode cancelar antes na sua conta.',
     notConfirmed:
       'Ainda não recebemos a confirmação do pagamento. Esta página atualiza sozinha; se você cancelou, nada foi cobrado.',
     expired: 'Esta sessão de pagamento expirou e nada foi cobrado.',
@@ -53,6 +56,8 @@ const T: Record<Locale, Record<Key, string>> = {
   'pt-PT': {
     title: 'Verifique o seu e-mail',
     paid: 'Pagamento recebido. Obrigado por subscrever o Passe GamePro!',
+    trial:
+      'Teste grátis ativado. Nada foi cobrado hoje. A primeira cobrança só acontece no fim do teste, e pode cancelar antes na sua conta.',
     notConfirmed:
       'Ainda não recebemos a confirmação do pagamento. Esta página atualiza-se sozinha; se cancelou, nada foi cobrado.',
     expired: 'Esta sessão de pagamento expirou e nada foi cobrado.',
@@ -73,6 +78,8 @@ const T: Record<Locale, Record<Key, string>> = {
   en: {
     title: 'Check your email',
     paid: 'Payment received. Thanks for subscribing to the GamePro Pass!',
+    trial:
+      'Your free trial is on. Nothing was charged today. The first charge only happens when the trial ends, and you can cancel before that in your account.',
     notConfirmed:
       "We haven't received the payment confirmation yet. This page refreshes on its own; if you canceled, nothing was charged.",
     expired: 'This payment session expired and nothing was charged.',
@@ -93,6 +100,8 @@ const T: Record<Locale, Record<Key, string>> = {
   es: {
     title: 'Revisa tu correo',
     paid: 'Pago recibido. ¡Gracias por suscribirte al Pase GamePro!',
+    trial:
+      'Prueba gratis activada. Hoy no se cobró nada. El primer cobro llega al final de la prueba y puedes cancelar antes en tu cuenta.',
     notConfirmed:
       'Todavía no recibimos la confirmación del pago. Esta página se actualiza sola; si cancelaste, no se cobró nada.',
     expired: 'Esta sesión de pago expiró y no se cobró nada.',
@@ -113,6 +122,8 @@ const T: Record<Locale, Record<Key, string>> = {
   fr: {
     title: 'Vérifiez votre e-mail',
     paid: 'Paiement reçu. Merci de vous être abonné au Pass GamePro !',
+    trial:
+      "Essai gratuit activé. Rien n'a été débité aujourd'hui. Le premier prélèvement n'a lieu qu'à la fin de l'essai, et vous pouvez résilier avant depuis votre compte.",
     notConfirmed:
       "Nous n'avons pas encore reçu la confirmation du paiement. Cette page se met à jour toute seule ; si vous avez annulé, rien n'a été débité.",
     expired: "Cette session de paiement a expiré et rien n'a été débité.",
@@ -153,6 +164,8 @@ export type DoneState =
   | { kind: 'pending' }
   | {
       kind: 'paid';
+      /** Teste grátis: cartão cadastrado, nada cobrado. */
+      trial: boolean;
       account: 'ready' | 'preparing';
       email: 'sent' | 'pending';
       maskedEmail: string;
@@ -177,6 +190,7 @@ export async function checkoutDoneState(
     s.status === 'complete' &&
     (s.payment_status === 'paid' || s.payment_status === 'no_payment_required');
   if (!paid) return { kind: 'pending' };
+  const meta = s.metadata as { gamepro_trial?: unknown } | null | undefined;
   const details = s.customer_details as { email?: unknown } | null | undefined;
   const email = typeof details?.email === 'string' ? details.email : null;
   const customer = typeof s.customer === 'string' ? s.customer : '';
@@ -189,13 +203,15 @@ export async function checkoutDoneState(
   if (ready) {
     const [m] = await db.query(
       `select 1 from email_outbox where user_id = $1 and status = 'sent'
-          and template in ('billing_account_created', 'billing_subscription_started') limit 1`,
+          and template in ('billing_account_created', 'billing_subscription_started',
+                           'billing_trial_account_created', 'billing_trial_started') limit 1`,
       [link?.user_id],
     );
     sent = Boolean(m);
   }
   return {
     kind: 'paid',
+    trial: s.payment_status === 'no_payment_required' && Number(meta?.gamepro_trial ?? 0) > 0,
     account: ready ? 'ready' : 'preparing',
     email: sent ? 'sent' : 'pending',
     maskedEmail: maskEmail(email),
@@ -232,7 +248,7 @@ export function registerCheckoutDone(app: FastifyInstance, db: Db, rt: BillingRu
     let refresh = false;
     if (state.kind === 'paid') {
       refresh = state.account === 'preparing' || state.email === 'pending';
-      body = `${alertBox('success', checkoutDoneText(locale, 'paid'))}
+      body = `${alertBox('success', checkoutDoneText(locale, state.trial ? 'trial' : 'paid'))}
 <p>${tx(state.account === 'ready' ? 'accountReady' : 'accountPreparing')}</p>
 <p>${tx(state.email === 'sent' ? 'emailSent' : 'emailPending', { email: state.maskedEmail })}</p>
 <ol class="steps"><li>${tx('openEmail')}</li><li>${tx('howLink')}</li></ol>

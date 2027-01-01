@@ -48,6 +48,7 @@ export const SUBSCRIBE_CSS = `
 .pp-billed{margin:6px 0 clamp(10px,2vh,20px);color:var(--muted-foreground);font-size:13px}
 .pp-feats{list-style:none;padding:0;margin:0 0 clamp(12px,2.2vh,22px);display:grid;gap:clamp(6px,1.1vh,10px);font-size:15px}
 .pp-bonus span{color:var(--primary);font-weight:600}
+.pp-note{margin:0;max-width:60ch;text-align:center;font-size:13px;line-height:1.45;color:var(--muted-foreground)}
 .pp-cta{width:100%;min-height:52px;border:0;border-radius:12px;cursor:pointer;font:700 15px/1 var(--font-display);letter-spacing:.12em;text-transform:uppercase;background:var(--gradient-primary);color:var(--primary-foreground);box-shadow:0 10px 30px -12px oklch(0.9 0.19 131 / 70%);position:relative;overflow:hidden;isolation:isolate;transition:transform .18s cubic-bezier(.2,.8,.3,1.2),filter .18s,box-shadow .18s}
 .pp-cta:focus-visible{outline:2px solid var(--foreground);outline-offset:3px}
 .pp-region{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted-foreground);position:relative}
@@ -89,7 +90,7 @@ export const SUBSCRIBE_CSS = `
   .pp-intervals .pp-card{flex:0 0 min(420px,calc(100% - 40px));display:flex;flex-direction:column;scroll-snap-align:start;scroll-snap-stop:always;transform:none!important}
   .pp-intervals .pp-card form{margin-top:auto}
   }
-@media (max-width:900px) and (min-height:760px){.pp-lead{display:block;font-size:14px;margin:8px 0 0}}
+@media (max-width:900px) and (min-height:880px){.pp-lead{display:block;font-size:14px;margin:8px 0 0}}
 @media (max-width:389px){.pp-intervals .pp-card .pp-save{display:none}.pp-intervals .pp-amount{font-size:28px}}
 @media (max-width:900px) and (max-height:700px){.pp-intervals .pp-card{padding-block:14px}.pp-intervals .pp-feats{font-size:14px;gap:4px;margin-bottom:12px}.pp-intervals .pp-billed{margin-bottom:8px}.pp-intervals .pp-cta{min-height:48px}}
 @media (max-height:640px){.pp-trust,.pp-lead{display:none}.pp-feats{font-size:13px}.pp-amount{font-size:34px}.pp-cta{min-height:44px}}

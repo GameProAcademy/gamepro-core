@@ -3,6 +3,22 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Teste grátis e medição de vendas (01/01/2027, pedido do dono)
+
+- **Teste grátis**: `billing_settings.trial_days` (Admin → Configurações de venda). Cartão sempre pedido
+  (`payment_method_collection=always`), cobrança automática no fim; cartão removido no teste → cancela sem cobrar.
+  Um teste por pessoa, pela conta ou pelo e-mail (`trialDaysFor`). Limite conhecido: visitante sem login só informa o
+  e-mail na Stripe, então quem refaz o checkout deslogado ainda vê a oferta; repetido com o mesmo e-mail cai no vínculo
+  pendente. Textos em `/subscribe`, Minha assinatura, `/checkout/done` e e-mails `billing_trial_started`,
+  `billing_trial_account_created` e `billing_trial_will_end` (3 dias antes, com data e valor).
+- **Origem da venda** (`billing/attribution.ts`, migration 0032): vem no endereço de `/subscribe` (`utm_*`, `gp_src`,
+  `gp_med`, `gp_cmp`, `gp_ref`), segue em campo oculto → metadata da Stripe → `billing_attributions`. Sem cookie nem dado
+  pessoal. Admin → Faturas e reembolsos → "Vendas por canal (90 dias)".
+- **Google Analytics pelo servidor** (`billing/ga4.ts`): `view_subscribe_page`, `begin_checkout`, `start_trial` e
+  `purchase` (primeira cobrança maior que zero), só de quem aceitou a medição no gamepro.gg (`gp_ga` no link). Variáveis
+  `GA4_MEASUREMENT_ID` e `GA4_API_SECRET` só em produção; sem elas nada é enviado.
+- MRR do Admin não conta assinatura em teste.
+
 ## Atualização 31/12/2026
 
 - **Todo mundo no Lobby, boas-vindas e convites do Passe** (pedido do dono, 31/12 16:11 BRT). Sem migration.

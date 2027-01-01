@@ -1,5 +1,6 @@
 import type { MailConfig } from './mail/outbox.js';
 import { z } from 'zod';
+import { createGaClient, type GaClient } from './billing/ga4.js';
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -67,6 +68,12 @@ const schema = z.object({
   /** Entrar com FACEIT no GamePro ID: client "GamePro ID" da FACEIT (redirect = ISSUER/auth/faceit/callback). */
   FACEIT_CLIENT_ID: z.string().min(8).optional(),
   FACEIT_CLIENT_SECRET: z.string().min(16).optional(),
+  /** Google Analytics do gamepro.gg (venda por canal, billing/ga4.ts). Sem os dois, nada é enviado ao Google. */
+  GA4_MEASUREMENT_ID: z
+    .string()
+    .regex(/^G-[A-Z0-9]+$/)
+    .optional(),
+  GA4_API_SECRET: z.string().min(10).optional(),
 });
 
 export function legacyHosts(env: Pick<Env, 'LEGACY_HOSTS'>): string[] {
@@ -81,6 +88,15 @@ export function stripeWebhookSecrets(env: Pick<Env, 'STRIPE_WEBHOOK_SECRET'>): s
 }
 
 export type Env = z.infer<typeof schema>;
+
+/** Google Analytics pelo servidor, quando o ambiente tem as duas variáveis. */
+export function gaFromEnv(
+  env: Pick<Env, 'GA4_MEASUREMENT_ID' | 'GA4_API_SECRET'>,
+): GaClient | undefined {
+  return env.GA4_MEASUREMENT_ID && env.GA4_API_SECRET
+    ? createGaClient(env.GA4_MEASUREMENT_ID, env.GA4_API_SECRET)
+    : undefined;
+}
 
 /** Loopback http só fora de produção ou com opt-in explícito. */
 export function loopbackRedirectsAllowed(env: Pick<Env, 'NODE_ENV' | 'ALLOW_LOOPBACK_REDIRECTS'>) {
