@@ -3,6 +3,16 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Membros com pagamento e acesso; fim do bônus do anual (01/01/2027, pedido do dono, 18:27 BRT)
+
+- **Membros** (`admin/member-access.ts`): filtro "Pagamento" (Pagos, No teste grátis, Gratuitos) e uma tag colorida por produto em
+  que a pessoa entra (Insights, Academy, Lobby), com a mesma regra do login (teste compara as duas). Liberado pelo admin sem pagar
+  conta como gratuito. O CSV ganhou `pagamento` e `acessos`.
+- **Sem bônus do anual** (migration 0033): `academy:bonus_content` inativo no plano e na política, direitos revogados com histórico.
+  Saiu de `/subscribe`, Minha assinatura e do Admin. Mensal e anual dão o mesmo; `all_access` não mudou.
+- **Academy para todo cadastrado**: ordem do dono. É a chave que já existe em Admin → Produtos → Academy → "Cadastro e acesso" =
+  Grátis (`pricing = 'free'`), não é código. O Core avisa a Academy (`commercial.mode`), que passa a `access_mode = 'open'`.
+
 ## Teste grátis e medição de vendas (01/01/2027, pedido do dono)
 
 - **/subscribe com prova e dúvidas** (`billing/subscribe-more.ts`, em produção desde 01/01 20:13 UTC): os planos seguem na
