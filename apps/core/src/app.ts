@@ -403,6 +403,16 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
     box,
   });
   const publicPlans = createPublicPlans(db, rt.livemode, opts.activity);
+  // Oferta do momento, lida pelas páginas de vendas do gamepro.gg (chave dos dias grátis do Admin). Pública, sem
+  // cookie nem dado de pessoa; com o banco em repouso sai da memória e não o acorda.
+  app.get('/offer.json', async (_req, reply) => {
+    const p = await publicPlans.get();
+    return reply
+      .header('cache-control', 'public, max-age=30')
+      .header('access-control-allow-origin', '*')
+      .header('cross-origin-resource-policy', 'cross-origin')
+      .send({ trial_days: p.mode === 'paid' ? p.trialDays : 0 });
+  });
   registerSubscriptionAccountRoutes(app, provider, db, rt, publicPlans);
   registerCheckoutDone(app, db, rt);
   registerMembersAdmin(app, provider, db, {

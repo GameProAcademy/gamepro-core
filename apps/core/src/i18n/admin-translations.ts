@@ -1409,11 +1409,6 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     es: 'Checkout de GamePro ID',
     fr: 'Paiement GamePro ID',
   },
-  'Dias de teste grátis (0 = sem teste)': {
-    en: 'Free trial days (0 = no trial)',
-    es: 'Días de prueba gratis (0 = sin prueba)',
-    fr: "Jours d'essai gratuit (0 = sans essai)",
-  },
   'Checkout aberto': { en: 'Checkout open', es: 'Checkout abierto', fr: 'Paiement ouvert' },
   Salvar: { en: 'Save', es: 'Guardar', fr: 'Enregistrer', 'pt-PT': 'Guardar' },
   'Carência por inadimplência: {days} dias (variável BILLING_GRACE_DAYS, decisão do dono).': {
@@ -1425,11 +1420,6 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     en: 'Only prices marked as on sale in Plans and access appear at checkout.',
     es: 'Solo los precios marcados a la venta en Planes y accesos aparecen en el checkout.',
     fr: 'Seuls les prix marqués en vente dans Offres et accès apparaissent au paiement.',
-  },
-  'Trial entre 0 e 90 dias.': {
-    en: 'Trial between 0 and 90 days.',
-    es: 'Prueba entre 0 y 90 días.',
-    fr: 'Essai entre 0 et 90 jours.',
   },
   'Configurações salvas.': {
     en: 'Settings saved.',
@@ -2141,6 +2131,73 @@ export const ADMIN_TRANSLATIONS: Record<string, AdminTranslation> = {
     fr: '{n} comptes ajoutés à la revue.',
   },
   // Missão 4.0: Pagamento Global — Liga/Desliga.
+  '7 dias grátis — Liga/Desliga': {
+    en: 'Free days — On/Off',
+    es: 'Días gratis — Activar/Desactivar',
+    fr: 'Jours gratuits — Activer/Désactiver',
+  },
+  'LIGADO ({days} dias grátis)': {
+    en: 'ON ({days} days free)',
+    es: 'ACTIVADO ({days} días gratis)',
+    fr: 'ACTIVÉ ({days} jours gratuits)',
+  },
+  'DESLIGADO (pagamento direto)': {
+    en: 'OFF (direct payment)',
+    es: 'DESACTIVADO (pago directo)',
+    fr: 'DÉSACTIVÉ (paiement direct)',
+  },
+  'A tela de inscrição e as páginas de vendas do gamepro.gg mostram o teste grátis. O cartão é cadastrado e a cobrança só sai no fim do teste.':
+    {
+      en: 'The sign-up screen and the gamepro.gg sales pages show the free trial. The card is saved and only charged when the trial ends.',
+      es: 'La pantalla de inscripción y las páginas de venta de gamepro.gg muestran la prueba gratis. La tarjeta se registra y solo se cobra al final de la prueba.',
+      fr: 'La page d’inscription et les pages de vente de gamepro.gg affichent l’essai gratuit. La carte est enregistrée et débitée seulement à la fin de l’essai.',
+    },
+  'A tela de inscrição e as páginas de vendas do gamepro.gg mostram o pagamento normal, cobrado na hora.':
+    {
+      en: 'The sign-up screen and the gamepro.gg sales pages show the regular payment, charged right away.',
+      es: 'La pantalla de inscripción y las páginas de venta de gamepro.gg muestran el pago normal, cobrado al momento.',
+      fr: 'La page d’inscription et les pages de vente de gamepro.gg affichent le paiement normal, débité immédiatement.',
+    },
+  'Quem já está em teste não muda.': {
+    en: 'People already in a trial are not affected.',
+    es: 'Quien ya está en prueba no cambia.',
+    fr: 'Les essais en cours ne changent pas.',
+  },
+  'Dias de teste grátis': {
+    en: 'Free trial days',
+    es: 'Días de prueba gratis',
+    fr: 'Jours d’essai gratuit',
+  },
+  'Desligar os dias grátis': {
+    en: 'Turn free days off',
+    es: 'Desactivar los días gratis',
+    fr: 'Désactiver les jours gratuits',
+  },
+  'Ligar os dias grátis': {
+    en: 'Turn free days on',
+    es: 'Activar los días gratis',
+    fr: 'Activer les jours gratuits',
+  },
+  'Escolha entre 1 e 90 dias grátis.': {
+    en: 'Choose between 1 and 90 free days.',
+    es: 'Elige entre 1 y 90 días gratis.',
+    fr: 'Choisissez entre 1 et 90 jours gratuits.',
+  },
+  'Ligue o pagamento antes de ligar os dias grátis.': {
+    en: 'Turn payment on before turning free days on.',
+    es: 'Activa el pago antes de activar los días gratis.',
+    fr: 'Activez le paiement avant d’activer les jours gratuits.',
+  },
+  'Dias grátis ligados. As páginas de vendas mudam em até 1 minuto.': {
+    en: 'Free days on. The sales pages change within 1 minute.',
+    es: 'Días gratis activados. Las páginas de venta cambian en 1 minuto como máximo.',
+    fr: 'Jours gratuits activés. Les pages de vente changent en moins d’une minute.',
+  },
+  'Dias grátis desligados. As páginas de vendas mudam em até 1 minuto.': {
+    en: 'Free days off. The sales pages change within 1 minute.',
+    es: 'Días gratis desactivados. Las páginas de venta cambian en 1 minuto como máximo.',
+    fr: 'Jours gratuits désactivés. Les pages de vente changent en moins d’une minute.',
+  },
   'LIGADO (modo pago)': {
     en: 'ON (paid mode)',
     es: 'ACTIVADO (modo de pago)',
