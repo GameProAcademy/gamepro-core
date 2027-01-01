@@ -22,7 +22,7 @@ import { sameOriginRequest } from '../lib/same-origin.js';
 import { formatMoney } from '../mail/billing-templates.js';
 import { formatDate } from '../mail/templates.js';
 import { sellablePrices } from './catalog.js';
-import { MARKETS, marketForCountry, referenceCountry, type Market } from './region.js';
+import { marketForCountry, referenceCountry, type Market } from './region.js';
 import type { PublicPlans } from './public-plans.js';
 import { isPhone, planOffers, subscribePageHtml } from './subscribe-page.js';
 import { visitorCountry } from '../i18n/geo-locale.js';
@@ -809,12 +809,9 @@ ${faq}`;
     }
     const origin = readParams(req.query);
     trackStep(req, origin, 'view_subscribe_page');
-    // Página pública de planos (uma dobra, cards lado a lado). ?region=XX troca o mercado mostrado.
-    const q = req.query as { region?: unknown };
-    const asked = typeof q.region === 'string' ? q.region.toUpperCase() : '';
-    const market = (MARKETS as readonly string[]).includes(asked)
-      ? (asked as Market)
-      : await marketFor(req, s?.user ?? null);
+    // Página pública de planos. A moeda é automática (dono, 01/01/2027): país da conta, ou o do IP para quem
+    // não entrou. Sem seletor de região; um ?region= de link antigo é ignorado.
+    const market = await marketFor(req, s?.user ?? null);
     return send(
       reply,
       200,

@@ -12,10 +12,10 @@
 import type { Db } from '../db/db.js';
 import type { Locale } from '../identity/users.js';
 import { escapeHtml, languageSelector } from '../interaction/html.js';
-import { attributionFields, attributionQuery, type AttributionParams } from './attribution.js';
+import { attributionFields, type AttributionParams } from './attribution.js';
 import { moreLink, subscribeMoreHtml } from './subscribe-more.js';
 import { sellablePrices, type SellablePrice } from './catalog.js';
-import { MARKETS, marketFromNickname, type Market } from './region.js';
+import { marketFromNickname, type Market } from './region.js';
 
 type Key =
   | 'title'
@@ -35,8 +35,6 @@ type Key =
   | 'secure'
   | 'account'
   | 'haveAccount'
-  | 'region'
-  | 'otherRegions'
   | 'empty'
   | 'bestValue'
   | 'feat_cs2pro'
@@ -74,8 +72,6 @@ const T: Record<Locale, Record<Key, string>> = {
     secure: 'Pagamento seguro pela Stripe',
     account: 'Seu GamePro ID é criado após o pagamento',
     haveAccount: 'Já tenho GamePro ID — entrar',
-    region: 'Preço para {region}',
-    otherRegions: 'Outra região',
     empty: 'Nenhum plano à venda no momento.',
 
     bestValue: 'Melhor valor',
@@ -114,8 +110,6 @@ const T: Record<Locale, Record<Key, string>> = {
     secure: 'Pagamento seguro pela Stripe',
     account: 'O seu GamePro ID é criado após o pagamento',
     haveAccount: 'Já tenho GamePro ID — entrar',
-    region: 'Preço para {region}',
-    otherRegions: 'Outra região',
     empty: 'Nenhum plano à venda neste momento.',
 
     bestValue: 'Melhor valor',
@@ -154,8 +148,6 @@ const T: Record<Locale, Record<Key, string>> = {
     secure: 'Secure payment by Stripe',
     account: 'Your GamePro ID is created after payment',
     haveAccount: 'I already have a GamePro ID — sign in',
-    region: 'Price for {region}',
-    otherRegions: 'Other region',
     empty: 'No plans on sale right now.',
 
     bestValue: 'Best value',
@@ -194,8 +186,6 @@ const T: Record<Locale, Record<Key, string>> = {
     secure: 'Pago seguro con Stripe',
     account: 'Tu GamePro ID se crea después del pago',
     haveAccount: 'Ya tengo GamePro ID — entrar',
-    region: 'Precio para {region}',
-    otherRegions: 'Otra región',
     empty: 'No hay planes a la venta ahora.',
 
     bestValue: 'Mejor valor',
@@ -234,8 +224,6 @@ const T: Record<Locale, Record<Key, string>> = {
     secure: 'Paiement sécurisé par Stripe',
     account: 'Votre GamePro ID est créé après le paiement',
     haveAccount: 'J’ai déjà un GamePro ID — me connecter',
-    region: 'Prix pour {region}',
-    otherRegions: 'Autre région',
     empty: 'Aucune formule en vente pour le moment.',
 
     bestValue: 'Meilleure offre',
@@ -258,16 +246,6 @@ const T: Record<Locale, Record<Key, string>> = {
   },
 };
 
-const REGION: Record<Market, Record<'pt' | 'en' | 'es' | 'fr', string>> = {
-  BR: { pt: 'Brasil', en: 'Brazil', es: 'Brasil', fr: 'Brésil' },
-  EU: { pt: 'Europa', en: 'Europe', es: 'Europa', fr: 'Europe' },
-  GB: { pt: 'Reino Unido', en: 'United Kingdom', es: 'Reino Unido', fr: 'Royaume-Uni' },
-  US: { pt: 'Estados Unidos', en: 'United States', es: 'Estados Unidos', fr: 'États-Unis' },
-  LATAM: { pt: 'América Latina', en: 'Latin America', es: 'América Latina', fr: 'Amérique latine' },
-  MX: { pt: 'México', en: 'Mexico', es: 'México', fr: 'Mexique' },
-  AU: { pt: 'Austrália', en: 'Australia', es: 'Australia', fr: 'Australie' },
-};
-
 const FEAT_KEY: Record<string, Key> = {
   cs2pro: 'feat_cs2pro',
   academy: 'feat_academy',
@@ -277,9 +255,6 @@ const FEAT_KEY: Record<string, Key> = {
 export function subscribeText(locale: Locale, key: Key, vars: Record<string, string> = {}): string {
   return T[locale][key].replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? '');
 }
-
-const regionName = (m: Market, locale: Locale) =>
-  REGION[m][locale.startsWith('pt') ? 'pt' : (locale as 'en' | 'es' | 'fr')];
 
 function money(cents: number, currency: string, locale: Locale): string {
   try {
@@ -504,12 +479,6 @@ export function subscribePageHtml(opts: {
           .map((o, i) => planCard(o, locale, i === Math.min(1, local.length - 1), offer))
           .join('');
   const nCards = single ? 2 : Math.min(local.length, 3);
-  const others = MARKETS.filter((m) => m !== market && markets.includes(m))
-    .map(
-      (m) =>
-        `<a href="/subscribe?lang=${lang}&amp;region=${m}${escapeHtml(attributionQuery(offer.origin))}">${escapeHtml(regionName(m, locale))}</a>`,
-    )
-    .join('');
   const currency = local[0]?.month?.currency ?? local[0]?.year?.currency;
   const note =
     trial && currency
@@ -562,10 +531,6 @@ export function subscribePageHtml(opts: {
     </div>
     <div class="pp-cards pp-n${nCards}${single ? ' pp-intervals' : ''}">${cards}</div>
     ${note}
-    <div class="pp-region">
-      <span>${tx('region', { region: regionName(market, locale) })}</span>
-      ${others ? `<details class="pp-regions"><summary>${tx('otherRegions')}</summary><div class="pp-region-list">${others}</div></details>` : ''}
-    </div>
     ${access('pp-narrow')}
     <span class="pp-narrow">${moreLink(locale)}</span>
   </section>

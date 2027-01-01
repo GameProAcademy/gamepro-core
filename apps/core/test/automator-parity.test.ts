@@ -539,7 +539,9 @@ describe('planos à venda', () => {
     // Página pública: só preço com mercado inequívoco (explícito ou pelo rótulo da Stripe) aparece; USD sem
     // rótulo fica fora (não dá para saber se é EUA ou LATAM) e a economia mostrada é a do mercado certo.
     const html = await (
-      await new Browser(h.base).request('/subscribe?lang=pt-BR&region=EU')
+      await new Browser(h.base).request('/subscribe?lang=pt-BR', {
+        headers: { 'cf-ipcountry': 'PT' },
+      })
     ).text();
     expect(html).toContain('data-market="EU"');
     expect(html).toContain('value="price_eurY"');

@@ -82,13 +82,6 @@ export function attributionFields(p: AttributionParams): string {
     .join('');
 }
 
-/** `&utm_source=…` para os links internos da página (outra região). */
-export function attributionQuery(p: AttributionParams): string {
-  return PARAMS.filter((k) => p[k])
-    .map((k) => `&${k}=${encodeURIComponent(p[k] ?? '')}`)
-    .join('');
-}
-
 export function attributionMetadata(at: Attribution): Record<string, string> {
   return {
     gamepro_src: at.source,

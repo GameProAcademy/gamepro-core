@@ -148,7 +148,7 @@ describe('teste grátis de 7 dias', () => {
     );
   const page = async (qs = '') =>
     (
-      await fetch(`${h.base}/subscribe?lang=pt-BR&region=BR${qs}`, {
+      await fetch(`${h.base}/subscribe?lang=pt-BR${qs}`, {
         headers: { 'cf-ipcountry': 'BR' },
       })
     ).text();
@@ -192,7 +192,9 @@ describe('teste grátis de 7 dias', () => {
     expect(on).toMatch(/pp-free">7 dias grátis<[^]*?depois R\$\s19,90\/mês/);
     expect(on).toContain('name="gp_src" value="instagram"');
     for (const l of ['pt-PT', 'en', 'es', 'fr']) {
-      const html = await (await fetch(`${h.base}/subscribe?lang=${l}&region=BR`)).text();
+      const html = await (
+        await fetch(`${h.base}/subscribe?lang=${l}`, { headers: { 'cf-ipcountry': 'BR' } })
+      ).text();
       expect(html).toContain('data-trial="7"');
       expect(html).not.toMatch(/\{\w+\}/);
     }
@@ -201,7 +203,9 @@ describe('teste grátis de 7 dias', () => {
 
   it('abaixo dos planos: telas, alunos e dúvidas em cada idioma, com a cobrança certa para o teste', async () => {
     for (const l of ['pt-BR', 'pt-PT', 'en', 'es', 'fr']) {
-      const html = await (await fetch(`${h.base}/subscribe?lang=${l}&region=BR`)).text();
+      const html = await (
+        await fetch(`${h.base}/subscribe?lang=${l}`, { headers: { 'cf-ipcountry': 'BR' } })
+      ).text();
       const more = html.slice(html.indexOf('data-subscribe-more'));
       expect(more.match(/class="pp-shot"/g)).toHaveLength(3);
       expect(more.match(/class="pp-voice"/g)).toHaveLength(3);

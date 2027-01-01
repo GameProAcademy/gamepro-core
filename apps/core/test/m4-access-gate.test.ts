@@ -111,6 +111,9 @@ async function loginUntilConsent(email: string) {
   return { browser, res, loc };
 }
 
+// A moeda vem do país de quem visita.
+const BR = { 'cf-ipcountry': 'BR' };
+
 describe('Portão de acesso pago no login', () => {
   it('sem Passe vigente: nenhum code; mostra o motivo e segue sozinha para /subscribe', async () => {
     expect(await paidAccessBlocked(h.db, none, 'cs2pro')).toBe(true);
@@ -200,7 +203,10 @@ describe('/subscribe pública', () => {
       ['es', 'Suscribirme'],
       ['fr', 'Je m’abonne'],
     ] as const) {
-      const res = await fetch(`${h.base}/subscribe?lang=${lang}&region=BR`, { redirect: 'manual' });
+      const res = await fetch(`${h.base}/subscribe?lang=${lang}`, {
+        headers: BR,
+        redirect: 'manual',
+      });
       expect(res.status).toBe(200);
       const html = await res.text();
       expect(html).toContain('data-subscribe-page');
@@ -221,7 +227,7 @@ describe('/subscribe pública', () => {
 
   it('no celular o Mensal nasce marcado e vem primeiro; no computador, o Anual segue marcado', async () => {
     const page = async (headers: Record<string, string>) =>
-      (await fetch(`${h.base}/subscribe?lang=pt-BR&region=BR`, { headers })).text();
+      (await fetch(`${h.base}/subscribe?lang=pt-BR`, { headers: { ...BR, ...headers } })).text();
     for (const headers of [
       {
         'user-agent':
@@ -244,27 +250,31 @@ describe('/subscribe pública', () => {
     expect(desktop).not.toMatch(/id="bill-m"[^>]* checked>/);
   });
 
-  it('seletor de idiomas igual ao da página inicial: bandeiras, mantém a região e troca o idioma', async () => {
+  it('seletor de idiomas igual ao da página inicial: bandeiras, mantém o endereço e troca o idioma', async () => {
     const pick = (html: string) =>
       /<details class="lang-select">.*?<\/details>/s.exec(html)?.[0].replace(/next=[^"]*/g, '');
     const home = await (await fetch(`${h.base}/?lang=pt-BR`)).text();
     const b = new Browser(h.base);
-    const html = await (await b.request('/subscribe?lang=pt-BR&region=BR')).text();
+    const html = await (
+      await b.request('/subscribe?lang=pt-BR&utm_source=x', { headers: BR })
+    ).text();
     expect(pick(html)).toBeTruthy();
     expect(pick(html)).toBe(pick(home));
     expect(html).toContain('/assets/flags/fr.svg');
     const href = /href="(\/locale\/fr\?next=[^"]+)"/.exec(html)?.[1] ?? '';
     const next = location(await b.request(href));
-    expect(next).toBe('/subscribe?region=BR');
-    const fr = await (await b.request(next)).text();
+    expect(next).toBe('/subscribe?utm_source=x');
+    const fr = await (await b.request(next, { headers: BR })).text();
     expect(fr).toContain('<html lang="fr">');
     expect(fr).toContain('Contenu bonus exclusif<');
   });
 
-  it('entrar aparece no texto (computador) e embaixo da região (celular)', async () => {
-    const html = await (await fetch(`${h.base}/subscribe?lang=pt-BR&region=BR`)).text();
+  it('entrar aparece no texto (computador) e embaixo dos planos (celular)', async () => {
+    const html = await (await fetch(`${h.base}/subscribe?lang=pt-BR`, { headers: BR })).text();
     expect(html.match(/class="pp-login pp-(wide|narrow)"/g)).toHaveLength(2);
-    expect(html.indexOf('pp-login pp-narrow')).toBeGreaterThan(html.indexOf('class="pp-region"'));
+    expect(html.indexOf('pp-login pp-narrow')).toBeGreaterThan(
+      html.indexOf('data-interval="year"'),
+    );
     expect(html).toContain('Conteúdo bônus exclusivo<');
   });
 });
