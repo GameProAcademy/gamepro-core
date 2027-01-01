@@ -54,12 +54,6 @@ export const SUBSCRIBE_CSS = `
 .pp-note{margin:0;max-width:60ch;text-align:center;font-size:13px;line-height:1.45;color:var(--muted-foreground)}
 .pp-cta{width:100%;min-height:52px;border:0;border-radius:12px;cursor:pointer;font:700 15px/1 var(--font-display);letter-spacing:.12em;text-transform:uppercase;background:var(--gradient-primary);color:var(--primary-foreground);box-shadow:0 10px 30px -12px oklch(0.9 0.19 131 / 70%);position:relative;overflow:hidden;isolation:isolate;transition:transform .18s cubic-bezier(.2,.8,.3,1.2),filter .18s,box-shadow .18s}
 .pp-cta:focus-visible{outline:2px solid var(--foreground);outline-offset:3px}
-.pp-region{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--muted-foreground);position:relative}
-.pp-regions summary{cursor:pointer;color:var(--foreground);text-decoration:underline;text-underline-offset:3px;list-style:none}
-.pp-regions summary::-webkit-details-marker{display:none}
-.pp-region-list{position:absolute;bottom:calc(100% + 8px);right:0;display:grid;gap:2px;min-width:180px;padding:8px;border-radius:12px;background:var(--card);border:1px solid var(--border-strong);box-shadow:var(--shadow-card);z-index:5}
-.pp-region-list a{color:var(--foreground);text-decoration:none;padding:8px 10px;border-radius:8px}
-.pp-region-list a:hover{background:var(--muted)}
 .pp-empty{color:var(--muted-foreground)}
 .pp-fold{position:relative;z-index:1;min-height:100dvh;display:flex;flex-direction:column}
 .pp-links{display:flex;flex-wrap:wrap;align-items:center;gap:14px 22px}

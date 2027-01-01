@@ -187,16 +187,23 @@ describe('/subscribe por região', () => {
       await fetch(`${h.base}/subscribe?lang=pt-BR`, { headers: { 'cf-ipcountry': country } })
     ).text();
     const start = html.indexOf('data-market=');
-    const end = html.indexOf('<details', start);
+    const end = html.indexOf('</section>', start);
     return { market: /data-market="(\w+)"/.exec(html)?.[1], first: html.slice(start, end), html };
   };
-  it('visitante da Argentina vê o preço LATAM primeiro; o dos EUA fica em outros mercados', async () => {
+  it('visitante da Argentina vê o preço LATAM primeiro; o dos EUA não aparece', async () => {
     const r = await featured('AR');
     expect(r.market).toBe('LATAM');
     expect(r.first).toContain('price_laM');
     expect(r.first).not.toContain('price_usM');
-    // O outro mercado fica a um clique (link da região), sem misturar preços na mesma tela.
-    expect(r.html).toContain('region=US');
+    // Dono, 01/01/2027: sem seletor de região; a moeda é automática.
+    expect(r.html).not.toContain('region=');
+    expect(r.html).not.toMatch(/Outra região|Preço para/);
+  });
+  it('?region= de um link antigo não troca a moeda de quem visita', async () => {
+    const html = await (
+      await fetch(`${h.base}/subscribe?lang=pt-BR&region=US`, { headers: { 'cf-ipcountry': 'AR' } })
+    ).text();
+    expect(html).toContain('data-market="LATAM"');
   });
   it('visitante dos EUA vê o preço dos EUA primeiro', async () => {
     const r = await featured('US');
