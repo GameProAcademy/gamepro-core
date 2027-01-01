@@ -36,7 +36,8 @@
 - **/subscribe com prova e dúvidas** (`billing/subscribe-more.ts`, em produção desde 01/01 20:13 UTC): os planos seguem na
   primeira dobra; abaixo, 3 telas do produto por idioma (`assets/product`), 3 falas reais de alunos autorizadas pelo dono
   (não reescrever) e 6 dúvidas. A resposta de cobrança muda com a chave dos dias grátis.
-- **Produção em `df84f5b`** (#139, deploy `8863311a`, aprovação do dono às 17:45 BRT; volta: `b0071da`): `/subscribe` sem seletor de região; moeda pelo país da conta ou do IP, `?region=` ignorado.
+- **Produção em `62d7e40`** (#141 e #142, deploy `549fda13`, aprovação do dono às 19:15 BRT; volta: `df84f5b`): item Bônus e filtro/tags em Membros. Falta conferir a troca mensal → anual na Stripe Live.
+- Antes: `df84f5b` (#139, deploy `8863311a`, aprovação do dono às 17:45 BRT; volta: `b0071da`): `/subscribe` sem seletor de região; moeda pelo país da conta ou do IP, `?region=` ignorado.
 - Antes: **`b0071da`** (#137, deploy `63599241`, aprovação do dono às 17:13 BRT; volta: `511bc87`).
 - Antes: **`511bc87`** (#134 e #135, deploy `a6afcc77`, 01/01 17:37 UTC, aprovação do dono às 14:36 BRT; volta: `c2efbc1`). gamepro.gg 3.9.0 no ar.
 - **Chave dos dias grátis** (pedido do dono, 01/01 13:48 BRT): Admin → Configurações de venda → dentro de "Pagamento Global",
