@@ -7,6 +7,7 @@ import { CALLS_TEXTS } from '../src/bonus/tools/calls.js';
 import { BONUS_JS } from '../src/bonus/tools/client.js';
 import { CONFIG_TEXTS } from '../src/bonus/tools/config.js';
 import { PLAN_TEXTS } from '../src/bonus/tools/plan.js';
+import { GUIDE_TEXTS } from '../src/bonus/tools/guide.js';
 import { SHELL_TEXTS } from '../src/bonus/tools/shared.js';
 import { TILT_TEXTS } from '../src/bonus/tools/tilt.js';
 import { nextDueAt } from '../src/jobs.js';
@@ -158,6 +159,7 @@ it('todo texto tem os 5 idiomas', () => {
     ...CALLS_TEXTS,
     ...TILT_TEXTS,
     ...SHELL_TEXTS,
+    ...GUIDE_TEXTS,
   ]) {
     expect(t).toHaveLength(5);
     expect(t.every((x) => x.trim().length > 0)).toBe(true);
@@ -277,6 +279,24 @@ describe('com o anual', () => {
 const TOOLS = ['plano-de-treino', 'kit-de-configuracao', 'calls-de-bolso', 'anti-tilt'];
 
 describe('ferramentas', () => {
+  it('toda ferramenta explica o que é, para que serve e como usar, e a página traz isso', async () => {
+    const b = await login('boss');
+    for (const x of BONUSES.filter((y) => y.body)) {
+      expect(x.guide?.steps.length).toBeGreaterThanOrEqual(3);
+      const html = await text(b, `/account/bonus/${x.slug}?lang=pt-BR`);
+      expect(html).toContain('data-guide ');
+      for (const t of ['O que é', 'Para que serve', 'Como usar', x.guide?.what[0] ?? '-'])
+        expect(html).toContain(t);
+    }
+  });
+
+  it('a explicação cita abas e botões com o nome que está na tela', () => {
+    const ui = new Set([...PLAN_TEXTS, ...CONFIG_TEXTS, ...CALLS_TEXTS, ...TILT_TEXTS].flat());
+    for (const t of GUIDE_TEXTS)
+      for (const s of t)
+        for (const m of s.matchAll(/“([^”]+)”|« ([^»]+) »/g)) expect(ui).toContain(m[1] ?? m[2]);
+  });
+
   it('abrem nos 5 idiomas, sem script nem estilo inline, com o JavaScript do próprio domínio', async () => {
     const b = await login('boss');
     for (const slug of TOOLS)

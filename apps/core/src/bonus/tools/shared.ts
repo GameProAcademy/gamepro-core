@@ -8,6 +8,7 @@ import type { Locale } from '../../identity/users.js';
 import { escapeHtml as e } from '../../interaction/html.js';
 import { pick, type T5 } from '../t5.js';
 import { BONUS_JS } from './client.js';
+import type { Guide } from './guide.js';
 import { BONUS_CSS } from './styles.js';
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 12);
@@ -24,6 +25,30 @@ const SHELL = {
     'Salir de pantalla completa',
     'Quitter le plein écran',
   ],
+  guideWhat: ['O que é', 'O que é', 'What it is', 'Qué es', 'C’est quoi'],
+  guideWhy: [
+    'Para que serve',
+    'Para que serve',
+    'What it’s for',
+    'Para qué sirve',
+    'À quoi ça sert',
+  ],
+  guideSteps: ['Como usar', 'Como usar', 'How to use it', 'Cómo usarlo', 'Comment l’utiliser'],
+  guideGo: [
+    'Entendi, começar',
+    'Percebi, começar',
+    'Got it, let’s go',
+    'Entendido, empezar',
+    'Compris, commencer',
+  ],
+  guideOpen: [
+    'Como funciona',
+    'Como funciona',
+    'How it works',
+    'Cómo funciona',
+    'Comment ça marche',
+  ],
+  close: ['Fechar', 'Fechar', 'Close', 'Cerrar', 'Fermer'],
   copied: ['Copiado', 'Copiado', 'Copied', 'Copiado', 'Copié'],
   saved: [
     'O que você preenche fica salvo só neste navegador.',
@@ -63,8 +88,22 @@ export function toolDocument(o: {
   backHref: string;
   backLabel: string;
   body: string;
+  guide?: Guide | undefined;
 }): string {
   const t = (x: T5) => e(pick(x, o.locale));
+  const g = o.guide;
+  const guide = g
+    ? `<dialog class="guide" data-guide aria-labelledby="guide-title">
+<div class="guide-scroll" tabindex="0" role="group" aria-labelledby="guide-title">
+  <h2 id="guide-title">${e(o.title)}</h2>
+  <section><h3>${t(SHELL.guideWhat)}</h3><p>${t(g.what)}</p></section>
+  <section><h3>${t(SHELL.guideWhy)}</h3><p>${t(g.why)}</p></section>
+  <section><h3>${t(SHELL.guideSteps)}</h3><ol>${g.steps.map((x) => `<li><span>${t(x)}</span></li>`).join('')}</ol></section>
+</div>
+<form method="dialog"><button class="btn btn-lg wide" autofocus>${t(SHELL.guideGo)}</button></form>
+<form method="dialog" class="guide-x"><button class="icon-btn" aria-label="${t(SHELL.close)}">${svg('<path d="M6 6l12 12M18 6L6 18"/>')}</button></form>
+</dialog>`
+    : '';
   return `<!doctype html>
 <html lang="${e(o.locale)}">
 <head>
@@ -85,10 +124,11 @@ export function toolDocument(o: {
 <header class="top">
   <a class="back" href="${e(o.backHref)}" aria-label="${t(SHELL.back)}: ${e(o.backLabel)}">${svg('<path d="M19 12H5M11 6l-6 6 6 6"/>')}<span>${t(SHELL.back)}</span></a>
   <h1>${e(o.title)}</h1>
-  <button class="icon-btn" type="button" data-full hidden aria-label="${t(SHELL.full)}" title="${t(SHELL.full)}" data-on="${t(SHELL.exit)}" data-off="${t(SHELL.full)}">${svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button>
+  <div class="top-r">${g ? `<button class="icon-btn" type="button" data-guide-open aria-label="${t(SHELL.guideOpen)}" title="${t(SHELL.guideOpen)}">${svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 1 1 3.7 2.4c-.8.4-1.2 1-1.2 1.8M12 16.8h.01"/>')}</button>` : ''}<button class="icon-btn" type="button" data-full hidden aria-label="${t(SHELL.full)}" title="${t(SHELL.full)}" data-on="${t(SHELL.exit)}" data-off="${t(SHELL.full)}">${svg('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>')}</button></div>
 </header>
 <noscript><p class="nojs">${t(SHELL.noJs)}</p></noscript>
 ${o.body}
+${guide}
 <div class="toast" data-toast role="status" aria-live="polite"></div>
 </body>
 </html>`;

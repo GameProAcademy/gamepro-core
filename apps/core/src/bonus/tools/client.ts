@@ -107,6 +107,17 @@ export const BONUS_JS = String.raw`(() => {
       full.title = label;
     });
   }
+  // Explicação do bônus: abre por cima a cada entrada; o botão "?" abre de novo.
+  const guide = document.querySelector('[data-guide]');
+  if (guide) {
+    const show = () => { if (!guide.open) guide.showModal(); };
+    document.querySelector('[data-guide-open]').addEventListener('click', show);
+    // Tocar fora do vidro também fecha.
+    guide.addEventListener('click', (e) => { if (e.target === guide) guide.close(); });
+    // Voltar pelo navegador pode trazer a página pronta da memória: também é uma entrada.
+    window.addEventListener('pageshow', (e) => { if (e.persisted) show(); });
+    show();
+  }
   for (const b of $$('[data-copy]')) b.addEventListener('click', () => copy(b.getAttribute('data-copy')));
 
   // Abas: setas do teclado e a última aba aberta
