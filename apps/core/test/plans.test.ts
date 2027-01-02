@@ -1,6 +1,7 @@
 /** Catálogo interno de planos GamePro, recálculo dos direitos e aviso `entitlements.update` às plataformas. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { TEST_MODE_PASS_PRODUCT, sellablePrices } from '../src/billing/catalog.js';
+import { passState } from '../src/billing/entitlement-events.js';
 import { syncSubscriptionGrants } from '../src/billing/entitlements.js';
 import { setPlanPlatforms, toggleBenefit, updatePlan } from '../src/billing/plans.js';
 import { createClient } from '../src/identity/clients.js';
@@ -20,7 +21,12 @@ async function grants(): Promise<Record<string, string>> {
 
 async function lastEvent(clientId: string) {
   const [ev] = await h.db.query<{
-    data: { gamepro_id: string; version: string; entitlements: { app: string }[] };
+    data: {
+      gamepro_id: string;
+      version: string;
+      entitlements: { app: string }[];
+      pass?: string | null;
+    };
   }>(
     `select data from product_events where client_id = $1 and type = 'entitlements.update'
       order by id desc limit 1`,
@@ -62,8 +68,21 @@ beforeAll(async () => {
     },
     { allowLoopback: true },
   );
+  await createClient(
+    h.db,
+    h.box,
+    {
+      clientId: 'lobby-web',
+      applicationKey: 'lobby',
+      name: 'Lobby',
+      type: 'public',
+      redirectUris: [REDIRECT],
+      postLogoutRedirectUris: [],
+    },
+    { allowLoopback: true },
+  );
   await h.db.query(
-    `update oauth_clients set events_uri = 'http://127.0.0.1:9/events' where client_id in ('cs2pro-web', 'academy-web')`,
+    `update oauth_clients set events_uri = 'http://127.0.0.1:9/events' where client_id in ('cs2pro-web', 'academy-web', 'lobby-web')`,
   );
   userId = await seedUser(h, 'plan@example.com');
   const [plan] = await h.db.query<{ id: string }>(
@@ -114,6 +133,20 @@ afterAll(async () => {
 });
 
 describe('planos GamePro', () => {
+  it('situação do Passe: assinatura, liberação e acesso a um produto só', () => {
+    const right = (app: string, ...sources: string[]) =>
+      ({ app, entitlement: 'all_access', status: 'active', sources, endsAt: null }) as const;
+    expect(passState([right('cs2pro', 'subscription'), right('academy', 'subscription')])).toBe(
+      'subscriber',
+    );
+    expect(passState([right('cs2pro', 'admin'), right('academy', 'admin')])).toBe('subscriber');
+    expect(passState([right('cs2pro', 'legacy_review'), right('academy', 'legacy_review')])).toBe(
+      'access',
+    );
+    expect(passState([right('cs2pro', 'subscription')])).toBeNull();
+    expect(passState([])).toBeNull();
+  });
+
   it('a migração cria o plano "passe" com ID imutável e histórico', async () => {
     expect(planId).toMatch(/^[0-9a-f-]{36}$/);
     const [hist] = await h.db.query<{ action: string }>(
@@ -133,6 +166,10 @@ describe('planos GamePro', () => {
     expect(ev?.entitlements.map((x) => x.app)).toEqual(['cs2pro']);
     expect(ev?.gamepro_id).toMatch(/^[A-Za-z0-9]{6}$/);
     expect(Number(ev?.version)).toBeGreaterThan(0);
+    // O Lobby sabe só que a pessoa assina: nem plano, nem valor, nem fatura.
+    const lobby = await lastEvent('lobby-web');
+    expect(lobby?.pass).toBe('subscriber');
+    expect(Object.keys(lobby ?? {}).sort()).toEqual(['gamepro_id', 'pass', 'version']);
   });
 
   it('tirar uma plataforma do plano revoga só ela, avisa a plataforma com a foto vazia e registra histórico', async () => {
@@ -144,6 +181,7 @@ describe('planos GamePro', () => {
     expect(g['academy:all_access']).toBe('revoked');
     const ev = await lastEvent('academy-web');
     expect(ev?.entitlements).toEqual([]);
+    expect((await lastEvent('lobby-web'))?.pass).toBeNull();
     expect(BigInt(ev?.version ?? '0')).toBeGreaterThan(BigInt(before?.version ?? '0'));
     const [hist] = await h.db.query<{ action: string; detail: { removed: string[] } }>(
       `select action, detail from gamepro_plan_history where plan_id = $1 order by id desc limit 1`,
@@ -161,6 +199,7 @@ describe('planos GamePro', () => {
       subscriptions: 1,
     });
     expect((await grants())['academy:all_access']).toBe('active');
+    expect((await lastEvent('lobby-web'))?.pass).toBe('subscriber');
     expect(await setPlanPlatforms(h.db, planId, ['academy', 'cs2pro'], userId)).toEqual({
       changed: false,
       subscriptions: 0,

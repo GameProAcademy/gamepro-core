@@ -3,6 +3,14 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## O Lobby sabe quem tem o Passe (02/01/2027, pedido do dono)
+
+- `billing/entitlement-events.ts`: toda mudança de direito também avisa o Lobby (`entitlements.update`, client com
+  `application_key = 'lobby'`), só com `{ gamepro_id, version, pass }`. `pass` = `subscriber` (assina, inclusive no teste grátis e na
+  carência, ou é a administração), `access` (liberado sem assinar) ou `null`. Plano, valor e faturas **não** vão para o Lobby.
+- Lá: `subscriber` ganha a medalha e o pacote Lobo Neon; `subscriber` e `access` deixam de ver a indicação do Passe.
+- Migration 0036 enfileira a primeira foto de quem já tem. **Publicar o Lobby antes** (versões antigas ignoram o aviso).
+
 ## Acessos liberados sem o bônus da Academy (02/01/2027, pedido do dono)
 
 - `/account/subscription`: `accessLabels` mostra uma etiqueta por produto. Saiu "GamePro Academy · Conteúdo bônus" (os bônus vivem no
