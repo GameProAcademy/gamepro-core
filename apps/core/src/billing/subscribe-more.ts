@@ -69,7 +69,7 @@ const COPY: Record<Locale, Copy> = {
     faq: [
       [
         'O que são os bônus do anual?',
-        'Ferramentas para usar com o jogo: plano de treino de 30 dias, kit de configuração, calls em 4 idiomas e kit anti-tilt, além de 30 dias de livros digitais no Buks Space. Abrem 7 dias depois do primeiro pagamento confirmado, e avisamos por e-mail.',
+        'Ferramentas para usar com o jogo: plano de treino de 30 dias, kit de configuração, calls em 4 idiomas, kit anti-tilt e diagnóstico de conexão, além de 30 dias de livros digitais no Buks Space. Abrem 7 dias depois do primeiro pagamento confirmado, e avisamos por e-mail.',
       ],
       [
         'Como eu cancelo?',
@@ -124,7 +124,7 @@ const COPY: Record<Locale, Copy> = {
     faq: [
       [
         'O que são os bónus do anual?',
-        'Ferramentas para usar com o jogo: plano de treino de 30 dias, kit de configuração, calls em 4 idiomas e kit anti-tilt, além de 30 dias de livros digitais no Buks Space. Abrem 7 dias depois do primeiro pagamento confirmado, e avisamos por e-mail.',
+        'Ferramentas para usar com o jogo: plano de treino de 30 dias, kit de configuração, calls em 4 idiomas, kit anti-tilt e diagnóstico de ligação, além de 30 dias de livros digitais no Buks Space. Abrem 7 dias depois do primeiro pagamento confirmado, e avisamos por e-mail.',
       ],
       [
         'Como cancelo?',
@@ -183,7 +183,7 @@ const COPY: Record<Locale, Copy> = {
     faq: [
       [
         'What are the yearly bonuses?',
-        'Tools to use alongside the game: a 30-day training plan, a config kit, callouts in 4 languages and an anti-tilt kit, plus 30 days of digital books on Buks Space. They open 7 days after your first confirmed payment, and we email you.',
+        'Tools to use alongside the game: a 30-day training plan, a config kit, callouts in 4 languages, an anti-tilt kit and a connection check, plus 30 days of digital books on Buks Space. They open 7 days after your first confirmed payment, and we email you.',
       ],
       [
         'How do I cancel?',
@@ -242,7 +242,7 @@ const COPY: Record<Locale, Copy> = {
     faq: [
       [
         '¿Qué son los bonos del anual?',
-        'Herramientas para usar con el juego: plan de entrenamiento de 30 días, kit de configuración, calls en 4 idiomas y kit anti-tilt, además de 30 días de libros digitales en Buks Space. Se abren 7 días después del primer pago confirmado y te avisamos por correo.',
+        'Herramientas para usar con el juego: plan de entrenamiento de 30 días, kit de configuración, calls en 4 idiomas, kit anti-tilt y diagnóstico de conexión, además de 30 días de libros digitales en Buks Space. Se abren 7 días después del primer pago confirmado y te avisamos por correo.',
       ],
       [
         '¿Cómo cancelo?',
@@ -301,7 +301,7 @@ const COPY: Record<Locale, Copy> = {
     faq: [
       [
         'Que sont les bonus de l’annuel ?',
-        'Des outils à utiliser avec le jeu : plan d’entraînement de 30 jours, kit de configuration, calls en 4 langues et kit anti-tilt, plus 30 jours de livres numériques sur Buks Space. Ils s’ouvrent 7 jours après le premier paiement confirmé, et nous vous prévenons par e-mail.',
+        'Des outils à utiliser avec le jeu : plan d’entraînement de 30 jours, kit de configuration, calls en 4 langues, kit anti-tilt et diagnostic de connexion, plus 30 jours de livres numériques sur Buks Space. Ils s’ouvrent 7 jours après le premier paiement confirmé, et nous vous prévenons par e-mail.',
       ],
       [
         'Comment résilier ?',

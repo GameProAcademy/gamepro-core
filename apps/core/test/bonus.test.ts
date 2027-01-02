@@ -6,6 +6,8 @@ import { sendBonusNotices } from '../src/bonus/notify.js';
 import { CALLS_TEXTS } from '../src/bonus/tools/calls.js';
 import { BONUS_JS } from '../src/bonus/tools/client.js';
 import { CONFIG_TEXTS } from '../src/bonus/tools/config.js';
+import { NET_LOGIC } from '../src/bonus/tools/net-logic.js';
+import { NET_TEXTS } from '../src/bonus/tools/net.js';
 import { PLAN_TEXTS } from '../src/bonus/tools/plan.js';
 import { GUIDE_TEXTS } from '../src/bonus/tools/guide.js';
 import { SHELL_TEXTS } from '../src/bonus/tools/shared.js';
@@ -158,6 +160,7 @@ it('todo texto tem os 5 idiomas', () => {
     ...CONFIG_TEXTS,
     ...CALLS_TEXTS,
     ...TILT_TEXTS,
+    ...NET_TEXTS,
     ...SHELL_TEXTS,
     ...GUIDE_TEXTS,
   ]) {
@@ -276,7 +279,13 @@ describe('com o anual', () => {
   });
 });
 
-const TOOLS = ['plano-de-treino', 'kit-de-configuracao', 'calls-de-bolso', 'anti-tilt'];
+const TOOLS = [
+  'plano-de-treino',
+  'kit-de-configuracao',
+  'calls-de-bolso',
+  'anti-tilt',
+  'diagnostico-de-conexao',
+];
 
 describe('ferramentas', () => {
   it('toda ferramenta explica o que é, para que serve e como usar, e a página traz isso', async () => {
@@ -291,7 +300,9 @@ describe('ferramentas', () => {
   });
 
   it('a explicação cita abas e botões com o nome que está na tela', () => {
-    const ui = new Set([...PLAN_TEXTS, ...CONFIG_TEXTS, ...CALLS_TEXTS, ...TILT_TEXTS].flat());
+    const ui = new Set(
+      [...PLAN_TEXTS, ...CONFIG_TEXTS, ...CALLS_TEXTS, ...TILT_TEXTS, ...NET_TEXTS].flat(),
+    );
     for (const t of GUIDE_TEXTS)
       for (const s of t)
         for (const m of s.matchAll(/“([^”]+)”|« ([^»]+) »/g)) expect(ui).toContain(m[1] ?? m[2]);
@@ -325,7 +336,67 @@ describe('ferramentas', () => {
     expect(() => new Function(BONUS_JS)).not.toThrow();
   });
 
-  it('mensal e quem ainda espera não abrem nenhuma', async () => {
+  it('só o diagnóstico de conexão pode falar com gamepro.gg', async () => {
+    const b = await login('boss');
+    for (const slug of TOOLS) {
+      const csp = (await b.request(`/account/bonus/${slug}`)).headers.get(
+        'content-security-policy',
+      );
+      const connect = /connect-src ([^;]+)/.exec(csp ?? '')?.[1];
+      expect(connect).toBe(
+        slug === 'diagnostico-de-conexao' ? "'self' https://gamepro.gg" : "'self'",
+      );
+    }
+  });
+
+  it('diagnóstico: resume a medida e separa Wi-Fi, provedor, casa e distância', () => {
+    interface R {
+      ms: number;
+      jit: number;
+      drops: number;
+      edge?: boolean;
+    }
+    const net = new Function(
+      `${NET_LOGIC}; return { sum: netSummary, level: netLevel, find: netFindings };`,
+    )() as {
+      sum: (v: (number | null)[]) => R | null;
+      level: (r: R) => number;
+      find: (r: Record<string, R>, link: string, ping: number) => string[];
+    };
+    const flat = Array.from({ length: 50 }, () => 20);
+    expect(net.sum(flat)).toEqual({ ms: 20, jit: 0, drops: 0 });
+    // Dois atrasos seguidos são uma travada; uma resposta perdida é outra.
+    expect(net.sum([...flat, 300, 280, ...flat, null, ...flat])).toEqual({
+      ms: 20,
+      jit: 0,
+      drops: 2,
+    });
+    expect(net.sum([20, null, null, null])).toBeNull();
+    expect(net.sum([])).toBeNull();
+
+    const good: R = { ms: 20, jit: 2, drops: 0, edge: true };
+    const mid: R = { ms: 25, jit: 12, drops: 1, edge: true };
+    const bad: R = { ms: 30, jit: 9, drops: 6, edge: true };
+    expect([good, mid, bad].map(net.level)).toEqual([0, 1, 2]);
+    expect(net.find({}, 'wifi', 0)).toEqual([]);
+    expect(net.find({ 'wifi.alone': bad }, 'wifi', 0)).toEqual(['needCable']);
+    expect(net.find({ 'wifi.alone': bad, 'cable.alone': good }, 'wifi', 0)).toEqual(['wifi']);
+    expect(net.find({ 'wifi.alone': bad, 'cable.alone': bad }, 'wifi', 0)).toEqual(['isp']);
+    expect(net.find({ 'wifi.alone': bad, 'cable.alone': mid }, 'wifi', 0)).toEqual(['wifi', 'isp']);
+    expect(net.find({ 'cable.alone': mid }, 'cable', 0)).toEqual(['isp']);
+    expect(net.find({ 'cable.alone': good }, 'cable', 0)).toEqual(['needBusy']);
+    expect(net.find({ 'cable.alone': good, 'cable.busy': good }, 'cable', 0)).toEqual(['fine']);
+    expect(
+      net.find({ 'cable.alone': good, 'cable.busy': { ...good, ms: 90 } }, 'cable', 0),
+    ).toEqual(['house']);
+    expect(net.find({ 'cable.alone': good, 'cable.busy': good }, 'cable', 140)).toEqual(['far']);
+    // Medida que não foi até o ponto mais próximo não serve para falar de distância.
+    expect(net.find({ 'cable.alone': { ...good, edge: false } }, 'cable', 140)).toEqual([
+      'needBusy',
+    ]);
+  });
+
+  it('mensal e quem ainda espera não abrem nenh', async () => {
     const m = await login('monthly');
     for (const slug of TOOLS)
       expect(location(await m.request(`/account/bonus/${slug}`))).toContain('/account/bonus?');

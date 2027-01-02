@@ -11,6 +11,7 @@ import { pick, type T5 } from './t5.js';
 import { callsBody } from './tools/calls.js';
 import { configBody } from './tools/config.js';
 import { GUIDES, type Guide } from './tools/guide.js';
+import { EDGE_ORIGIN, netBody } from './tools/net.js';
 import { planBody } from './tools/plan.js';
 import { tiltBody } from './tools/tilt.js';
 
@@ -33,13 +34,15 @@ export interface Bonus {
   url?: string;
   /** Conteúdo da página do bônus, em HTML já escapado. Só é gerado para quem já pode abrir. */
   body?: (l: Locale) => string;
+  /** Endereço de fora que a ferramenta consulta pelo navegador: entra na CSP só desta página. */
+  connect?: string;
   /** Explicação que abre por cima da ferramenta a cada entrada. Obrigatória em todo bônus com `body`. */
   guide?: Guide;
 }
 
 /** Todos abrem juntos: 7 dias depois do primeiro pagamento confirmado (14 dias desde a assinatura com teste grátis). */
 const WAIT_DAYS = 7;
-/** Publicação dos quatro bônus. O Buks Space usa a mesma data, para sair tudo num aviso só. */
+/** Publicação das ferramentas. O Buks Space usa a mesma data, para sair tudo num aviso só. */
 const SINCE = '2027-01-02T09:00:00Z';
 
 export const BONUSES: Bonus[] = [
@@ -124,6 +127,29 @@ export const BONUSES: Bonus[] = [
     since: SINCE,
     body: tiltBody,
     guide: GUIDES.tilt,
+  },
+  {
+    slug: 'diagnostico-de-conexao',
+    icon: 'link',
+    title: [
+      'Diagnóstico de conexão',
+      'Diagnóstico de ligação',
+      'Connection check',
+      'Diagnóstico de conexión',
+      'Diagnostic de connexion',
+    ],
+    short: [
+      'Três testes de 30 segundos mostram se o lag vem do Wi-Fi, do provedor, da casa usando a internet ou da distância do servidor, e como corrigir.',
+      'Três testes de 30 segundos mostram se o lag vem do Wi-Fi, da operadora, da casa a usar a internet ou da distância do servidor, e como corrigir.',
+      'Three 30-second tests show whether lag comes from Wi-Fi, your provider, the rest of the house or server distance, and how to fix it.',
+      'Tres pruebas de 30 segundos muestran si el lag viene del Wi-Fi, del proveedor, de la casa usando internet o de la distancia al servidor, y cómo corregirlo.',
+      'Trois tests de 30 secondes montrent si le lag vient du Wi-Fi, du fournisseur, du reste de la maison ou de la distance du serveur, et comment y remédier.',
+    ],
+    waitDays: WAIT_DAYS,
+    since: SINCE,
+    body: netBody,
+    connect: EDGE_ORIGIN,
+    guide: GUIDES.net,
   },
   {
     slug: 'buks-space',

@@ -2,6 +2,8 @@
  * JavaScript das ferramentas dos bônus (/assets/bonus.js). Não traz conteúdo: textos e frases vêm no `data-t` da página,
  * que só sai do servidor para quem já pode abrir o bônus. O que a pessoa preenche fica no `localStorage`.
  */
+import { NET_LOGIC } from './net-logic.js';
+
 export const BONUS_JS = String.raw`(() => {
   'use strict';
   const root = document.querySelector('[data-tool]');
@@ -152,6 +154,7 @@ export const BONUS_JS = String.raw`(() => {
     if (t) openTab(t);
   }
 
+${NET_LOGIC}
   const tools = {
     plan() {
       let s = load();
@@ -607,6 +610,217 @@ export const BONUS_JS = String.raw`(() => {
         });
       verdict();
       draw();
+    },
+    net() {
+      const s = load();
+      s.r = s.r || {};
+      const COUNT = 150;
+      const GAP = 200;
+      const LATE = 2000;
+      const level = (r) => ui['l' + netLevel(r)];
+      const nf = (n) => n.toLocaleString(T.locale, { maximumFractionDigits: 1 });
+      const numbers = (r) => [[ui.ms, nf(r.ms) + ' ms'], [ui.jit, nf(r.jit) + ' ms'], [ui.drops, nf(r.drops)]];
+      if (s.link) setRadio('link', s.link);
+      const link = () => radio('link');
+      /** Testes da ligação escolhida. O resultado no cabo vale para as duas. */
+      const list = () => (link() === 'cable'
+        ? [['cable.alone', ui.nameAlone, ui.howAlone], ['cable.busy', ui.nameBusy, ui.howBusy]]
+        : [['wifi.alone', ui.nameAlone, ui.howAlone], ['cable.alone', ui.nameCable, ui.howCable], ['wifi.busy', ui.nameBusy, ui.howBusy]]);
+      const firstOpen = () => Math.max(0, list().findIndex((x) => !s.r[x[0]]));
+      let cur = firstOpen();
+      let shown = '';
+      let run = null;
+      const go = $('[data-go]');
+      const again = $('[data-again]');
+      const ring = $('.net-stage .ring');
+      const live = $('[data-live]');
+      const how = $('[data-how]');
+      const bars = $('[data-bars]');
+
+      const probe = async (url) => {
+        const c = new AbortController();
+        const k = setTimeout(() => c.abort(), LATE);
+        const t = performance.now();
+        try {
+          const r = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: c.signal });
+          return r.ok ? performance.now() - t : null;
+        } catch (e) { return null; } finally { clearTimeout(k); }
+      };
+      /** Abre a ligação antes de medir e confirma quem responde. */
+      const target = async () => {
+        for (const url of [T.edge, '/health']) {
+          let ok = 0;
+          for (let i = 0; i < 3; i++) if ((await probe(url)) !== null) ok++;
+          if (ok > 1) return url;
+        }
+        return null;
+      };
+
+      const steps = () => {
+        $('[data-steps]').replaceChildren(...list().map(([key, name], i) => {
+          const li = el('li');
+          const b = el('button', i === cur ? 'is-now' : '');
+          const r = s.r[key];
+          if (i === cur) b.setAttribute('aria-current', 'step');
+          b.append(el('strong', '', (i + 1) + '. ' + name), el('span', r ? 'is-l' + netLevel(r) : 'is-todo', r ? level(r) : ui.todo));
+          b.addEventListener('click', () => { stop(); cur = i; stage(); });
+          li.append(b);
+          return li;
+        }));
+      };
+      const stage = (message) => {
+        const [key, , text] = list()[cur];
+        const r = s.r[key];
+        steps();
+        if (shown !== key || message) bars.replaceChildren();
+        shown = key;
+        ring.className = 'ring' + (r ? ' is-l' + netLevel(r) : '');
+        pct(ring, r ? 100 : 0);
+        live.textContent = r ? level(r) : '30';
+        live.classList.toggle('is-word', !!r);
+        $('[data-live-sub]').textContent = r ? '' : ui.sec;
+        how.textContent = message || (r ? numbers(r).map((x) => x.join(': ')).join(' · ') : text);
+        const left = list().findIndex((x) => !s.r[x[0]]);
+        go.textContent = !r || message ? ui.start : left < 0 ? ui.see : ui.next;
+        go.classList.remove('ghost');
+        again.hidden = !r || !!message;
+        findings();
+      };
+      const stop = () => {
+        if (!run) return;
+        clearInterval(run.h);
+        run = null;
+        awake(false);
+      };
+      const start = async () => {
+        const me = { h: 0 };
+        const key = list()[cur][0];
+        const v = [];
+        const waiting = [];
+        run = me;
+        awake(true);
+        ring.className = 'ring';
+        pct(ring, 0);
+        live.textContent = '…';
+        live.classList.remove('is-word');
+        $('[data-live-sub]').textContent = '';
+        how.textContent = ui.running;
+        go.textContent = ui.stop;
+        go.classList.add('ghost');
+        again.hidden = true;
+        bars.replaceChildren();
+        const url = await target();
+        if (run !== me) return;
+        if (!url) { stop(); stage(ui.failed); return; }
+        $('[data-live-sub]').textContent = 'ms';
+        const shoot = () => {
+          const i = v.length;
+          v.push(null);
+          const bar = el('i');
+          bars.append(bar);
+          waiting.push(probe(url).then((ms) => {
+            v[i] = ms;
+            if (run !== me) return;
+            if (ms !== null) live.textContent = String(Math.round(ms));
+            const ok = v.filter((x) => x !== null).sort((a, b) => a - b);
+            const med = ok[Math.floor(ok.length / 2)] || 0;
+            bar.classList.toggle('is-late', ms === null || ms > med + 50);
+            bar.style.setProperty('--h', String(ms === null ? 100 : Math.max(6, Math.min(100, 6 + (ms - ok[0]) / 1.5))));
+          }));
+          pct(ring, (v.length / COUNT) * 100);
+          if (v.length >= COUNT) { clearInterval(me.h); finish(); }
+        };
+        const finish = async () => {
+          await Promise.all(waiting);
+          if (run !== me) return;
+          stop();
+          const r = netSummary(v);
+          if (!r) { stage(ui.failed); return; }
+          const old = s.r[key];
+          s.r[key] = Object.assign(r, { at: Date.now(), edge: url === T.edge, old: old ? { ms: old.ms, jit: old.jit, drops: old.drops } : undefined });
+          save(s);
+          beep();
+          stage();
+        };
+        me.h = setInterval(shoot, GAP);
+      };
+
+      const showTab = (k) => { openTab(document.getElementById('tab-' + k)); window.scrollTo({ top: 0 }); };
+      const findings = () => {
+        const found = netFindings(s.r, link(), Number(s.ping) || 0);
+        $('[data-found]').replaceChildren(...(found.length ? found.map((k) => {
+          const f = T.findings[k];
+          const box = el('section', 'found is-' + k);
+          box.append(el('h3', '', f.title), el('p', '', f.text));
+          if (f.fixes.length) {
+            const ol = el('ol', 'how');
+            ol.append(...f.fixes.map((x) => el('li', '', x)));
+            box.append(ol);
+          } else {
+            const b = el('button', 'btn', ui.next);
+            b.addEventListener('click', () => {
+              cur = list().findIndex((x) => x[0] === (k === 'needCable' ? 'cable.alone' : link() + '.busy'));
+              stage();
+              showTab('test');
+            });
+            box.append(b);
+          }
+          return box;
+        }) : [el('p', 'lead', ui.noDiag)]));
+        $('[data-results]').replaceChildren(...list().filter((x) => s.r[x[0]]).map(([key, name]) => {
+          const r = s.r[key];
+          const row = el('section', 'net-row');
+          const head = el('h3', '', name);
+          head.append(el('span', 'is-l' + netLevel(r), level(r)));
+          const dl = el('dl');
+          const was = r.old ? numbers(r.old) : null;
+          numbers(r).forEach(([k, x], i) => {
+            const d = el('div');
+            d.append(el('dt', '', k), el('dd', '', x));
+            if (was) d.append(el('dd', 'was', ui.before + ': ' + was[i][1]));
+            dl.append(d);
+          });
+          row.append(head, dl);
+          return row;
+        }));
+        const c = s.r['cable.alone'];
+        const bad = !!c && netLevel(c) > 0;
+        $('[data-isp-lead]').textContent = !c ? ui.ispEmpty : bad ? ui.ispLead : ui.ispFine;
+        $('[data-isp]').hidden = !bad;
+        if (bad) {
+          $('[data-isp-text]').textContent = fill(ui.ispText, {
+            date: new Date(c.at).toLocaleString(T.locale, { dateStyle: 'long', timeStyle: 'short' }),
+            ms: nf(c.ms), jit: nf(c.jit), drops: nf(c.drops),
+          });
+        }
+      };
+
+      go.addEventListener('click', () => {
+        if (run) { stop(); stage(); return; }
+        if (go.textContent === ui.start) { start(); return; }
+        const left = list().findIndex((x) => !s.r[x[0]]);
+        if (left < 0) { showTab('diag'); return; }
+        cur = left;
+        stage();
+      });
+      again.addEventListener('click', start);
+      // Aba escondida: o navegador atrasa o relógio e a medida sairia errada.
+      document.addEventListener('visibilitychange', () => { if (document.hidden && run) { stop(); stage(ui.hidden); } });
+      for (const t of tabs) t.addEventListener('click', () => { if (run && t.id !== 'tab-test') { stop(); stage(); } });
+      for (const r of $$('input[name=link]')) r.addEventListener('change', () => { stop(); s.link = link(); save(s); cur = firstOpen(); stage(); });
+      const ping = $('#bt-ping');
+      if (s.ping) ping.value = s.ping;
+      ping.addEventListener('input', () => { s.ping = ping.value; save(s); findings(); });
+      const copyBtn = $('[data-isp-copy]');
+      copyBtn.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText($('[data-isp-text]').textContent); toast(T.shell.copied); } catch (e) { /* sem permissão para copiar */ }
+      });
+      const game = $$('[data-game]');
+      for (const c of game) {
+        c.checked = (s.game || []).includes(c.getAttribute('data-game'));
+        c.addEventListener('change', () => { s.game = game.filter((x) => x.checked).map((x) => x.getAttribute('data-game')); save(s); });
+      }
+      stage();
     },
   };
   tools[id]();

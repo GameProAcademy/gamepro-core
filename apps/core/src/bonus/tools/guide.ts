@@ -195,6 +195,52 @@ export const GUIDES = {
       ],
     ],
   },
+  net: {
+    what: [
+      'Três testes de 30 segundos que medem se a sua internet é estável o bastante para jogar e mostram onde está a falha.',
+      'Três testes de 30 segundos que medem se a sua internet é estável o suficiente para jogar e mostram onde está a falha.',
+      'Three 30-second tests that check whether your internet is steady enough to play on, and show where it breaks down.',
+      'Tres pruebas de 30 segundos que miden si tu internet es estable para jugar y muestran dónde está la falla.',
+      'Trois tests de 30 secondes qui vérifient si votre connexion est assez stable pour jouer et montrent où ça coince.',
+    ],
+    why: [
+      'Para descobrir se o lag vem do Wi-Fi, do provedor, da casa usando a internet ou da distância do servidor, antes de gastar dinheiro tentando resolver.',
+      'Para descobrir se o lag vem do Wi-Fi, da operadora, da casa a usar a internet ou da distância do servidor, antes de gastar dinheiro a tentar resolver.',
+      'To find out if lag comes from Wi-Fi, your provider, the rest of the house or server distance, before you spend money trying to fix it.',
+      'Para descubrir si el lag viene del Wi-Fi, del proveedor, de la casa usando internet o de la distancia al servidor, antes de gastar dinero en resolverlo.',
+      'Pour savoir si le lag vient du Wi-Fi, du fournisseur, du reste de la maison ou de la distance du serveur, avant de dépenser de l’argent.',
+    ],
+    steps: [
+      [
+        'Feche o jogo e abra esta página no aparelho em que você joga. Diga se ele usa Wi-Fi ou cabo.',
+        'Feche o jogo e abra esta página no aparelho em que joga. Diga se usa Wi-Fi ou cabo.',
+        'Close the game and open this page on the device you play on. Say whether it uses Wi-Fi or cable.',
+        'Cierra el juego y abre esta página en el equipo con el que juegas. Indica si usa Wi-Fi o cable.',
+        'Fermez le jeu et ouvrez cette page sur l’appareil avec lequel vous jouez. Indiquez s’il utilise le Wi-Fi ou le câble.',
+      ],
+      [
+        'Em “Testar”, siga a instrução de cada teste e toque em “Medir por 30 segundos”.',
+        'Em “Testar”, siga a instrução de cada teste e toque em “Medir durante 30 segundos”.',
+        'In “Test”, follow the instruction for each test and tap “Measure for 30 seconds”.',
+        'En “Probar”, sigue la instrucción de cada prueba y toca “Medir durante 30 segundos”.',
+        'Dans « Tester », suivez la consigne de chaque test et touchez « Mesurer pendant 30 secondes ».',
+      ],
+      [
+        'Abra “Diagnóstico” para ver a causa provável e o que fazer, na ordem. Depois de cada correção, meça de novo e compare.',
+        'Abra “Diagnóstico” para ver a causa provável e o que fazer, por ordem. Depois de cada correção, meça de novo e compare.',
+        'Open “Diagnosis” to see the likely cause and what to do, in order. After each fix, measure again and compare.',
+        'Abre “Diagnóstico” para ver la causa probable y qué hacer, en orden. Después de cada corrección, mide otra vez y compara.',
+        'Ouvrez « Diagnostic » pour voir la cause probable et quoi faire, dans l’ordre. Après chaque correction, mesurez à nouveau et comparez.',
+      ],
+      [
+        'Veja em “No CS2” os ajustes do jogo. Se a falha for da linha, copie em “Provedor” a mensagem pronta para o suporte.',
+        'Veja em “No CS2” as definições do jogo. Se a falha for da linha, copie em “Operadora” a mensagem pronta para o apoio.',
+        'Check “In CS2” for the game settings. If the line is at fault, copy the ready support message from “Provider”.',
+        'Mira en “En CS2” los ajustes del juego. Si la falla es de la línea, copia en “Proveedor” el mensaje listo para el soporte.',
+        'Voyez dans « Dans CS2 » les réglages du jeu. Si la ligne est en cause, copiez dans « Fournisseur » le message prêt pour l’assistance.',
+      ],
+    ],
+  },
 } satisfies Record<string, Guide>;
 
 export const GUIDE_TEXTS: T5[] = Object.values(GUIDES).flatMap((g) => [g.what, g.why, ...g.steps]);
