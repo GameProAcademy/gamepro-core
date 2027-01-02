@@ -2,6 +2,13 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BONUSES, UI, type Bonus } from '../src/bonus/content.js';
+import { sendBonusNotices } from '../src/bonus/notify.js';
+import { CALLS_TEXTS } from '../src/bonus/tools/calls.js';
+import { BONUS_JS } from '../src/bonus/tools/client.js';
+import { CONFIG_TEXTS } from '../src/bonus/tools/config.js';
+import { PLAN_TEXTS } from '../src/bonus/tools/plan.js';
+import { TILT_TEXTS } from '../src/bonus/tools/tilt.js';
+import { nextDueAt } from '../src/jobs.js';
 import { resetPaymentModeCache } from '../src/billing/payment-mode.js';
 import { grantRole } from '../src/billing/rbac.js';
 import type { Params, StripeApi, StripeObject } from '../src/billing/stripe-api.js';
@@ -142,7 +149,14 @@ async function withSample(fn: () => Promise<void>) {
 }
 
 it('todo texto tem os 5 idiomas', () => {
-  for (const t of [...Object.values(UI), ...BONUSES.flatMap((b) => [b.title, b.short])]) {
+  for (const t of [
+    ...Object.values(UI),
+    ...BONUSES.flatMap((b) => [b.title, b.short]),
+    ...PLAN_TEXTS,
+    ...CONFIG_TEXTS,
+    ...CALLS_TEXTS,
+    ...TILT_TEXTS,
+  ]) {
     expect(t).toHaveLength(5);
     expect(t.every((x) => x.trim().length > 0)).toBe(true);
   }
@@ -255,6 +269,90 @@ describe('com o anual', () => {
 
   it('conta admin também abre', async () => {
     expect(await text(await login('boss'), '/account/bonus')).toContain('data-bonus="open"');
+  });
+});
+
+const TOOLS = ['plano-de-treino', 'kit-de-configuracao', 'calls-de-bolso', 'anti-tilt'];
+
+describe('ferramentas', () => {
+  it('abrem nos 5 idiomas, sem script nem estilo inline, com o JavaScript do próprio domínio', async () => {
+    const b = await login('boss');
+    for (const slug of TOOLS)
+      for (const l of LOCALES) {
+        const html = await text(b, `/account/bonus/${slug}?lang=${l}`);
+        expect(html).toContain('data-tool="');
+        expect(html).toMatch(/<script src="\/assets\/bonus\.js\?v=[0-9a-f]{12}" defer>/);
+        expect(html).not.toMatch(/ style="/);
+        const data = /data-t="([^"]*)"/.exec(html)?.[1] ?? '';
+        expect(() => {
+          JSON.parse(
+            data.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&'),
+          );
+        }).not.toThrow();
+      }
+    const js = await b.request('/assets/bonus.js');
+    expect(js.headers.get('content-type')).toContain('text/javascript');
+    expect(await js.text()).toBe(BONUS_JS);
+    expect(() => new Function(BONUS_JS)).not.toThrow();
+  });
+
+  it('mensal e quem ainda espera não abrem nenhuma', async () => {
+    const m = await login('monthly');
+    for (const slug of TOOLS)
+      expect(location(await m.request(`/account/bonus/${slug}`))).toContain('/account/bonus?');
+  });
+});
+
+describe('e-mail quando o bônus abre', () => {
+  const NOW = new Date('2031-06-20T12:00:00Z');
+  const mails = (k: string) =>
+    h.db.query<{ subject: string; text_body: string; locale: string }>(
+      `select subject, text_body, locale from email_outbox where user_id = $1 and template = 'bonus_open' order by created_at`,
+      [id(k)],
+    );
+  const ctx = () => ({
+    issuer: h.base,
+    mail: { transport: 'outbox' as const },
+    legacyCustomerEmails: false,
+  });
+
+  it('não sai antes da hora, nem para mensal, admin ou quem ainda não pagou', async () => {
+    ids.fresh = await seedUser(h, 'bn-fresh@example.com');
+    await subscribe('fresh', 'year');
+    await invoice('sub_bnfresh', 'f1', 19990, 6, 'subscription_cycle');
+    await sendBonusNotices(h.db, ctx());
+    for (const k of ['fresh', 'monthly', 'boss']) expect(await mails(k)).toHaveLength(0);
+    // O banco é acordado na hora certa: daqui a um dia.
+    const due = await nextDueAt(h.db, true);
+    expect(due?.getTime()).toBeGreaterThan(Date.now());
+    expect(due?.getTime()).toBeLessThanOrEqual(Date.now() + 86_400_000 + 5_000);
+  });
+
+  it('um e-mail só com todos os que abriram juntos, uma vez, no idioma da pessoa', async () => {
+    await h.db.query(`update user_profiles set preferred_locale = 'fr' where user_id = $1`, [
+      id('fresh'),
+    ]);
+    await h.db.query(
+      `update billing_invoices set last_event_created = last_event_created - 2 * 86400 where stripe_invoice_id = 'in_bnf1'`,
+    );
+    await sendBonusNotices(h.db, ctx());
+    const [m, ...rest] = await mails('fresh');
+    expect(rest).toHaveLength(0);
+    expect(m?.locale).toBe('fr');
+    for (const b of BONUSES) expect(m?.text_body).toContain(b.title[4]);
+    expect(m?.text_body).toContain(`${h.base}/account/bonus?lang=fr`);
+    expect(await sendBonusNotices(h.db, ctx())).toBe(0);
+    expect(await mails('fresh')).toHaveLength(1);
+  });
+
+  it('bônus novo depois: avisa só dele', async () => {
+    await withSample(async () => {
+      await sendBonusNotices(h.db, ctx(), NOW);
+    });
+    const all = await mails('fresh');
+    expect(all).toHaveLength(2);
+    expect(all[1]?.text_body).toContain('Bonus A');
+    expect(all[1]?.text_body).not.toContain('Buks');
   });
 });
 

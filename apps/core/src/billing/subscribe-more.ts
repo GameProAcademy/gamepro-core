@@ -68,6 +68,10 @@ const COPY: Record<Locale, Copy> = {
     ],
     faq: [
       [
+        'O que são os bônus do anual?',
+        'Ferramentas para usar com o jogo: plano de treino de 30 dias, kit de configuração, calls em 4 idiomas e kit anti-tilt, além de 30 dias de livros digitais no Buks Space. Abrem 7 dias depois do primeiro pagamento confirmado, e avisamos por e-mail.',
+      ],
+      [
         'Como eu cancelo?',
         'Entre em id.gamepro.gg, abra “Minha assinatura” e cancele por lá, sem falar com ninguém. O acesso continua até o fim do período.',
       ],
@@ -118,6 +122,10 @@ const COPY: Record<Locale, Copy> = {
       'No momento da subscrição e depois a cada mês ou ano, conforme o plano escolhido.',
     ],
     faq: [
+      [
+        'O que são os bónus do anual?',
+        'Ferramentas para usar com o jogo: plano de treino de 30 dias, kit de configuração, calls em 4 idiomas e kit anti-tilt, além de 30 dias de livros digitais no Buks Space. Abrem 7 dias depois do primeiro pagamento confirmado, e avisamos por e-mail.',
+      ],
       [
         'Como cancelo?',
         'Entre em id.gamepro.gg, abra “A minha subscrição” e cancele aí, sem falar com ninguém. O acesso continua até ao fim do período.',
@@ -174,6 +182,10 @@ const COPY: Record<Locale, Copy> = {
     ],
     faq: [
       [
+        'What are the yearly bonuses?',
+        'Tools to use alongside the game: a 30-day training plan, a config kit, callouts in 4 languages and an anti-tilt kit, plus 30 days of digital books on Buks Space. They open 7 days after your first confirmed payment, and we email you.',
+      ],
+      [
         'How do I cancel?',
         'Go to id.gamepro.gg, open “My subscription” and cancel there, no need to talk to anyone. Access continues until the end of the period.',
       ],
@@ -229,6 +241,10 @@ const COPY: Record<Locale, Copy> = {
     ],
     faq: [
       [
+        '¿Qué son los bonos del anual?',
+        'Herramientas para usar con el juego: plan de entrenamiento de 30 días, kit de configuración, calls en 4 idiomas y kit anti-tilt, además de 30 días de libros digitales en Buks Space. Se abren 7 días después del primer pago confirmado y te avisamos por correo.',
+      ],
+      [
         '¿Cómo cancelo?',
         'Entra en id.gamepro.gg, abre “Mi suscripción” y cancela ahí, sin hablar con nadie. El acceso sigue hasta el final del período.',
       ],
@@ -283,6 +299,10 @@ const COPY: Record<Locale, Copy> = {
       'À l’abonnement, puis chaque mois ou chaque année selon la formule choisie.',
     ],
     faq: [
+      [
+        'Que sont les bonus de l’annuel ?',
+        'Des outils à utiliser avec le jeu : plan d’entraînement de 30 jours, kit de configuration, calls en 4 langues et kit anti-tilt, plus 30 jours de livres numériques sur Buks Space. Ils s’ouvrent 7 jours après le premier paiement confirmé, et nous vous prévenons par e-mail.',
+      ],
       [
         'Comment résilier ?',
         'Allez sur id.gamepro.gg, ouvrez « Mon abonnement » et résiliez vous-même, sans parler à personne. L’accès continue jusqu’à la fin de la période.',

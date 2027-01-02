@@ -209,7 +209,7 @@ describe('teste grátis de 7 dias', () => {
       const more = html.slice(html.indexOf('data-subscribe-more'));
       expect(more.match(/class="pp-shot"/g)).toHaveLength(3);
       expect(more.match(/class="pp-voice"/g)).toHaveLength(3);
-      expect(more.match(/class="pp-q"/g)).toHaveLength(6);
+      expect(more.match(/class="pp-q"/g)).toHaveLength(7);
       const images = [...more.matchAll(/src="(\/assets\/product\/[^"]+)"/g)].map((m) => m[1] ?? '');
       expect(images).toHaveLength(6);
       for (const src of images) {

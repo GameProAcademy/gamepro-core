@@ -3,6 +3,17 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Ferramentas nos bônus e aviso por e-mail (02/01/2027, pedido do dono)
+
+- Quatro bônus novos em `/account/bonus`, nos 5 idiomas, todos com `waitDays: 7`: `plano-de-treino`, `kit-de-configuracao`,
+  `calls-de-bolso` e `anti-tilt` (`src/bonus/tools/`). O texto sai do servidor só para quem já pode abrir; o JavaScript é
+  `/assets/bonus.js` (sem conteúdo, sem inline). O que a pessoa preenche fica só no `localStorage` dela: nada no banco.
+- **E-mail `bonus_open`** (`bonus/notify.ts`, migration 0035 `bonus_notices`): sai quando o bônus abre, um só para os que abrem
+  juntos, uma vez por bônus. Mesma regra da página (`bonusAccess`). Admin e liberação manual não recebem. Bônus novo acrescentado
+  em `BONUSES` avisa sozinho quem já passou do prazo: ao publicar, os anuais antigos recebem um e-mail com a lista.
+- `/subscribe`: o item do anual diz quais são os bônus, e há uma dúvida nova explicando o prazo (7 dúvidas).
+- Para manter: conjunto de mapas do Premier em `tools/plan.ts` (`MAPS`) e comandos do treino em `tools/config.ts` (`PRACTICE_CFG`).
+
 ## Membros com pagamento e acesso (01/01/2027, pedido do dono, 18:27 BRT)
 
 ## Lobby ligado para todas as contas (01/01/2027, 22:08 UTC, aprovação do dono às 19:08 BRT)

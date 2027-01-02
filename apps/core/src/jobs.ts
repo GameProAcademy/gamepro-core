@@ -13,6 +13,7 @@ import { sendGaConversions, type GaClient } from './billing/ga4.js';
 import { reconcileSubscriptions } from './billing/reconcile.js';
 import { expireTimedGrants } from './billing/reviews.js';
 import type { StripeApi } from './billing/stripe-api.js';
+import { bonusNoticesDue, sendBonusNotices } from './bonus/notify.js';
 import type { Db } from './db/db.js';
 import { INVITES_DUE, sendLobbyWelcomes, sendPassInvites } from './billing/lobby-mail.js';
 import { provisionEntitledUsers, provisionFreeProducts } from './identity/platform-accounts.js';
@@ -66,6 +67,7 @@ export async function nextDueAt(db: Db, mail: boolean, justMissed = 0): Promise<
        union all select next_attempt_at from product_events where status = 'pending'
        union all select next_attempt_at from email_outbox where status = 'pending' and $1::boolean
        union all select due from (${INVITES_DUE}) i where $1::boolean
+       union all select due from (${bonusNoticesDue()}) b where $1::boolean
        union all select unnest(array[grace_until, grace_until - interval '1 day',
                                      past_due_since + make_interval(days => $2::int)])
          from billing_subscriptions where access_status = 'grace'
@@ -133,7 +135,10 @@ export function startJobs(o: JobOptions, every = JOB_INTERVALS): () => void {
       const created = (await provisionEntitledUsers(db)) + (await provisionFreeProducts(db));
       const delivered = await o.deliverPlatformEvents();
       if (!sender) return created + delivered;
-      const mails = (await sendLobbyWelcomes(db, o.ctx)) + (await sendPassInvites(db, o.ctx));
+      const mails =
+        (await sendLobbyWelcomes(db, o.ctx)) +
+        (await sendPassInvites(db, o.ctx)) +
+        (await sendBonusNotices(db, o.ctx));
       return created + delivered + mails;
     },
     'platform events',
