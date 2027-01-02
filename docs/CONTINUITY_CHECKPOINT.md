@@ -8,9 +8,9 @@
 - Quatro bônus novos em `/account/bonus`, nos 5 idiomas, todos com `waitDays: 7`: `plano-de-treino`, `kit-de-configuracao`,
   `calls-de-bolso` e `anti-tilt` (`src/bonus/tools/`). O texto sai do servidor só para quem já pode abrir; o JavaScript é
   `/assets/bonus.js` (sem conteúdo, sem inline). O que a pessoa preenche fica só no `localStorage` dela: nada no banco.
-- **E-mail `bonus_open`** (`bonus/notify.ts`, migration 0035 `bonus_notices`): sai quando o bônus abre, um só para os que abrem
-  juntos, uma vez por bônus. Mesma regra da página (`bonusAccess`). Admin e liberação manual não recebem. Bônus novo acrescentado
-  em `BONUSES` avisa sozinho quem já passou do prazo: ao publicar, os anuais antigos recebem um e-mail com a lista.
+- **E-mail `bonus_open`** (`bonus/notify.ts`, migration 0035 `bonus_notices`): sai **1 dia depois** que o bônus abre, um só para os
+  que abrem juntos, uma vez por bônus. Mesma regra da página (`bonusAccess`). Admin e liberação manual não recebem. Bônus novo em
+  `BONUSES` leva `since` (data da publicação): quem já passou do prazo é avisado 1 dia depois dela.
 - `/subscribe`: o item do anual diz quais são os bônus, e há uma dúvida nova explicando o prazo (7 dúvidas).
 - Para manter: conjunto de mapas do Premier em `tools/plan.ts` (`MAPS`) e comandos do treino em `tools/config.ts` (`PRACTICE_CFG`).
 

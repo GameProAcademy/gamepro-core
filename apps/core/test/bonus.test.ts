@@ -303,8 +303,9 @@ describe('ferramentas', () => {
   });
 });
 
-describe('e-mail quando o bônus abre', () => {
-  const NOW = new Date('2031-06-20T12:00:00Z');
+describe('e-mail 1 dia depois que o bônus abre', () => {
+  const DAY = 86_400_000;
+  const SINCE = Date.parse('2027-01-02T09:00:00Z');
   const mails = (k: string) =>
     h.db.query<{ subject: string; text_body: string; locale: string }>(
       `select subject, text_body, locale from email_outbox where user_id = $1 and template = 'bonus_open' order by created_at`,
@@ -315,44 +316,64 @@ describe('e-mail quando o bônus abre', () => {
     mail: { transport: 'outbox' as const },
     legacyCustomerEmails: false,
   });
+  /** Primeiro pagamento, em milissegundos. */
+  const paidAt = (ms: number) =>
+    h.db.query(
+      `update billing_invoices set last_event_created = $1 where stripe_invoice_id = 'in_bnf1'`,
+      [Math.floor(ms / 1000)],
+    );
 
-  it('não sai antes da hora, nem para mensal, admin ou quem ainda não pagou', async () => {
-    ids.fresh = await seedUser(h, 'bn-fresh@example.com');
-    await subscribe('fresh', 'year');
-    await invoice('sub_bnfresh', 'f1', 19990, 6, 'subscription_cycle');
-    await sendBonusNotices(h.db, ctx());
-    for (const k of ['fresh', 'monthly', 'boss']) expect(await mails(k)).toHaveLength(0);
-    // O banco é acordado na hora certa: daqui a um dia.
-    const due = await nextDueAt(h.db, true);
-    expect(due?.getTime()).toBeGreaterThan(Date.now());
-    expect(due?.getTime()).toBeLessThanOrEqual(Date.now() + 86_400_000 + 5_000);
+  it('todo bônus diz desde quando existe', () => {
+    for (const b of BONUSES) expect(Date.parse(b.since ?? '')).toBe(SINCE);
   });
 
-  it('um e-mail só com todos os que abriram juntos, uma vez, no idioma da pessoa', async () => {
+  it('o bônus abre no 7º dia, mas o aviso espera o 8º; mensal e admin não recebem', async () => {
+    ids.fresh = await seedUser(h, 'bn-fresh@example.com');
+    await subscribe('fresh', 'year');
+    await invoice('sub_bnfresh', 'f1', 19990, 0, 'subscription_cycle');
+    // Pago 10 dias depois da publicação: abre em 17, o aviso sai em 18.
+    const paid = SINCE + 10 * DAY;
+    await paidAt(paid);
     await h.db.query(`update user_profiles set preferred_locale = 'fr' where user_id = $1`, [
       id('fresh'),
     ]);
-    await h.db.query(
-      `update billing_invoices set last_event_created = last_event_created - 2 * 86400 where stripe_invoice_id = 'in_bnf1'`,
-    );
-    await sendBonusNotices(h.db, ctx());
+    await sendBonusNotices(h.db, ctx(), new Date(paid + 8 * DAY - 60_000));
+    for (const k of ['fresh', 'monthly', 'boss']) expect(await mails(k)).toHaveLength(0);
+    await sendBonusNotices(h.db, ctx(), new Date(paid + 8 * DAY + 1000));
+    for (const k of ['monthly', 'boss']) expect(await mails(k)).toHaveLength(0);
     const [m, ...rest] = await mails('fresh');
     expect(rest).toHaveLength(0);
     expect(m?.locale).toBe('fr');
     for (const b of BONUSES) expect(m?.text_body).toContain(b.title[4]);
     expect(m?.text_body).toContain(`${h.base}/account/bonus?lang=fr`);
-    expect(await sendBonusNotices(h.db, ctx())).toBe(0);
+    await sendBonusNotices(h.db, ctx(), new Date(paid + 9 * DAY));
     expect(await mails('fresh')).toHaveLength(1);
   });
 
-  it('bônus novo depois: avisa só dele', async () => {
-    await withSample(async () => {
-      await sendBonusNotices(h.db, ctx(), NOW);
-    });
+  it('quem já tinha passado do prazo é avisado 1 dia depois da publicação', async () => {
+    await h.db.query('delete from bonus_notices where user_id = $1', [id('fresh')]);
+    await paidAt(SINCE - 100 * DAY);
+    await sendBonusNotices(h.db, ctx(), new Date(SINCE + DAY - 60_000));
+    expect(await mails('fresh')).toHaveLength(1);
+    await sendBonusNotices(h.db, ctx(), new Date(SINCE + DAY + 1000));
+    expect(await mails('fresh')).toHaveLength(2);
+  });
+
+  it('bônus novo depois: avisa só dele, e o banco é acordado na hora certa', async () => {
+    const since = new Date(Date.now() - DAY / 2).toISOString();
+    BONUSES.push({ ...SAMPLE, since });
+    try {
+      const due = await nextDueAt(h.db, true);
+      expect(due?.getTime()).toBeGreaterThan(Date.now());
+      expect(due?.getTime()).toBeLessThanOrEqual(Date.parse(since) + DAY + 1000);
+      await sendBonusNotices(h.db, ctx(), new Date(Date.parse(since) + DAY + 1000));
+    } finally {
+      BONUSES.pop();
+    }
     const all = await mails('fresh');
-    expect(all).toHaveLength(2);
-    expect(all[1]?.text_body).toContain('Bonus A');
-    expect(all[1]?.text_body).not.toContain('Buks');
+    expect(all).toHaveLength(3);
+    expect(all[2]?.text_body).toContain('Bonus A');
+    expect(all[2]?.text_body).not.toContain('Buks');
   });
 });
 

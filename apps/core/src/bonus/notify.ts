@@ -1,6 +1,6 @@
 /**
- * E-mail quando um bônus abre (pedido do dono, 02/01/2027): só para quem tem o anual pago, uma vez por bônus, e um
- * e-mail só para os que abrem juntos. Conta admin e liberação manual não esperam prazo e não recebem.
+ * E-mail 1 dia depois que um bônus abre (pedido do dono, 02/01/2027): só para quem tem o anual pago, uma vez por bônus, e
+ * um e-mail só para os que abrem juntos. Conta admin e liberação manual não esperam prazo e não recebem.
  */
 import { firstName } from '../billing/lobby-mail.js';
 import { contactOf, type BillingContext } from '../billing/notify.js';
@@ -12,18 +12,24 @@ import { BONUSES, pick } from './content.js';
 /** Uma fila por vez, mesmo com duas versões no ar durante um deploy. */
 const LOCK = 7_303;
 const BATCH = 50;
+/** Dias entre a abertura do bônus e o aviso. */
+const NOTICE_DAYS = 1;
 
 /** Avisos que faltam e quando cada um vence. Os slugs são constantes do código; o filtro impede qualquer outra coisa. */
 export function bonusNoticesDue(): string {
   const list = BONUSES.filter((b) => /^[a-z0-9-]+$/.test(b.slug))
-    .map((b) => `('${b.slug}', ${Math.trunc(b.waitDays ?? 0)})`)
+    .map(
+      (b) =>
+        `('${b.slug}', ${Math.trunc(b.waitDays ?? 0)}, '${new Date(b.since ?? 0).toISOString()}'::timestamptz)`,
+    )
     .join(', ');
   if (!list)
     return `select null::uuid as user_id, null::text as slug, null::timestamptz as due where false`;
-  return `select p.user_id, b.slug, p.paid_at + make_interval(days => b.wait) as due
+  return `select p.user_id, b.slug, 
+          greatest(p.paid_at + make_interval(days => b.wait), b.since) + make_interval(days => ${NOTICE_DAYS}) as due
      from (${BONUS_PAID}) p
      join users u on u.id = p.user_id and u.status = 'active'
-     cross join (values ${list}) as b(slug, wait)
+     cross join (values ${list}) as b(slug, wait, since)
     where p.paid_at is not null
       and not exists (select 1 from bonus_notices n where n.user_id = p.user_id and n.bonus_slug = b.slug)
       and not exists (select 1 from admin_role_assignments r where r.user_id = p.user_id and r.revoked_at is null)

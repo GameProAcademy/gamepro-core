@@ -23,6 +23,11 @@ export interface Bonus {
   short: T5;
   /** Dias de espera depois do primeiro pagamento confirmado (`access.ts`). Sem valor: abre com o anual. */
   waitDays?: number;
+  /**
+   * Quando o bônus entrou no ar (ISO, UTC). Para quem já tinha passado do prazo, ele abriu nesse momento: é daí que
+   * conta o aviso por e-mail (`notify.ts`). Preencha em todo bônus novo.
+   */
+  since?: string;
   /** Link externo do bônus. Só sai do servidor para quem já pode abrir. */
   url?: string;
   /** Conteúdo da página do bônus, em HTML já escapado. Só é gerado para quem já pode abrir. */
@@ -31,6 +36,8 @@ export interface Bonus {
 
 /** Todos abrem juntos: 7 dias depois do primeiro pagamento confirmado (14 dias desde a assinatura com teste grátis). */
 const WAIT_DAYS = 7;
+/** Publicação dos quatro bônus. O Buks Space usa a mesma data, para sair tudo num aviso só. */
+const SINCE = '2027-01-02T09:00:00Z';
 
 export const BONUSES: Bonus[] = [
   {
@@ -51,6 +58,7 @@ export const BONUSES: Bonus[] = [
       'Choisissez votre temps par jour, l’objectif et la carte. L’outil prépare les 30 jours, chronomètre chaque bloc et suit vos progrès.',
     ],
     waitDays: WAIT_DAYS,
+    since: SINCE,
     body: planBody,
   },
   {
@@ -71,6 +79,7 @@ export const BONUSES: Bonus[] = [
       'Réglages vidéo pour votre PC, calcul de sensibilité et fichiers .cfg prêts à télécharger, avec un comparatif de FPS avant/après.',
     ],
     waitDays: WAIT_DAYS,
+    since: SINCE,
     body: configBody,
   },
   {
@@ -91,6 +100,7 @@ export const BONUSES: Bonus[] = [
       'Les phrases qui font gagner un round, dans la langue de votre équipe. Écoutez-les, copiez-les dans le chat ou créez des raccourcis.',
     ],
     waitDays: WAIT_DAYS,
+    since: SINCE,
     body: callsBody,
   },
   {
@@ -105,6 +115,7 @@ export const BONUSES: Bonus[] = [
       'Une checklist avant la file, votre règle d’arrêt et un journal qui montre quand vous jouez le mieux.',
     ],
     waitDays: WAIT_DAYS,
+    since: SINCE,
     body: tiltBody,
   },
   {
@@ -125,6 +136,7 @@ export const BONUSES: Bonus[] = [
       'Plus de 1 400 livres numériques à lire et à écouter, sur un site en portugais. L’activation demande une carte ; après les 30 jours, c’est 7,90 R$ (réals) par mois. Annulez avant et vous ne payez rien.',
     ],
     waitDays: WAIT_DAYS,
+    since: SINCE,
     url: 'https://buks.space/ativar/',
   },
 ];
