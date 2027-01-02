@@ -277,7 +277,9 @@ describe('/subscribe pública', () => {
     expect(next).toBe('/subscribe?utm_source=x');
     const fr = await (await b.request(next, { headers: BR })).text();
     expect(fr).toContain('<html lang="fr">');
-    expect(fr).toContain('Bonus de l’annuel : plan d’entraînement, configs, calls et anti-tilt<');
+    expect(fr).toContain(
+      'Bonus de l’annuel : plan d’entraînement, configs, calls, anti-tilt et diagnostic de connexion<',
+    );
   });
 
   it('entrar aparece no texto (computador) e embaixo dos planos (celular)', async () => {
@@ -286,6 +288,8 @@ describe('/subscribe pública', () => {
     expect(html.indexOf('pp-login pp-narrow')).toBeGreaterThan(
       html.indexOf('data-interval="year"'),
     );
-    expect(html).toContain('Bônus do anual: plano de treino, configs, calls e anti-tilt<');
+    expect(html).toContain(
+      'Bônus do anual: plano de treino, configs, calls, anti-tilt e diagnóstico de conexão<',
+    );
   });
 });
