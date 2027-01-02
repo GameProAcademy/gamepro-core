@@ -23,6 +23,7 @@ import { formatMoney } from '../mail/billing-templates.js';
 import { icon } from '../ui/art.js';
 import { bonusAccess, bonusState, type BonusAccess } from './access.js';
 import { BONUSES, UI, pick, type T5 } from './content.js';
+import { toolDocument } from './tools/shared.js';
 
 const BASE = '/account/bonus';
 const day = (d: Date, l: Locale) =>
@@ -168,17 +169,16 @@ ${unlocked ? '' : await yearlyCta(user, l, req)}
       metadata: { bonus: b.slug },
     });
     if (b.url) return reply.redirect(b.url, 303);
-    const title = pick(b.title, l);
     return send(
       reply,
       200,
-      page(
-        l,
-        title,
-        `<a class="bonus-back" href="${BASE}${q(l)}">← ${e(pick(UI.back, l))}</a>
-${hudHead(`GamePro ID // ${pick(UI.nav, l)}`, title, e(pick(b.short, l)))}
-<div class="bonus-body">${b.body?.(l) ?? ''}</div>`,
-      ),
+      toolDocument({
+        locale: l,
+        title: pick(b.title, l),
+        backHref: `${BASE}${q(l)}`,
+        backLabel: pick(UI.back, l),
+        body: b.body?.(l) ?? '',
+      }),
     );
   });
 

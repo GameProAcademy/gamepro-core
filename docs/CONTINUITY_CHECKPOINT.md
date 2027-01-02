@@ -14,6 +14,11 @@
 - Quatro bônus novos em `/account/bonus`, nos 5 idiomas, todos com `waitDays: 7`: `plano-de-treino`, `kit-de-configuracao`,
   `calls-de-bolso` e `anti-tilt` (`src/bonus/tools/`). O texto sai do servidor só para quem já pode abrir; o JavaScript é
   `/assets/bonus.js` (sem conteúdo, sem inline). O que a pessoa preenche fica só no `localStorage` dela: nada no banco.
+- **Tela cheia própria** (dono, 02/01/2027): cada ferramenta é um documento separado (`toolDocument` em `tools/shared.ts`), sem
+  menu, cabeçalho nem `/assets/id.css`; só voltar, nome e tela cheia. CSS em `/assets/bonus.css`, uma cor por ferramenta (`--a`).
+  O Buks Space segue como link externo.
+- **App GamePro** (`/app`): card Bônus embaixo das áreas, para todos. Sem o anual, diz "Só no plano anual" e leva à mesma página, com
+  os cards fechados e o botão para o anual.
 - **E-mail `bonus_open`** (`bonus/notify.ts`, migration 0035 `bonus_notices`): sai **1 dia depois** que o bônus abre, um só para os
   que abrem juntos, uma vez por bônus. Mesma regra da página (`bonusAccess`). Admin e liberação manual não recebem. Bônus novo em
   `BONUSES` leva `since` (data da publicação): quem já passou do prazo é avisado 1 dia depois dela.

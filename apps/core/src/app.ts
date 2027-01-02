@@ -20,6 +20,7 @@ import { readLocaleCookie, runWithRequest } from './lib/request-context.js';
 import { registerBillingRoutes } from './billing/routes.js';
 import { registerSubscriptionAccountRoutes } from './billing/account-routes.js';
 import { BONUS_JS } from './bonus/tools/client.js';
+import { BONUS_CSS } from './bonus/tools/styles.js';
 import { registerBonusRoutes } from './bonus/routes.js';
 import { createPublicPlans } from './billing/public-plans.js';
 import { registerAdminRoutes } from './billing/admin-routes.js';
@@ -322,6 +323,12 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       .header('cache-control', versioned(req) ? 'public, max-age=31536000, immutable' : 'no-cache')
       .header('x-content-type-options', 'nosniff')
       .send(ID_JS),
+  );
+  app.get('/assets/bonus.css', async (req, reply) =>
+    reply
+      .type('text/css')
+      .header('cache-control', versioned(req) ? 'public, max-age=31536000, immutable' : 'no-cache')
+      .send(BONUS_CSS),
   );
   app.get('/assets/bonus.js', async (req, reply) =>
     reply

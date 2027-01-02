@@ -2,9 +2,10 @@
 import type { Locale } from '../../identity/users.js';
 import { escapeHtml as e } from '../../interaction/html.js';
 import { pick, type T5 } from '../t5.js';
-import { card, field, select, texts, tool } from './shared.js';
+import { texts, tool } from './shared.js';
 
 const UI = {
+  all: ['Todas', 'Todas', 'All', 'Todas', 'Toutes'],
   team: [
     'Idioma do seu time',
     'Idioma da sua equipa',
@@ -20,7 +21,6 @@ const UI = {
     'Toca la frase para copiarla y pegarla en el chat del equipo. La estrella la agrega a los atajos.',
     'Touchez une phrase pour la copier et la coller dans le chat d’équipe. L’étoile l’ajoute aux raccourcis.',
   ],
-  copied: ['Copiado', 'Copiado', 'Copied', 'Copiado', 'Copié'],
   hear: ['Ouvir', 'Ouvir', 'Listen', 'Escuchar', 'Écouter'],
   fav: [
     'Adicionar aos atalhos',
@@ -44,11 +44,18 @@ const UI = {
     'Raccourcis clavier',
   ],
   bindsHow: [
-    'Escolha uma tecla livre para cada frase com estrela (uma letra ou um número). Baixe o arquivo, coloque em game › csgo › cfg e digite no console: exec gamepro_calls. A tecla perde a função anterior.',
-    'Escolha uma tecla livre para cada frase com estrela (uma letra ou um número). Descarregue o ficheiro, coloque-o em game › csgo › cfg e escreva na consola: exec gamepro_calls. A tecla perde a função anterior.',
-    'Pick a free key for each starred line (a letter or a number). Download the file, put it in game › csgo › cfg and type in the console: exec gamepro_calls. The key loses its previous function.',
-    'Elige una tecla libre para cada frase con estrella (una letra o un número). Descarga el archivo, ponlo en game › csgo › cfg y escribe en la consola: exec gamepro_calls. La tecla pierde su función anterior.',
-    'Choisissez une touche libre pour chaque phrase avec étoile (lettre ou chiffre). Téléchargez le fichier, placez-le dans game › csgo › cfg et tapez dans la console : exec gamepro_calls. La touche perd son ancienne fonction.',
+    'Clique em cada campo e aperte uma tecla livre: uma letra, um número ou um botão lateral do mouse. Ela perde a função anterior.',
+    'Clique em cada campo e prima uma tecla livre: uma letra, um número ou um botão lateral do rato. Ela perde a função anterior.',
+    'Click each box and press a free key: a letter, a number or a side mouse button. The key loses its previous function.',
+    'Haz clic en cada campo y pulsa una tecla libre: una letra, un número o un botón lateral del ratón. Pierde su función anterior.',
+    'Cliquez sur chaque case et appuyez sur une touche libre : lettre, chiffre ou bouton latéral de la souris. Elle perd son ancienne fonction.',
+  ],
+  bindsInstall: [
+    'Coloque o arquivo em game › csgo › cfg e digite no console:',
+    'Coloque o ficheiro em game › csgo › cfg e escreva na consola:',
+    'Put the file in game › csgo › cfg and type in the console:',
+    'Pon el archivo en game › csgo › cfg y escribe en la consola:',
+    'Placez le fichier dans game › csgo › cfg et tapez dans la console :',
   ],
   empty: [
     'Marque uma frase com a estrela para criar um atalho.',
@@ -57,6 +64,7 @@ const UI = {
     'Marca una frase con la estrella para crear un atajo.',
     'Ajoutez une étoile à une phrase pour créer un raccourci.',
   ],
+  remove: ['Remover', 'Remover', 'Remove', 'Eliminar', 'Supprimer'],
   key: ['Tecla', 'Tecla', 'Key', 'Tecla', 'Touche'],
   download: ['Baixar', 'Descarregar', 'Download', 'Descargar', 'Télécharger'],
 } satisfies Record<string, T5>;
@@ -285,12 +293,13 @@ export const CALLS_TEXTS: T5[] = [
   ...GROUPS.flatMap((g) => [g.title, ...g.lines]),
 ];
 
-const LANGS: [Locale, string, string][] = [
-  ['en', 'English', 'en-US'],
-  ['pt-BR', 'Português (Brasil)', 'pt-BR'],
-  ['pt-PT', 'Português (Portugal)', 'pt-PT'],
-  ['es', 'Español', 'es-ES'],
-  ['fr', 'Français', 'fr-FR'],
+/** Idioma, nome, voz do navegador e bandeira. */
+const LANGS: [Locale, string, string, string][] = [
+  ['en', 'English', 'en-US', 'us'],
+  ['es', 'Español', 'es-ES', 'es'],
+  ['fr', 'Français', 'fr-FR', 'fr'],
+  ['pt-BR', 'Português (BR)', 'pt-BR', 'br'],
+  ['pt-PT', 'Português (PT)', 'pt-PT', 'pt'],
 ];
 
 export function callsBody(l: Locale): string {
@@ -311,16 +320,19 @@ export function callsBody(l: Locale): string {
     'calls',
     data,
     l,
-    `<div class="bt-row bt-bar">${field(
-      'bt-lang',
-      mine(UI.team),
-      select(
-        'bt-lang',
-        others.map(([k, n]) => [k, n]),
-      ),
-    )}${field('bt-q', mine(UI.search), '<input id="bt-q" type="search" autocomplete="off">')}</div>
-<p class="hint">${e(mine(UI.tip))}</p><p class="sr-only" data-say aria-live="polite"></p>
+    `<div class="call-bar">
+<fieldset class="langs"><legend class="sr-only">${e(mine(UI.team))}</legend>${others
+      .map(
+        ([k, n, , flag], i) =>
+          `<label><input type="radio" name="lang" value="${k}"${i ? '' : ' checked'}><span><img src="/assets/flags/${flag}.svg" alt="" width="24" height="18">${e(n)}</span></label>`,
+      )
+      .join('')}</fieldset>
+<input id="bt-q" type="search" autocomplete="off" aria-label="${e(mine(UI.search))}" placeholder="${e(mine(UI.search))}">
+</div>
+<div class="chips" data-chips></div>
+<p class="note" data-tip>${e(mine(UI.tip))}</p>
 <div data-lines></div>
-${card(mine(UI.binds), `<p>${e(mine(UI.bindsHow))}</p><div class="bt-binds" data-binds></div><button class="btn btn-ghost" type="button" data-binds-file hidden>${e(mine(UI.download))} gamepro_calls.cfg</button>`)}`,
+<section class="binds" data-binds-view hidden><h2>${e(mine(UI.binds))}</h2><p class="lead">${e(mine(UI.bindsHow))}</p><div data-binds></div>
+<div data-binds-out hidden><button class="btn btn-lg" type="button" data-binds-file>${e(mine(UI.download))} gamepro_calls.cfg</button><p class="note">${e(mine(UI.bindsInstall))}</p><button class="cmd" type="button" data-copy="exec gamepro_calls">exec gamepro_calls</button></div></section>`,
   );
 }

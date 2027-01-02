@@ -2,16 +2,10 @@
 import type { Locale } from '../../identity/users.js';
 import { escapeHtml as e } from '../../interaction/html.js';
 import { pick, type T5 } from '../t5.js';
-import { card, checks, field, select, texts, tool } from './shared.js';
+import { checks, panel, ring, tabs, texts, tiles, tool } from './shared.js';
 
 const UI = {
-  pre: [
-    '1. Antes da fila',
-    '1. Antes da fila',
-    '1. Before you queue',
-    '1. Antes de la cola',
-    '1. Avant la file',
-  ],
+  pre: ['Antes da fila', 'Antes da fila', 'Before you queue', 'Antes de la cola', 'Avant la file'],
   go: [
     'Tudo certo. Pode entrar na fila.',
     'Tudo certo. Pode entrar na fila.',
@@ -41,11 +35,11 @@ const UI = {
     'Vider la checklist',
   ],
   rule: [
-    '2. Sua regra de parada',
-    '2. A sua regra de paragem',
-    '2. Your stop rule',
-    '2. Tu regla para parar',
-    '2. Votre règle d’arrêt',
+    'Sua regra de parada',
+    'A sua regra de paragem',
+    'Your stop rule',
+    'Tu regla para parar',
+    'Votre règle d’arrêt',
   ],
   ruleWhy: [
     'Decida agora, com a cabeça fria. Depois de duas derrotas é mais difícil decidir bem.',
@@ -69,11 +63,11 @@ const UI = {
     'Maximum de matchs par jour',
   ],
   log: [
-    '3. Registrar partida',
-    '3. Registar partida',
-    '3. Log a match',
-    '3. Registrar partida',
-    '3. Noter un match',
+    'Registrar partida',
+    'Registar partida',
+    'Log a match',
+    'Registrar partida',
+    'Noter un match',
   ],
   mood: [
     'Como você começou a partida?',
@@ -95,12 +89,30 @@ const UI = {
   win: ['Vitória', 'Vitória', 'Win', 'Victoria', 'Victoire'],
   loss: ['Derrota', 'Derrota', 'Loss', 'Derrota', 'Défaite'],
   draw: ['Empate', 'Empate', 'Draw', 'Empate', 'Nul'],
-  today: [
-    'Hoje: {g} partidas, {l} derrotas seguidas.',
-    'Hoje: {g} partidas, {l} derrotas seguidas.',
-    'Today: {g} matches, {l} losses in a row.',
-    'Hoy: {g} partidas, {l} derrotas seguidas.',
-    'Aujourd’hui : {g} matchs, {l} défaites de suite.',
+  session: ['Sessão', 'Sessão', 'Session', 'Sesión', 'Session'],
+  journal: ['Diário', 'Diário', 'Journal', 'Diario', 'Journal'],
+  games: ['partidas hoje', 'partidas hoje', 'matches today', 'partidas hoy', 'matchs aujourd’hui'],
+  streak: [
+    'derrotas seguidas',
+    'derrotas seguidas',
+    'losses in a row',
+    'derrotas seguidas',
+    'défaites de suite',
+  ],
+  logged: [
+    'Partida registrada',
+    'Partida registada',
+    'Match logged',
+    'Partida registrada',
+    'Match noté',
+  ],
+  close: ['Fechar', 'Fechar', 'Close', 'Cerrar', 'Fermer'],
+  last: [
+    'Últimas partidas',
+    'Últimas partidas',
+    'Latest matches',
+    'Últimas partidas',
+    'Derniers matchs',
   ],
   stop: [
     'Você chegou ao limite que escolheu. Pare por aqui: a fila continua lá amanhã.',
@@ -123,13 +135,7 @@ const UI = {
     'Pausa terminada.',
     'Pause terminée.',
   ],
-  history: [
-    '4. Seu diário',
-    '4. O seu diário',
-    '4. Your journal',
-    '4. Tu diario',
-    '4. Votre journal',
-  ],
+  history: ['Seu diário', 'O seu diário', 'Your journal', 'Tu diario', 'Votre journal'],
   empty: [
     'Registre a primeira partida para ver o seu histórico.',
     'Registe a primeira partida para ver o seu histórico.',
@@ -209,42 +215,49 @@ export const TILT_TEXTS: T5[] = [...Object.values(UI), ...PRE];
 
 export function tiltBody(l: Locale): string {
   const t = (x: T5) => e(pick(x, l));
-  const range = (from: number, to: number): [string, string][] =>
-    Array.from({ length: to - from + 1 }, (_, i) => [String(from + i), String(from + i)]);
-  const moods: [string, T5][] = [
-    ['calm', UI.calm],
-    ['normal', UI.normal],
-    ['angry', UI.angry],
-  ];
+  const stepper = (id: string, label: T5, value: number, max: number) =>
+    `<div class="stepper"><span id="${id}-l">${t(label)}</span><div role="group" aria-labelledby="${id}-l"><button type="button" data-step="-1" data-for="${id}" aria-label="−">−</button><output id="${id}" data-max="${max}">${value}</output><button type="button" data-step="1" data-for="${id}" aria-label="+">+</button></div></div>`;
   return tool(
     'tilt',
     { ui: texts(UI, l), locale: l },
     l,
-    [
-      card(
-        pick(UI.pre, l),
-        `${checks(
-          'pre',
-          PRE.map((x) => pick(x, l)),
-        )}<p class="bt-verdict" data-verdict aria-live="polite"></p><button class="btn btn-ghost" type="button" data-pre-reset>${t(UI.reset)}</button>`,
-      ),
-      card(
-        pick(UI.rule, l),
-        `<p>${t(UI.ruleWhy)}</p><div class="bt-row">${field('bt-loss', pick(UI.maxLoss, l), select('bt-loss', range(1, 5), '2'))}${field('bt-games', pick(UI.maxGames, l), select('bt-games', range(1, 10), '4'))}</div><p data-today aria-live="polite"></p><div class="bt-stop" data-stop hidden><strong>${t(UI.stop)}</strong><button class="btn" type="button" data-break>${t(UI.break)}</button><span class="bt-big" data-break-out></span></div>`,
-      ),
-      card(
-        pick(UI.log, l),
-        `${field(
-          'bt-mood',
-          pick(UI.mood, l),
-          select(
-            'bt-mood',
-            moods.map(([v, x]) => [v, pick(x, l)]),
-            'normal',
-          ),
-        )}${field('bt-learn', pick(UI.learn, l), '<input id="bt-learn" maxlength="140" autocomplete="off">')}<div class="bt-actions"><button class="btn" type="button" data-log="win">${t(UI.win)}</button><button class="btn btn-ghost" type="button" data-log="loss">${t(UI.loss)}</button><button class="btn btn-ghost" type="button" data-log="draw">${t(UI.draw)}</button></div>`,
-      ),
-      card(pick(UI.history, l), '<div data-history></div>'),
-    ].join('\n'),
+    `${tabs([
+      ['pre', pick(UI.pre, l)],
+      ['session', pick(UI.session, l)],
+      ['journal', pick(UI.journal, l)],
+    ])}
+<div class="panels">
+${panel(
+  'pre',
+  pick(UI.pre, l),
+  `<div class="ready">${checks(
+    'pre',
+    PRE.map((x) => pick(x, l)),
+  )}<div class="ready-side">${ring('<span class="ring-big" data-ready></span>')}<p class="verdict" data-verdict aria-live="polite"></p><button class="link" type="button" data-pre-reset>${t(UI.reset)}</button></div></div>`,
+  true,
+)}
+${panel(
+  'session',
+  pick(UI.session, l),
+  `<div class="grid2 readouts" aria-live="polite"><p class="readout"><strong data-games></strong><span>${t(UI.games)}</span></p><p class="readout" data-streak-box><strong data-streak></strong><span>${t(UI.streak)}</span></p></div>
+<section class="log-form"><h3>${t(UI.log)}</h3>
+${tiles(
+  'mood',
+  pick(UI.mood, l),
+  [
+    { value: 'calm', label: pick(UI.calm, l) },
+    { value: 'normal', label: pick(UI.normal, l) },
+    { value: 'angry', label: pick(UI.angry, l) },
+  ],
+  'normal',
+  'small',
+)}
+<label class="num"><span>${t(UI.learn)}</span><input id="bt-learn" maxlength="140" autocomplete="off"></label>
+<div class="results"><button type="button" class="is-win" data-log="win">${t(UI.win)}</button><button type="button" class="is-loss" data-log="loss">${t(UI.loss)}</button><button type="button" data-log="draw">${t(UI.draw)}</button></div></section>
+<section class="rule"><h3>${t(UI.rule)}</h3><p class="note">${t(UI.ruleWhy)}</p>${stepper('bt-loss', UI.maxLoss, 2, 5)}${stepper('bt-games', UI.maxGames, 4, 10)}</section>`,
+)}
+${panel('journal', pick(UI.history, l), '<div data-history></div>')}
+</div>
+<dialog class="stop" data-stop aria-label="${t(UI.rule)}"><div>${ring('<span class="ring-big" data-break-out>10:00</span>', 'ring-xl')}<h2>${t(UI.stop)}</h2><div class="row center"><button class="btn btn-lg" type="button" data-break>${t(UI.break)}</button><button class="btn ghost btn-lg" type="button" data-close>${t(UI.close)}</button></div></div></dialog>`,
   );
 }

@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type Provider from 'oidc-provider';
 import { registerViewer } from '../admin/viewer.js';
+import { bonusAccess } from '../bonus/access.js';
+import { UI as BONUS_UI, pick } from '../bonus/content.js';
 import { paidAccessBlocked } from '../billing/access-gate.js';
 import type { Db } from '../db/db.js';
 import { pageLocale } from '../i18n/page-locale.js';
@@ -200,6 +202,13 @@ export function registerWebApp(
       name: at(locale, 'accountName'),
       state: 'open',
       href: `/account?lang=${l}`,
+    });
+    // Bônus do anual: todos entram. Sem o anual, a página mostra os cards fechados e o botão para mudar.
+    areas.push({
+      key: 'bonus',
+      name: pick(BONUS_UI.nav, locale),
+      state: (await bonusAccess(db, user.id)).unlocked ? 'open' : 'pass',
+      href: `/account/bonus?lang=${l}`,
     });
     return page(
       reply,
