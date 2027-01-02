@@ -14,6 +14,7 @@ body{margin:0;min-height:100dvh;display:flex;flex-direction:column;background:va
 body:has(.app-config){--a:#5fdcd6;--on:#04211f}
 body:has(.app-calls){--a:#f0cf5e;--on:#231b02}
 body:has(.app-tilt){--a:#9db8ff;--on:#0a1330}
+body:has(.app-net){--a:#e6a4f2;--on:#240a2b}
 h1,h2,h3{font-family:var(--d);line-height:1.1;margin:0;text-wrap:balance}
 p{margin:0;text-wrap:pretty}
 button,input{font:inherit;color:inherit}
@@ -116,8 +117,8 @@ a{color:var(--a);text-underline-offset:3px}
 .days .is-now{box-shadow:0 0 0 2px var(--a);color:var(--fg)}
 .finished{color:var(--a)}
 
-.app-config,.app-tilt{display:grid;grid-template-columns:210px minmax(0,1fr);grid-template-rows:1fr auto;column-gap:clamp(28px,5vw,76px)}
-.app-config .saved,.app-tilt .saved{grid-column:1/-1}
+.app-config,.app-tilt,.app-net{display:grid;grid-template-columns:210px minmax(0,1fr);grid-template-rows:1fr auto;column-gap:clamp(28px,5vw,76px)}
+.app-config .saved,.app-tilt .saved,.app-net .saved{grid-column:1/-1}
 .tabs{position:sticky;top:96px;align-self:start;display:flex;flex-direction:column;gap:4px}
 .tabs button{position:relative;min-height:50px;padding:0 18px;border:0;border-radius:12px;background:transparent;color:var(--mut);font:600 17px/1.2 var(--d);text-align:left;transition:background .2s,color .2s}
 .tabs button:hover{color:var(--fg)}
@@ -242,6 +243,36 @@ pre{margin:8px 0 0;padding:14px;border-radius:10px;background:var(--bg);font:400
 .stop h2{max-width:20em;font-size:clamp(22px,3vw,32px);line-height:1.25}
 @keyframes fade{from{opacity:0}}
 
+.is-l0{--c:var(--good)}
+.is-l1{--c:#f0cf5e}
+.is-l2{--c:var(--bad)}
+.ring[class*=is-l]{--a:var(--c)}
+.net-steps button span,.net-steps .is-now span,.net-row h3 span{color:var(--c,var(--mut));font-weight:600}
+.net-stage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:24px clamp(24px,4vw,48px);align-items:center}
+.net-stage .ring{width:220px}
+.net-side{display:flex;flex-direction:column;align-items:flex-start;gap:22px}
+.net-stage .row .btn{padding:0 24px}
+.net-stage .ring-big{font-size:58px}
+.net-stage .ring-big.is-word{font-size:33px;color:var(--c,var(--a))}
+.net-stage .stage-text{min-height:6em;font-size:17px;align-content:center}
+.net-bars{grid-column:1/-1;display:flex;align-items:flex-end;gap:1px;width:100%;height:56px}
+.net-bars i{flex:0 1 calc(100%/150);min-width:1px;height:calc(var(--h,3)*1%);border-radius:2px 2px 0 0;background:var(--a)}
+.net-bars .is-late{background:var(--bad)}
+.net-found{display:flex;flex-direction:column;gap:36px}
+.found{display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.panel .found h3{margin:0;font-size:clamp(24px,3vw,32px);color:var(--a)}
+.found p{max-width:60ch;font-size:18px}
+.net-ping{max-width:420px;margin-top:10px}
+.net-results{display:flex;flex-direction:column}
+.net-row{padding:18px 0;border-top:1px solid var(--line)}
+.net-row h3{display:flex;justify-content:space-between;gap:16px;margin:0 0 14px}
+.net-row dl{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0}
+.net-row dt{color:var(--mut);font-size:14px}
+.net-row dd{margin:2px 0 0;font:600 22px/1.2 var(--d);font-variant-numeric:tabular-nums}
+.net-row .was{color:var(--mut);font:400 14px/1.4 var(--s)}
+.net-isp{display:flex;flex-direction:column;align-items:flex-start;gap:18px}
+.net-msg{width:100%;padding:22px;border-radius:16px;background:var(--up);white-space:pre-line;user-select:text}
+
 html:has(dialog[open]){overflow:hidden}
 .guide{width:min(600px,calc(100vw - 28px));max-height:min(860px,calc(100dvh - 28px));margin:auto;padding:0;border:1px solid rgb(255 255 255 / 20%);border-radius:28px;overflow:hidden;color:var(--fg);background:radial-gradient(90% 60% at 0 0,color-mix(in srgb,var(--a) 20%,transparent),transparent 72%),linear-gradient(160deg,rgb(62 74 92 / 46%),rgb(18 23 31 / 40%));backdrop-filter:blur(26px) saturate(1.9) brightness(.8);-webkit-backdrop-filter:blur(26px) saturate(1.9) brightness(.8);box-shadow:inset 0 1px 0 rgb(255 255 255 / 26%),0 40px 110px rgb(0 0 0 / 65%)}
 .guide[open]{display:flex;flex-direction:column;animation:glass .5s var(--ease) both}
@@ -266,7 +297,7 @@ html:has(dialog[open]){overflow:hidden}
 
 @media (max-width:860px){
 .train{grid-template-columns:minmax(0,1fr);margin:0}
-.app-config,.app-tilt{display:flex;gap:22px}
+.app-config,.app-tilt,.app-net{display:flex;gap:22px}
 .tabs{top:calc(64px + env(safe-area-inset-top));z-index:5;align-self:stretch;flex-direction:row;margin:0 calc(-1*clamp(16px,3vw,40px));padding:6px clamp(16px,3vw,40px);overflow-x:auto;scrollbar-width:none;background:var(--bg)}
 .tabs button{flex:none;min-height:46px;font-size:16px}
 .panels{max-width:none}
@@ -289,6 +320,10 @@ html:has(dialog[open]){overflow:hidden}
 .stage .row{width:100%}
 .stage .row .btn{flex:1 1 130px;padding:0 14px}
 .setup .btn{align-self:stretch}
+.net-stage{grid-template-columns:minmax(0,1fr);justify-items:center;gap:16px}
+.net-side{align-items:stretch;width:100%;gap:16px;text-align:center}
+.net-stage .stage-text{margin:0 auto;min-height:4.6em}
+.net-stage .row .btn{flex:1 1 130px;padding:0 12px}
 .stack .tiles{grid-template-columns:1fr}
 .stack .tile span{min-height:64px}
 .big-num .tile span{min-height:96px}

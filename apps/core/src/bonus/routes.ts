@@ -169,6 +169,12 @@ ${unlocked ? '' : await yearlyCta(user, l, req)}
       metadata: { bonus: b.slug },
     });
     if (b.url) return reply.redirect(b.url, 303);
+    const csp = reply.getHeader('content-security-policy');
+    if (b.connect && typeof csp === 'string')
+      reply.header(
+        'content-security-policy',
+        csp.replace("connect-src 'self'", `connect-src 'self' ${b.connect}`),
+      );
     return send(
       reply,
       200,

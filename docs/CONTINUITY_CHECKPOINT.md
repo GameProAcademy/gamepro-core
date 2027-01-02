@@ -11,14 +11,19 @@
 
 ## Ferramentas nos bônus e aviso por e-mail (02/01/2027, pedido do dono)
 
-- Quatro bônus novos em `/account/bonus`, nos 5 idiomas, todos com `waitDays: 7`: `plano-de-treino`, `kit-de-configuracao`,
-  `calls-de-bolso` e `anti-tilt` (`src/bonus/tools/`). O texto sai do servidor só para quem já pode abrir; o JavaScript é
+- Cinco bônus novos em `/account/bonus`, nos 5 idiomas, todos com `waitDays: 7`: `plano-de-treino`, `kit-de-configuracao`,
+  `calls-de-bolso`, `anti-tilt` e `diagnostico-de-conexao` (`src/bonus/tools/`). O texto sai do servidor só para quem já pode abrir; o JavaScript é
   `/assets/bonus.js` (sem conteúdo, sem inline). O que a pessoa preenche fica só no `localStorage` dela: nada no banco.
 - **Tela cheia própria** (dono, 02/01/2027): cada ferramenta é um documento separado (`toolDocument` em `tools/shared.ts`), sem
   menu, cabeçalho nem `/assets/id.css`; só voltar, nome e tela cheia. CSS em `/assets/bonus.css`, uma cor por ferramenta (`--a`).
   O Buks Space segue como link externo.
 - **Explicação ao entrar** (dono, 02/01/2027): popup de vidro em todas as entradas, com o que é, para que serve e como usar
   (`tools/guide.ts`, 5 idiomas); o botão "?" reabre. Todo bônus com `body` precisa de `guide`.
+- **Diagnóstico de conexão** (dono, 02/01/2027): `diagnostico-de-conexao` (`tools/net.ts`, contas em `tools/net-logic.ts`). Três
+  testes de 30 s, 5 pedidos por segundo, comparam Wi-Fi, cabo e casa cheia; a pessoa pode somar o ping do CS2. Mede
+  `https://gamepro.gg/cdn-cgi/trace` (ponto da Cloudflare mais próximo, sem custo e sem chegar a servidor nosso); se falhar, usa
+  `/health`. `connect` em `BONUSES` abre a CSP `connect-src` **só nessa página**. Se `gamepro.gg` sair da Cloudflare, trocar
+  `EDGE_ORIGIN`. Não mede o ping dentro do jogo, e a tela diz isso.
 - **App GamePro** (`/app`): card Bônus embaixo das áreas, para todos. Sem o anual, diz "Só no plano anual" e leva à mesma página, com
   os cards fechados e o botão para o anual.
 - **E-mail `bonus_open`** (`bonus/notify.ts`, migration 0035 `bonus_notices`): sai **1 dia depois** que o bônus abre, um só para os
