@@ -10,6 +10,7 @@ import type { Icon } from '../ui/art.js';
 import { pick, type T5 } from './t5.js';
 import { callsBody } from './tools/calls.js';
 import { configBody } from './tools/config.js';
+import { GUIDES, type Guide } from './tools/guide.js';
 import { planBody } from './tools/plan.js';
 import { tiltBody } from './tools/tilt.js';
 
@@ -32,6 +33,8 @@ export interface Bonus {
   url?: string;
   /** Conteúdo da página do bônus, em HTML já escapado. Só é gerado para quem já pode abrir. */
   body?: (l: Locale) => string;
+  /** Explicação que abre por cima da ferramenta a cada entrada. Obrigatória em todo bônus com `body`. */
+  guide?: Guide;
 }
 
 /** Todos abrem juntos: 7 dias depois do primeiro pagamento confirmado (14 dias desde a assinatura com teste grátis). */
@@ -60,6 +63,7 @@ export const BONUSES: Bonus[] = [
     waitDays: WAIT_DAYS,
     since: SINCE,
     body: planBody,
+    guide: GUIDES.plan,
   },
   {
     slug: 'kit-de-configuracao',
@@ -81,6 +85,7 @@ export const BONUSES: Bonus[] = [
     waitDays: WAIT_DAYS,
     since: SINCE,
     body: configBody,
+    guide: GUIDES.config,
   },
   {
     slug: 'calls-de-bolso',
@@ -102,6 +107,7 @@ export const BONUSES: Bonus[] = [
     waitDays: WAIT_DAYS,
     since: SINCE,
     body: callsBody,
+    guide: GUIDES.calls,
   },
   {
     slug: 'anti-tilt',
@@ -117,6 +123,7 @@ export const BONUSES: Bonus[] = [
     waitDays: WAIT_DAYS,
     since: SINCE,
     body: tiltBody,
+    guide: GUIDES.tilt,
   },
   {
     slug: 'buks-space',

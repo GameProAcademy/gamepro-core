@@ -17,6 +17,8 @@
 - **Tela cheia própria** (dono, 02/01/2027): cada ferramenta é um documento separado (`toolDocument` em `tools/shared.ts`), sem
   menu, cabeçalho nem `/assets/id.css`; só voltar, nome e tela cheia. CSS em `/assets/bonus.css`, uma cor por ferramenta (`--a`).
   O Buks Space segue como link externo.
+- **Explicação ao entrar** (dono, 02/01/2027): popup de vidro em todas as entradas, com o que é, para que serve e como usar
+  (`tools/guide.ts`, 5 idiomas); o botão "?" reabre. Todo bônus com `body` precisa de `guide`.
 - **App GamePro** (`/app`): card Bônus embaixo das áreas, para todos. Sem o anual, diz "Só no plano anual" e leva à mesma página, com
   os cards fechados e o botão para o anual.
 - **E-mail `bonus_open`** (`bonus/notify.ts`, migration 0035 `bonus_notices`): sai **1 dia depois** que o bônus abre, um só para os

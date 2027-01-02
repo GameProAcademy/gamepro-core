@@ -178,6 +178,7 @@ ${unlocked ? '' : await yearlyCta(user, l, req)}
         backHref: `${BASE}${q(l)}`,
         backLabel: pick(UI.back, l),
         body: b.body?.(l) ?? '',
+        guide: b.guide,
       }),
     );
   });
