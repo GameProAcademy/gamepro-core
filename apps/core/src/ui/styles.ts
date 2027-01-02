@@ -618,6 +618,9 @@ a.mono-id:hover{color:var(--primary);border-color:var(--primary)}
 .bonus-open svg{width:16px;height:16px}
 a.bonus-card{transition:border-color .2s,transform .2s}
 a.bonus-card:hover,a.bonus-card:focus-visible{border-color:var(--primary);transform:translateY(-2px)}
+.bonus-when{grid-column:1/-1;display:flex;flex-direction:column;gap:2px;padding-top:12px;border-top:1px solid var(--border-strong);font-size:14px;color:var(--muted-foreground)}
+.bonus-when strong{color:var(--foreground);font-size:16px}
+.bonus-card.is-waiting .bonus-icon{background:oklch(0.8 0.12 195 / 12%);color:var(--context)}
 .bonus-card.is-locked .bonus-icon{background:oklch(0.75 0.16 52 / 12%);color:var(--warning)}
 .bonus-card.is-locked h2{color:oklch(0.85 0.01 252)}
 body.app .bonus-cta{border-color:oklch(0.9 0.19 131 / 45%)}

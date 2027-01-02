@@ -45,7 +45,7 @@ class UpgradeStripe implements StripeApi {
 
 let h: Harness;
 const stripe = new UpgradeStripe();
-const KEYS = ['yearly', 'monthly', 'late', 'nosub', 'boss'];
+const KEYS = ['yearly', 'monthly', 'late', 'nosub', 'boss', 'trial'];
 const ids: Record<string, string> = {};
 const id = (k: string) => ids[k] ?? '';
 
@@ -131,7 +131,7 @@ const SAMPLE: Bonus = {
   short: ['resumo', 'resumo', 'summary', 'resumen', 'résumé'],
   body: (l) => `<p>segredo ${l}</p>`,
 };
-/** Roda com um bônus na lista, que hoje está vazia. */
+/** Roda com um bônus de página própria e sem espera na lista. */
 async function withSample(fn: () => Promise<void>) {
   BONUSES.push(SAMPLE);
   try {
@@ -148,19 +148,94 @@ it('todo texto tem os 5 idiomas', () => {
   }
 });
 
+const BUKS = 'https://buks.space/ativar/';
+const invoice = (sub: string, n: string, amount: number, days: number, reason: string) =>
+  h.db.query(
+    `insert into billing_invoices (stripe_invoice_id, customer_id, stripe_subscription_id, livemode, status,
+        currency, amount_due, amount_paid, billing_reason, last_event_created)
+     select $1, customer_id, $2, false, 'paid', 'brl', $3, $3, $5,
+            extract(epoch from now() - make_interval(days => $4))::bigint
+       from billing_subscriptions where stripe_subscription_id = $2`,
+    [`in_bn${n}`, sub, amount, days, reason],
+  );
+
 describe('lista vazia', () => {
-  it('avisa que os bônus chegam em breve; quem não tem o anual vê também o botão', async () => {
-    const y = await login('yearly');
-    expect(await text(y, '/account?lang=pt-BR')).toMatch(/href="\/account\/bonus\?lang=pt-BR"/);
-    for (const l of LOCALES) {
-      const html = await text(y, `/account/bonus?lang=${l}`);
-      expect(html).toContain('data-bonus="open"');
-      expect(html).toContain('bonus-soon');
-      expect(html).not.toContain('data-bonus-cta');
+  it('avisa que os bônus chegam em breve', async () => {
+    const all = BONUSES.splice(0);
+    try {
+      const b = await login('yearly');
+      expect(await text(b, '/account/bonus?lang=pt-BR')).toContain('Os bônus chegam em breve');
+    } finally {
+      BONUSES.push(...all);
     }
-    const m = await text(await login('monthly'), '/account/bonus?lang=pt-BR');
-    expect(m).toContain('Os bônus chegam em breve');
-    expect(m).toContain('data-bonus-cta');
+  });
+});
+
+describe('Buks Space: 7 dias depois do primeiro pagamento confirmado', () => {
+  it('no período grátis espera, com a previsão; a fatura de R$ 0,00 não conta', async () => {
+    await subscribe('trial', 'year');
+    await h.db.query(
+      `update billing_subscriptions set stripe_status = 'trialing', financial_status = 'trial',
+          current_period_end = '2031-03-05T12:00:00Z' where stripe_subscription_id = 'sub_bntrial'`,
+    );
+    await invoice('sub_bntrial', 't0', 0, 30, 'subscription_create');
+    const b = await login('trial');
+    for (const l of LOCALES) {
+      const html = await text(b, `/account/bonus?lang=${l}`);
+      expect(html).toContain('is-waiting');
+      expect(html).toContain('2031');
+      expect(html).not.toContain('buks.space/ativar');
+    }
+    expect(await text(b, '/account/bonus?lang=pt-BR')).toContain('Abre em 12 de março de 2031');
+    expect(location(await b.request('/account/bonus/buks-space'))).toContain('/account/bonus?');
+  });
+
+  it('pago há 6 dias espera; há 8 dias abre o link', async () => {
+    await h.db.query(
+      `update billing_subscriptions set stripe_status = 'active', financial_status = 'paid'
+        where stripe_subscription_id = 'sub_bntrial'`,
+    );
+    await invoice('sub_bntrial', 't1', 19990, 6, 'subscription_cycle');
+    const b = await login('trial');
+    expect(await text(b, '/account/bonus')).toContain('is-waiting');
+    expect(location(await b.request('/account/bonus/buks-space'))).not.toBe(BUKS);
+    await h.db.query(
+      `update billing_invoices set last_event_created = last_event_created - 2 * 86400
+        where stripe_invoice_id = 'in_bnt1'`,
+    );
+    expect(await text(b, '/account/bonus?lang=pt-BR')).toContain(
+      'href="/account/bonus/buks-space?lang=pt-BR" target="_blank"',
+    );
+    expect(location(await b.request('/account/bonus/buks-space'))).toBe(BUKS);
+  });
+
+  it('sem pagamento confirmado espera, mesmo com assinatura antiga', async () => {
+    await h.db.query(
+      `update billing_subscriptions set created_at = now() - interval '90 days'
+        where stripe_subscription_id = 'sub_bnyearly'`,
+    );
+    const html = await text(await login('yearly'), '/account/bonus?lang=pt-BR');
+    expect(html).toContain('is-waiting');
+    expect(html).toContain('Abre 7 dias depois do primeiro pagamento confirmado.');
+  });
+
+  it('assinante importado, que já pagava, abre pela data da importação', async () => {
+    await h.db.query(
+      `update billing_subscriptions set origin = 'stripe' where stripe_subscription_id = 'sub_bnyearly'`,
+    );
+    const b = await login('yearly');
+    expect(location(await b.request('/account/bonus/buks-space'))).toBe(BUKS);
+  });
+
+  it('conta admin abre sem espera; mensal vê a regra, sem o link', async () => {
+    expect(location(await (await login('boss')).request('/account/bonus/buks-space'))).toBe(BUKS);
+    const m = await login('monthly');
+    const html = await text(m, '/account/bonus?lang=pt-BR');
+    expect(html).toContain('30 dias grátis no Buks Space');
+    expect(html).toContain('Só no anual');
+    expect(html).toContain('data-bonus-cta');
+    expect(html).not.toContain('buks.space/ativar');
+    expect(location(await m.request('/account/bonus/buks-space'))).not.toBe(BUKS);
   });
 });
 
@@ -192,11 +267,12 @@ describe('migrations 0033 e 0034', () => {
     const grants = await h.db.query<{ status: string }>(
       `select status from entitlement_grants where entitlement_key = 'bonus_content'`,
     );
-    expect(grants).toEqual([{ status: 'active' }]);
+    expect(grants.length).toBeGreaterThan(0);
+    expect(grants.every((g) => g.status === 'active')).toBe(true);
     const [n] = await h.db.query<{ n: number }>(
       `select count(*)::int as n from entitlement_history where reason like 'migration:003%'`,
     );
-    expect(n?.n).toBe(2);
+    expect(n?.n).toBe(grants.length * 2);
     expect(
       await h.db.query(
         `select 1 from gamepro_plan_entitlements where entitlement_key = 'bonus_content' and not active`,

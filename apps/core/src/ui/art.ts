@@ -121,6 +121,7 @@ export type Icon =
   | 'id'
   | 'card'
   | 'copy'
+  | 'book'
   | 'gift'
   | 'target'
   | 'tag'
@@ -135,6 +136,7 @@ export type Icon =
   | 'eyeOff';
 
 const ICON_PATHS: Record<Icon, string> = {
+  book: '<path d="M12 6c-2-1.6-5-2-9-2v14c4 0 7 .4 9 2 2-1.6 5-2 9-2V4c-4 0-7 .4-9 2zM12 6v14"/>',
   gift: '<path d="M4 12h16v9H4zM3 8h18v4H3zM12 8v13"/><path d="M12 8S10.5 3 7.8 3.4 7 8 12 8zM12 8s1.5-5 4.2-4.6S17 8 12 8z"/>',
   shield:
     '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>',
