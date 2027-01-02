@@ -164,12 +164,17 @@ describe('/app', () => {
     const { browser, html } = await signIn();
     expect(area(html, 'insights')).toEqual(['/subscribe?lang=pt-BR', 'pass']);
     expect(area(html, 'academy')?.[1]).toBe('pass');
+    // Bônus: o card aparece para todos, por último; sem o anual, leva aos cards fechados e ao botão do anual.
+    expect(area(html, 'bonus')).toEqual(['/account/bonus?lang=pt-BR', 'pass']);
+    expect(html).toContain('Só no plano anual');
+    expect(html.lastIndexOf('data-gp-area="')).toBe(html.indexOf('data-gp-area="bonus"'));
     await h.db.query(
       `update billing_settings set value = '"free"'::jsonb where key = 'payment_mode'`,
     );
     resetPaymentModeCache();
     const free = await (await browser.request('/app')).text();
     expect(area(free, 'insights')).toEqual(['https://gamepro.network/login', 'open']);
+    expect(area(free, 'bonus')?.[1]).toBe('open');
     await h.db.query(
       `update billing_settings set value = '"paid"'::jsonb where key = 'payment_mode'`,
     );
