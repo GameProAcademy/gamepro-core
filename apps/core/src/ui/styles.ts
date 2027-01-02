@@ -1,5 +1,6 @@
 import { FONT_FACES } from './fonts.js';
 import { SUBSCRIBE_CSS } from './subscribe-styles.js';
+import { BONUS_CSS } from '../bonus/tools/styles.js';
 import { WEBAPP_CSS } from '../webapp/styles.js';
 
 /**
@@ -661,4 +662,5 @@ export const ID_CSS = [
   ADMIN_UI,
   SUBSCRIBE_CSS,
   WEBAPP_CSS,
+  BONUS_CSS,
 ].join('\n');

@@ -2,14 +2,18 @@
  * Bônus do plano anual (dono, 01/01/2027): a lista e os textos da página, nos 5 idiomas.
  * Para pôr um no ar, acrescente um item em `BONUSES`, com `url` (link externo) ou `body` (página própria); o card e a
  * trava já funcionam.
- * Cada texto é uma tupla na ordem de `ORDER`: pt-BR, pt-PT, en, es, fr.
+ * As ferramentas ficam em `tools/`; o JavaScript delas, em `tools/client.ts` (/assets/bonus.js).
+ * Cada texto é uma tupla de 5 idiomas (`t5.ts`).
  */
 import type { Locale } from '../identity/users.js';
 import type { Icon } from '../ui/art.js';
+import { pick, type T5 } from './t5.js';
+import { callsBody } from './tools/calls.js';
+import { configBody } from './tools/config.js';
+import { planBody } from './tools/plan.js';
+import { tiltBody } from './tools/tilt.js';
 
-export type T5 = readonly [string, string, string, string, string];
-const ORDER: Record<Locale, number> = { 'pt-BR': 0, 'pt-PT': 1, en: 2, es: 3, fr: 4 };
-export const pick = (t: T5, l: Locale): string => t[ORDER[l]] ?? t[0];
+export { pick, type T5 };
 
 export interface Bonus {
   /** Endereço: /account/bonus/<slug>. */
@@ -19,13 +23,101 @@ export interface Bonus {
   short: T5;
   /** Dias de espera depois do primeiro pagamento confirmado (`access.ts`). Sem valor: abre com o anual. */
   waitDays?: number;
+  /**
+   * Quando o bônus entrou no ar (ISO, UTC). Para quem já tinha passado do prazo, ele abriu nesse momento: é daí que
+   * conta o aviso por e-mail (`notify.ts`). Preencha em todo bônus novo.
+   */
+  since?: string;
   /** Link externo do bônus. Só sai do servidor para quem já pode abrir. */
   url?: string;
   /** Conteúdo da página do bônus, em HTML já escapado. Só é gerado para quem já pode abrir. */
   body?: (l: Locale) => string;
 }
 
+/** Todos abrem juntos: 7 dias depois do primeiro pagamento confirmado (14 dias desde a assinatura com teste grátis). */
+const WAIT_DAYS = 7;
+/** Publicação dos quatro bônus. O Buks Space usa a mesma data, para sair tudo num aviso só. */
+const SINCE = '2027-01-02T09:00:00Z';
+
 export const BONUSES: Bonus[] = [
+  {
+    slug: 'plano-de-treino',
+    icon: 'target',
+    title: [
+      'Plano de treino de 30 dias',
+      'Plano de treino de 30 dias',
+      '30-day training plan',
+      'Plan de entrenamiento de 30 días',
+      'Plan d’entraînement de 30 jours',
+    ],
+    short: [
+      'Diga quanto tempo você tem, o foco e o mapa. A ferramenta monta os 30 dias, cronometra cada bloco e marca o seu progresso.',
+      'Diga quanto tempo tem, o foco e o mapa. A ferramenta monta os 30 dias, cronometra cada bloco e regista o seu progresso.',
+      'Pick your daily time, focus and map. The tool builds all 30 days, times each block and tracks your progress.',
+      'Elige tu tiempo diario, el enfoque y el mapa. La herramienta arma los 30 días, cronometra cada bloque y guarda tu progreso.',
+      'Choisissez votre temps par jour, l’objectif et la carte. L’outil prépare les 30 jours, chronomètre chaque bloc et suit vos progrès.',
+    ],
+    waitDays: WAIT_DAYS,
+    since: SINCE,
+    body: planBody,
+  },
+  {
+    slug: 'kit-de-configuracao',
+    icon: 'bolt',
+    title: [
+      'Kit de configuração do CS2',
+      'Kit de configuração do CS2',
+      'CS2 config kit',
+      'Kit de configuración de CS2',
+      'Kit de configuration CS2',
+    ],
+    short: [
+      'Ajustes de vídeo para o seu PC, cálculo de sensibilidade e arquivos .cfg prontos para baixar, com o antes e depois do FPS.',
+      'Definições de vídeo para o seu PC, cálculo de sensibilidade e ficheiros .cfg prontos a descarregar, com o antes e depois do FPS.',
+      'Video settings for your PC, a sensitivity calculator and ready-to-download .cfg files, with an FPS before-and-after check.',
+      'Ajustes de video para tu PC, cálculo de sensibilidad y archivos .cfg listos para descargar, con el antes y después de los FPS.',
+      'Réglages vidéo pour votre PC, calcul de sensibilité et fichiers .cfg prêts à télécharger, avec un comparatif de FPS avant/après.',
+    ],
+    waitDays: WAIT_DAYS,
+    since: SINCE,
+    body: configBody,
+  },
+  {
+    slug: 'calls-de-bolso',
+    icon: 'globe',
+    title: [
+      'Calls de bolso em 4 idiomas',
+      'Calls de bolso em 4 idiomas',
+      'Pocket callouts in 4 languages',
+      'Calls de bolsillo en 4 idiomas',
+      'Calls de poche en 4 langues',
+    ],
+    short: [
+      'As frases que resolvem um round, no idioma do seu time. Ouça a pronúncia, copie para o chat ou crie teclas de atalho.',
+      'As frases que resolvem uma ronda, no idioma da sua equipa. Ouça a pronúncia, copie para o chat ou crie teclas de atalho.',
+      'The lines that win rounds, in your team’s language. Hear them, copy them to chat or turn them into key binds.',
+      'Las frases que resuelven una ronda, en el idioma de tu equipo. Escucha la pronunciación, cópialas al chat o crea atajos de teclado.',
+      'Les phrases qui font gagner un round, dans la langue de votre équipe. Écoutez-les, copiez-les dans le chat ou créez des raccourcis.',
+    ],
+    waitDays: WAIT_DAYS,
+    since: SINCE,
+    body: callsBody,
+  },
+  {
+    slug: 'anti-tilt',
+    icon: 'shield',
+    title: ['Kit anti-tilt', 'Kit anti-tilt', 'Anti-tilt kit', 'Kit anti-tilt', 'Kit anti-tilt'],
+    short: [
+      'Um checklist antes da fila, a sua regra de parada e um diário que mostra quando você joga melhor.',
+      'Uma lista antes da fila, a sua regra de paragem e um diário que mostra quando joga melhor.',
+      'A pre-queue checklist, your own stop rule and a journal that shows when you play best.',
+      'Una lista antes de la cola, tu regla para parar y un diario que muestra cuándo juegas mejor.',
+      'Une checklist avant la file, votre règle d’arrêt et un journal qui montre quand vous jouez le mieux.',
+    ],
+    waitDays: WAIT_DAYS,
+    since: SINCE,
+    body: tiltBody,
+  },
   {
     slug: 'buks-space',
     icon: 'book',
@@ -43,7 +135,8 @@ export const BONUSES: Bonus[] = [
       'Más de 1.400 libros digitales para leer y escuchar, en un sitio en portugués. La activación pide una tarjeta; después de los 30 días cuesta R$ 7,90 (reales) al mes. Cancela antes y no pagas nada.',
       'Plus de 1 400 livres numériques à lire et à écouter, sur un site en portugais. L’activation demande une carte ; après les 30 jours, c’est 7,90 R$ (réals) par mois. Annulez avant et vous ne payez rien.',
     ],
-    waitDays: 7,
+    waitDays: WAIT_DAYS,
+    since: SINCE,
     url: 'https://buks.space/ativar/',
   },
 ];

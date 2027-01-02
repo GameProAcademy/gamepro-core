@@ -24,13 +24,14 @@ import {
   type BillingTemplate,
 } from './billing-templates.js';
 
+import { renderBonusEmail, type BonusTemplate } from './bonus-templates.js';
 import { isLobbyTemplate, renderLobbyEmail, type LobbyTemplate } from './lobby-templates.js';
 
 export type LinkTemplate = 'verify_email' | 'password_reset' | 'login_link' | 'account_invite';
 export type CodeTemplate = 'mfa_code';
 export type NoticeTemplate = 'password_changed' | 'mfa_enabled' | 'mfa_disabled';
 export type TemplateName =
-  LinkTemplate | CodeTemplate | NoticeTemplate | BillingTemplate | LobbyTemplate;
+  LinkTemplate | CodeTemplate | NoticeTemplate | BillingTemplate | LobbyTemplate | BonusTemplate;
 export type MfaPurpose = 'sign_in' | 'enable' | 'disable';
 
 export interface EmailVars {
@@ -50,6 +51,8 @@ export interface EmailVars {
   reference?: string;
   /** Descadastro dos convites. Sem ele, convite não é gerado. */
   unsubscribeUrl?: string;
+  /** Bônus que acabaram de abrir, já no idioma da pessoa. */
+  items?: { title: string; text: string }[];
 }
 
 export interface RenderedEmail {
@@ -729,6 +732,7 @@ function renderNotice(id: NoticeTemplate, locale: Locale, vars: EmailVars): Rend
 }
 
 export function renderEmail(name: TemplateName, locale: Locale, vars: EmailVars): RenderedEmail {
+  if (name === 'bonus_open') return renderBonusEmail(locale, vars);
   if (isLobbyTemplate(name)) return renderLobbyEmail(name, locale, vars);
   if (isBillingTemplate(name)) return renderBillingEmail(name, locale, vars);
   if (name === 'mfa_code') return renderCode(locale, vars);

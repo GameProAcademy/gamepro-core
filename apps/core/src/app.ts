@@ -19,6 +19,7 @@ import { localeForCountry, visitorCountry } from './i18n/geo-locale.js';
 import { readLocaleCookie, runWithRequest } from './lib/request-context.js';
 import { registerBillingRoutes } from './billing/routes.js';
 import { registerSubscriptionAccountRoutes } from './billing/account-routes.js';
+import { BONUS_JS } from './bonus/tools/client.js';
 import { registerBonusRoutes } from './bonus/routes.js';
 import { createPublicPlans } from './billing/public-plans.js';
 import { registerAdminRoutes } from './billing/admin-routes.js';
@@ -321,6 +322,13 @@ export async function buildApp(env: Env, db: Db, opts: BuildOptions = {}): Promi
       .header('cache-control', versioned(req) ? 'public, max-age=31536000, immutable' : 'no-cache')
       .header('x-content-type-options', 'nosniff')
       .send(ID_JS),
+  );
+  app.get('/assets/bonus.js', async (req, reply) =>
+    reply
+      .type('text/javascript; charset=utf-8')
+      .header('cache-control', versioned(req) ? 'public, max-age=31536000, immutable' : 'no-cache')
+      .header('x-content-type-options', 'nosniff')
+      .send(BONUS_JS),
   );
   // Entrar e gerir a conta não são páginas de busca, e cada visita de robô a elas grava no banco e o deixa ligado
   // por mais de 5 min. A página inicial e os planos continuam abertos.

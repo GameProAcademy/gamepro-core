@@ -2,6 +2,13 @@
 import { readFile } from 'node:fs/promises';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BONUSES, UI, type Bonus } from '../src/bonus/content.js';
+import { sendBonusNotices } from '../src/bonus/notify.js';
+import { CALLS_TEXTS } from '../src/bonus/tools/calls.js';
+import { BONUS_JS } from '../src/bonus/tools/client.js';
+import { CONFIG_TEXTS } from '../src/bonus/tools/config.js';
+import { PLAN_TEXTS } from '../src/bonus/tools/plan.js';
+import { TILT_TEXTS } from '../src/bonus/tools/tilt.js';
+import { nextDueAt } from '../src/jobs.js';
 import { resetPaymentModeCache } from '../src/billing/payment-mode.js';
 import { grantRole } from '../src/billing/rbac.js';
 import type { Params, StripeApi, StripeObject } from '../src/billing/stripe-api.js';
@@ -142,7 +149,14 @@ async function withSample(fn: () => Promise<void>) {
 }
 
 it('todo texto tem os 5 idiomas', () => {
-  for (const t of [...Object.values(UI), ...BONUSES.flatMap((b) => [b.title, b.short])]) {
+  for (const t of [
+    ...Object.values(UI),
+    ...BONUSES.flatMap((b) => [b.title, b.short]),
+    ...PLAN_TEXTS,
+    ...CONFIG_TEXTS,
+    ...CALLS_TEXTS,
+    ...TILT_TEXTS,
+  ]) {
     expect(t).toHaveLength(5);
     expect(t.every((x) => x.trim().length > 0)).toBe(true);
   }
@@ -255,6 +269,111 @@ describe('com o anual', () => {
 
   it('conta admin também abre', async () => {
     expect(await text(await login('boss'), '/account/bonus')).toContain('data-bonus="open"');
+  });
+});
+
+const TOOLS = ['plano-de-treino', 'kit-de-configuracao', 'calls-de-bolso', 'anti-tilt'];
+
+describe('ferramentas', () => {
+  it('abrem nos 5 idiomas, sem script nem estilo inline, com o JavaScript do próprio domínio', async () => {
+    const b = await login('boss');
+    for (const slug of TOOLS)
+      for (const l of LOCALES) {
+        const html = await text(b, `/account/bonus/${slug}?lang=${l}`);
+        expect(html).toContain('data-tool="');
+        expect(html).toMatch(/<script src="\/assets\/bonus\.js\?v=[0-9a-f]{12}" defer>/);
+        expect(html).not.toMatch(/ style="/);
+        const data = /data-t="([^"]*)"/.exec(html)?.[1] ?? '';
+        expect(() => {
+          JSON.parse(
+            data.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&'),
+          );
+        }).not.toThrow();
+      }
+    const js = await b.request('/assets/bonus.js');
+    expect(js.headers.get('content-type')).toContain('text/javascript');
+    expect(await js.text()).toBe(BONUS_JS);
+    expect(() => new Function(BONUS_JS)).not.toThrow();
+  });
+
+  it('mensal e quem ainda espera não abrem nenhuma', async () => {
+    const m = await login('monthly');
+    for (const slug of TOOLS)
+      expect(location(await m.request(`/account/bonus/${slug}`))).toContain('/account/bonus?');
+  });
+});
+
+describe('e-mail 1 dia depois que o bônus abre', () => {
+  const DAY = 86_400_000;
+  const SINCE = Date.parse('2027-01-02T09:00:00Z');
+  const mails = (k: string) =>
+    h.db.query<{ subject: string; text_body: string; locale: string }>(
+      `select subject, text_body, locale from email_outbox where user_id = $1 and template = 'bonus_open' order by created_at`,
+      [id(k)],
+    );
+  const ctx = () => ({
+    issuer: h.base,
+    mail: { transport: 'outbox' as const },
+    legacyCustomerEmails: false,
+  });
+  /** Primeiro pagamento, em milissegundos. */
+  const paidAt = (ms: number) =>
+    h.db.query(
+      `update billing_invoices set last_event_created = $1 where stripe_invoice_id = 'in_bnf1'`,
+      [Math.floor(ms / 1000)],
+    );
+
+  it('todo bônus diz desde quando existe', () => {
+    for (const b of BONUSES) expect(Date.parse(b.since ?? '')).toBe(SINCE);
+  });
+
+  it('o bônus abre no 7º dia, mas o aviso espera o 8º; mensal e admin não recebem', async () => {
+    ids.fresh = await seedUser(h, 'bn-fresh@example.com');
+    await subscribe('fresh', 'year');
+    await invoice('sub_bnfresh', 'f1', 19990, 0, 'subscription_cycle');
+    // Pago 10 dias depois da publicação: abre em 17, o aviso sai em 18.
+    const paid = SINCE + 10 * DAY;
+    await paidAt(paid);
+    await h.db.query(`update user_profiles set preferred_locale = 'fr' where user_id = $1`, [
+      id('fresh'),
+    ]);
+    await sendBonusNotices(h.db, ctx(), new Date(paid + 8 * DAY - 60_000));
+    for (const k of ['fresh', 'monthly', 'boss']) expect(await mails(k)).toHaveLength(0);
+    await sendBonusNotices(h.db, ctx(), new Date(paid + 8 * DAY + 1000));
+    for (const k of ['monthly', 'boss']) expect(await mails(k)).toHaveLength(0);
+    const [m, ...rest] = await mails('fresh');
+    expect(rest).toHaveLength(0);
+    expect(m?.locale).toBe('fr');
+    for (const b of BONUSES) expect(m?.text_body).toContain(b.title[4]);
+    expect(m?.text_body).toContain(`${h.base}/account/bonus?lang=fr`);
+    await sendBonusNotices(h.db, ctx(), new Date(paid + 9 * DAY));
+    expect(await mails('fresh')).toHaveLength(1);
+  });
+
+  it('quem já tinha passado do prazo é avisado 1 dia depois da publicação', async () => {
+    await h.db.query('delete from bonus_notices where user_id = $1', [id('fresh')]);
+    await paidAt(SINCE - 100 * DAY);
+    await sendBonusNotices(h.db, ctx(), new Date(SINCE + DAY - 60_000));
+    expect(await mails('fresh')).toHaveLength(1);
+    await sendBonusNotices(h.db, ctx(), new Date(SINCE + DAY + 1000));
+    expect(await mails('fresh')).toHaveLength(2);
+  });
+
+  it('bônus novo depois: avisa só dele, e o banco é acordado na hora certa', async () => {
+    const since = new Date(Date.now() - DAY / 2).toISOString();
+    BONUSES.push({ ...SAMPLE, since });
+    try {
+      const due = await nextDueAt(h.db, true);
+      expect(due?.getTime()).toBeGreaterThan(Date.now());
+      expect(due?.getTime()).toBeLessThanOrEqual(Date.parse(since) + DAY + 1000);
+      await sendBonusNotices(h.db, ctx(), new Date(Date.parse(since) + DAY + 1000));
+    } finally {
+      BONUSES.pop();
+    }
+    const all = await mails('fresh');
+    expect(all).toHaveLength(3);
+    expect(all[2]?.text_body).toContain('Bonus A');
+    expect(all[2]?.text_body).not.toContain('Buks');
   });
 });
 
