@@ -7,6 +7,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { accessEndedReason, paidAccessBlocked } from '../src/billing/access-gate.js';
+import { accessLabels } from '../src/billing/account-routes.js';
 import { effectiveEntitlements } from '../src/billing/entitlements.js';
 import { resetPaymentModeCache } from '../src/billing/payment-mode.js';
 import { grantRole } from '../src/billing/rbac.js';
@@ -157,6 +158,16 @@ describe('Portão de acesso pago no login', () => {
       email: 'gate-admin@example.com',
     });
     expect(code).toBeTruthy();
+  });
+
+  it('acessos liberados: sem o bônus da Academy e com o Lobby uma vez só', async () => {
+    const ents = await effectiveEntitlements(h.db, admin);
+    const labels = accessLabels('pt-BR', [...ents, { app: 'lobby', entitlement: 'all_access' }]);
+    expect(labels.sort()).toEqual([
+      'CS2 INSIGHTS · Acesso completo',
+      'GamePro Academy · Acesso completo',
+      'Lobby GamePro · Acesso completo',
+    ]);
   });
 
   it('produto fora do catálogo e modo gratuito não bloqueiam', async () => {

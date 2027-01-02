@@ -42,7 +42,25 @@ const APP_NAMES: Record<string, string> = {
   cs2pro: 'CS2 INSIGHTS',
   academy: 'GamePro Academy',
   community: 'Lobby GamePro',
+  lobby: 'Lobby GamePro',
 };
+
+/**
+ * Etiquetas de "Acessos liberados", uma por produto. `bonus_content` fica de fora: é só a chave interna que abre o menu
+ * Bônus do GamePro ID, não um acesso da Academy. `community` (catálogo do Passe) e `lobby` são o mesmo produto.
+ */
+export function accessLabels(
+  locale: Locale,
+  ents: readonly { app: string; entitlement: string }[],
+): string[] {
+  const labels = ents
+    .filter((e) => e.entitlement !== 'bonus_content')
+    .map((e) => {
+      const what = e.entitlement === 'all_access' ? bt(locale, 'entAll') : e.entitlement;
+      return `${APP_NAMES[e.app] ?? e.app} · ${what}`;
+    });
+  return [...new Set(labels)];
+}
 
 export async function sessionUser(
   provider: Provider,
@@ -340,15 +358,9 @@ ${cancel}</section>`;
       ? subs.map(card).join('\n')
       : `<p class="hint">${tr(locale, 'none')}</p>`;
 
-    const ents = await effectiveEntitlements(db, user.id);
-    const entLabel = (e: (typeof ents)[number]) => {
-      const app = APP_NAMES[e.app] ?? e.app;
-      if (e.entitlement === 'all_access') return `${app} · ${bt(locale, 'entAll')}`;
-      if (e.entitlement === 'bonus_content') return `${app} · ${bt(locale, 'entBonus')}`;
-      return `${app} · ${e.entitlement}`;
-    };
-    const entsHtml = ents.length
-      ? `<ul class="chips">${ents.map((e) => `<li class="chip">${escapeHtml(entLabel(e))}</li>`).join('')}</ul>`
+    const access = accessLabels(locale, await effectiveEntitlements(db, user.id));
+    const entsHtml = access.length
+      ? `<ul class="chips">${access.map((x) => `<li class="chip">${escapeHtml(x)}</li>`).join('')}</ul>`
       : `<p class="hint">${tr(locale, 'noAccess')}</p>`;
 
     const invoices = await db.query<{
