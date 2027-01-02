@@ -7,6 +7,7 @@ import { CALLS_TEXTS } from '../src/bonus/tools/calls.js';
 import { BONUS_JS } from '../src/bonus/tools/client.js';
 import { CONFIG_TEXTS } from '../src/bonus/tools/config.js';
 import { PLAN_TEXTS } from '../src/bonus/tools/plan.js';
+import { SHELL_TEXTS } from '../src/bonus/tools/shared.js';
 import { TILT_TEXTS } from '../src/bonus/tools/tilt.js';
 import { nextDueAt } from '../src/jobs.js';
 import { resetPaymentModeCache } from '../src/billing/payment-mode.js';
@@ -156,6 +157,7 @@ it('todo texto tem os 5 idiomas', () => {
     ...CONFIG_TEXTS,
     ...CALLS_TEXTS,
     ...TILT_TEXTS,
+    ...SHELL_TEXTS,
   ]) {
     expect(t).toHaveLength(5);
     expect(t.every((x) => x.trim().length > 0)).toBe(true);
@@ -282,6 +284,10 @@ describe('ferramentas', () => {
         const html = await text(b, `/account/bonus/${slug}?lang=${l}`);
         expect(html).toContain('data-tool="');
         expect(html).toMatch(/<script src="\/assets\/bonus\.js\?v=[0-9a-f]{12}" defer>/);
+        // Tela própria: nada do GamePro ID além do voltar para a lista.
+        expect(html).toMatch(/\/assets\/bonus\.css\?v=[0-9a-f]{12}"/);
+        expect(html).not.toMatch(/side-nav|nav-item|lang-select|\/assets\/(id|app)\.(css|js)/);
+        expect(html).toContain(`class="back" href="/account/bonus?lang=${l}"`);
         expect(html).not.toMatch(/ style="/);
         const data = /data-t="([^"]*)"/.exec(html)?.[1] ?? '';
         expect(() => {
@@ -290,6 +296,9 @@ describe('ferramentas', () => {
           );
         }).not.toThrow();
       }
+    expect((await b.request('/assets/bonus.css')).headers.get('content-type')).toContain(
+      'text/css',
+    );
     const js = await b.request('/assets/bonus.js');
     expect(js.headers.get('content-type')).toContain('text/javascript');
     expect(await js.text()).toBe(BONUS_JS);
