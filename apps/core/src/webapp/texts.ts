@@ -2,6 +2,9 @@ import type { Locale } from '../identity/users.js';
 
 /** Textos do App GamePro (convite, instalação e escolha de área) nos 5 idiomas. */
 const pt_BR = {
+  bonus: 'Plano de treino, configs, calls, anti-tilt e mais.',
+  needsYearly: 'Só no plano anual',
+  seeBonus: 'Ver os bônus',
   // Convite e menu (também usados pelo script comum, em todos os sites)
   menu: 'Instalar App',
   switchArea: 'Trocar de área',
@@ -63,6 +66,9 @@ export type AppText = keyof typeof pt_BR;
 
 const pt_PT: Record<AppText, string> = {
   ...pt_BR,
+  bonus: 'Plano de treino, configs, calls, anti-tilt e mais.',
+  needsYearly: 'Só no plano anual',
+  seeBonus: 'Ver os bónus',
   inviteTitle: 'Instala a App GamePro',
   inviteBody: 'Insights, Academy, Lobby e a tua conta numa só app, com um só início de sessão.',
   already: 'Já instalei',
@@ -103,6 +109,9 @@ const pt_PT: Record<AppText, string> = {
 };
 
 const en: Record<AppText, string> = {
+  bonus: 'Training plan, configs, callouts, anti-tilt and more.',
+  needsYearly: 'Yearly plan only',
+  seeBonus: 'See the bonuses',
   menu: 'Install App',
   switchArea: 'Switch area',
   inviteTitle: 'Install the GamePro App',
@@ -158,6 +167,9 @@ const en: Record<AppText, string> = {
 };
 
 const es: Record<AppText, string> = {
+  bonus: 'Plan de entrenamiento, configs, calls, anti-tilt y más.',
+  needsYearly: 'Solo en el plan anual',
+  seeBonus: 'Ver los bonos',
   menu: 'Instalar App',
   switchArea: 'Cambiar de área',
   inviteTitle: 'Instala la App GamePro',
@@ -213,6 +225,9 @@ const es: Record<AppText, string> = {
 };
 
 const fr: Record<AppText, string> = {
+  bonus: 'Plan d’entraînement, configs, calls, anti-tilt et plus.',
+  needsYearly: 'Formule annuelle uniquement',
+  seeBonus: 'Voir les bonus',
   menu: "Installer l'app",
   switchArea: "Changer d'espace",
   inviteTitle: "Installe l'app GamePro",

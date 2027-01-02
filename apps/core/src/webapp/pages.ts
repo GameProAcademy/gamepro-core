@@ -3,12 +3,12 @@ import { escapeHtml, languageSelector, pageDocument } from '../interaction/html.
 import { hexAvatar, icon } from '../ui/art.js';
 import { at, type AppText } from './texts.js';
 
-export type AreaKey = 'insights' | 'academy' | 'lobby' | 'account';
+export type AreaKey = 'insights' | 'academy' | 'lobby' | 'account' | 'bonus';
 
 export interface Area {
   key: AreaKey;
   name: string;
-  /** open = entra direto · pass = falta o Passe · inactive = a própria pessoa desligou */
+  /** open = entra direto · pass = falta o Passe (no bônus, o anual) · inactive = a própria pessoa desligou */
   state: 'open' | 'pass' | 'inactive';
   href: string;
 }
@@ -17,7 +17,7 @@ const tr = (l: Locale, k: AppText, v?: Record<string, string>) => escapeHtml(at(
 const stroke = (d: string) =>
   `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 
-/** Um desenho por área: mira com gráfico, capelo, balões de conversa e placa de identificação. */
+/** Um desenho por área: mira com gráfico, capelo, balões de conversa, placa de identificação e presente. */
 const ART: Record<AreaKey, string> = {
   insights: stroke(
     '<circle cx="24" cy="24" r="15"/><path d="M24 4v9M24 35v9M4 24h9M35 24h9"/><path d="M18 28v-4M24 28v-9M30 28v-6"/>',
@@ -30,6 +30,9 @@ const ART: Record<AreaKey, string> = {
   ),
   account: stroke(
     '<path d="M24 4 41 14v20L24 44 7 34V14z"/><circle cx="24" cy="20" r="5"/><path d="M15 33c1.5-5 5-7 9-7s7.5 2 9 7"/>',
+  ),
+  bonus: stroke(
+    '<path d="M8 23h32v19H8zM5 14h38v9H5zM24 14v28"/><path d="M24 14c-3-9-14-9-13-3 .5 3 6 3 13 3zM24 14c3-9 14-9 13-3-.5 3-6 3-13 3z"/>',
   ),
 };
 
@@ -53,11 +56,12 @@ export function hubPage(opts: {
   const card = (a: Area, i: number) => {
     const note =
       a.state === 'pass'
-        ? `<span class="area-note">${icon('lock')}${tr(l, 'needsPass')}</span>`
+        ? `<span class="area-note">${icon('lock')}${tr(l, a.key === 'bonus' ? 'needsYearly' : 'needsPass')}</span>`
         : a.state === 'inactive'
           ? `<span class="area-note">${icon('power')}${tr(l, 'inactive')}</span>`
           : '';
-    const cta = a.state === 'pass' ? 'seePlans' : a.state === 'inactive' ? 'reactivate' : 'enter';
+    const closed = a.key === 'bonus' ? 'seeBonus' : 'seePlans';
+    const cta = a.state === 'pass' ? closed : a.state === 'inactive' ? 'reactivate' : 'enter';
     return `<li class="area area-${a.key} area-i${i}"><a href="${escapeHtml(a.href)}" data-gp-area="${a.key}" data-area-state="${a.state}">
     <span class="area-art">${ART[a.key]}</span>
     <span class="area-copy"><strong>${escapeHtml(a.name)}</strong><span>${tr(l, a.key)}</span>${note}</span>

@@ -2,12 +2,28 @@
 import type { Locale } from '../../identity/users.js';
 import { escapeHtml as e } from '../../interaction/html.js';
 import { pick, type T5 } from '../t5.js';
-import { card, field, select, texts, tool } from './shared.js';
+import { ring, texts, tiles, tool } from './shared.js';
 
 /** Mapas do Premier (Season 5, desde 08/07/2026). Mudou o conjunto na Valve, muda aqui. */
 export const MAPS = ['Mirage', 'Dust II', 'Inferno', 'Nuke', 'Ancient', 'Anubis', 'Cache'];
 
 const UI = {
+  lead: [
+    'Três escolhas e os seus 30 dias ficam prontos.',
+    'Três escolhas e os seus 30 dias ficam prontos.',
+    'Three choices and your 30 days are ready.',
+    'Tres elecciones y tus 30 días quedan listos.',
+    'Trois choix et vos 30 jours sont prêts.',
+  ],
+  free: ['Livre', 'Livre', 'No timer', 'Libre', 'Libre'],
+  dayDone: [
+    'Dia {n} concluído',
+    'Dia {n} concluído',
+    'Day {n} done',
+    'Día {n} completado',
+    'Jour {n} terminé',
+  ],
+  blocks: ['Etapas de hoje', 'Etapas de hoje', 'Today’s steps', 'Etapas de hoy', 'Étapes du jour'],
   setup: [
     'Monte o seu plano',
     'Monte o seu plano',
@@ -95,13 +111,7 @@ const UI = {
   dec: ['Decisão', 'Decisão', 'Decisions', 'Decisiones', 'Décisions'],
   base: ['Ponto de partida', 'Ponto de partida', 'Baseline', 'Punto de partida', 'Point de départ'],
   end: ['Comparação final', 'Comparação final', 'Final check', 'Comparación final', 'Bilan final'],
-  balanced: [
-    'Equilibrado (um pouco de tudo)',
-    'Equilibrado (um pouco de tudo)',
-    'Balanced (a bit of everything)',
-    'Equilibrado (un poco de todo)',
-    'Équilibré (un peu de tout)',
-  ],
+  balanced: ['Equilibrado', 'Equilibrado', 'Balanced', 'Equilibrado', 'Équilibré'],
 } satisfies Record<string, T5>;
 
 const WARM: T5[] = [
@@ -288,15 +298,12 @@ export const PLAN_TEXTS: T5[] = [
 ];
 
 export function planBody(l: Locale): string {
-  const t = texts(UI, l);
+  const t = (x: T5) => e(pick(x, l));
+  const all = (xs: T5[]) => xs.map((x) => pick(x, l));
   const data = {
-    ui: t,
-    warm: WARM.map((x) => pick(x, l)),
-    drills: {
-      aim: DRILLS.aim.map((x) => pick(x, l)),
-      util: DRILLS.util.map((x) => pick(x, l)),
-      dec: DRILLS.dec.map((x) => pick(x, l)),
-    },
+    ui: texts(UI, l),
+    warm: all(WARM),
+    drills: { aim: all(DRILLS.aim), util: all(DRILLS.util), dec: all(DRILLS.dec) },
     fixed: texts(FIXED, l),
   };
   const link = (href: string, name: string) =>
@@ -305,35 +312,51 @@ export function planBody(l: Locale): string {
     'plan',
     data,
     l,
-    `${card(
-      pick(UI.setup, l),
-      `<form class="bt-form" data-setup><div class="bt-row">${field(
-        'bt-min',
-        pick(UI.time, l),
-        select(
-          'bt-min',
-          ['15', '30', '60'].map((m) => [m, `${m} min`]),
-          '30',
-        ),
-      )}${field(
-        'bt-focus',
-        pick(UI.focus, l),
-        select('bt-focus', [
-          ['all', pick(UI.balanced, l)],
-          ['aim', pick(UI.aim, l)],
-          ['util', pick(UI.util, l)],
-          ['dec', pick(UI.dec, l)],
-        ]),
-      )}${field(
-        'bt-map',
-        pick(UI.map, l),
-        select(
-          'bt-map',
-          MAPS.map((m) => [m, m]),
-        ),
-      )}</div><button class="btn" type="submit">${e(pick(UI.create, l))}</button></form>`,
-    )}
-<div data-plan hidden></div>
-<p class="hint">${e(pick(FIXED.maps, l))} ${link('https://steamcommunity.com/sharedfiles/filedetails/?id=3070715607', 'Yprac')} · ${link('https://steamcommunity.com/workshop/browse/?appid=730&amp;searchtext=aim+botz', 'Aim Botz')}</p>`,
+    `<form class="setup" data-setup>
+<div class="intro"><h2>${t(UI.setup)}</h2><p>${t(UI.lead)}</p></div>
+${tiles(
+  'min',
+  pick(UI.time, l),
+  ['15', '30', '60'].map((m) => ({ value: m, label: m, hint: 'min' })),
+  '30',
+  'big-num',
+)}
+${tiles(
+  'focus',
+  pick(UI.focus, l),
+  (
+    [
+      ['all', UI.balanced],
+      ['aim', UI.aim],
+      ['util', UI.util],
+      ['dec', UI.dec],
+    ] as const
+  ).map(([value, x]) => ({ value, label: pick(x, l) })),
+  'all',
+)}
+${tiles(
+  'map',
+  pick(UI.map, l),
+  MAPS.map((m) => ({ value: m, label: m })),
+  'Mirage',
+  'small',
+)}
+<button class="btn btn-lg" type="submit">${t(UI.create)}</button>
+</form>
+<div class="train" data-plan hidden>
+  <section class="stage">
+    <p class="stage-day"><strong data-day></strong><span data-tag></span></p>
+    ${ring('<span class="ring-big" data-clock role="timer"></span><span class="ring-sub" data-block-name></span>', 'ring-xl')}
+    <p class="stage-text" data-block-text></p>
+    <div class="row center"><button class="btn btn-lg" type="button" data-go></button><button class="btn ghost btn-lg" type="button" data-next>${t(UI.next)}</button></div>
+  </section>
+  <aside class="rail">
+    <section><h3>${t(UI.blocks)}</h3><ol class="steps" data-blocks></ol><button class="btn ghost wide" type="button" data-done></button></section>
+    <section><h3 data-progress></h3><div class="bar" data-bar><i></i></div><div class="days" data-days></div>
+    <p class="finished" data-finished hidden>${t(UI.finished)}</p>
+    <button class="link" type="button" data-again>${t(UI.restart)}</button></section>
+  </aside>
+</div>
+<p class="saved">${t(FIXED.maps)} ${link('https://steamcommunity.com/sharedfiles/filedetails/?id=3070715607', 'Yprac')} · ${link('https://steamcommunity.com/workshop/browse/?appid=730&amp;searchtext=aim+botz', 'Aim Botz')}</p>`,
   );
 }

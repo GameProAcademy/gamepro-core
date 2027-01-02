@@ -12,7 +12,12 @@ button.nav-item{width:100%;background:none;text-align:left;cursor:pointer}
 .areas{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
 .area{--c:oklch(0.9 0.19 131);animation:area-in .9s cubic-bezier(.16,1,.3,1) both}
 .area-academy{--c:oklch(0.83 0.14 92)}.area-lobby{--c:oklch(0.8 0.12 215)}.area-account{--c:oklch(0.76 0.13 300)}
-.area-i1{animation-delay:.1s}.area-i2{animation-delay:.2s}.area-i3{animation-delay:.3s}
+/* Bônus: faixa inteira embaixo das áreas */
+.area-bonus{--c:oklch(0.82 0.15 60);grid-column:1/-1}
+.area.area-bonus a{min-height:0;flex-direction:row;align-items:center;gap:22px;padding:18px 24px}
+.area-bonus .area-art{width:64px;height:64px;border-radius:18px;flex:none}.area-bonus .area-art svg{width:38px;height:38px}
+.area-bonus .area-copy{margin:0;flex:1;min-width:0;gap:3px}.area-bonus .area-copy>span{min-height:0}
+.area-i4{animation-delay:.4s}.area-i1{animation-delay:.1s}.area-i2{animation-delay:.2s}.area-i3{animation-delay:.3s}
 .area a{position:relative;isolation:isolate;overflow:hidden;height:100%;min-height:clamp(300px,44vh,390px);display:flex;flex-direction:column;justify-content:space-between;gap:18px;padding:26px 24px 24px;border-radius:20px;border:1px solid color-mix(in oklab,var(--c) 32%,transparent);background:radial-gradient(120% 70% at 50% 0%,color-mix(in oklab,var(--c) 17%,transparent),transparent 70%),var(--gradient-surface);color:var(--foreground);text-decoration:none;transition:transform .5s cubic-bezier(.16,1,.3,1),border-color .4s,box-shadow .5s}
 .area a::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(115deg,transparent 42%,color-mix(in oklab,var(--c) 14%,transparent) 50%,transparent 58%);transform:translateX(-100%)}
 .area a:hover,.area a:focus-visible{color:var(--foreground);transform:translateY(-6px);border-color:var(--c);box-shadow:0 26px 60px -30px var(--c)}
@@ -57,7 +62,7 @@ button.nav-item{width:100%;background:none;text-align:left;cursor:pointer}
 .area a{min-height:0;flex-direction:row;align-items:center;gap:16px;padding:16px}
 .area-art{width:64px;height:64px;border-radius:18px;flex:none}.area-art svg{width:38px;height:38px}
 .area-copy{margin:0;flex:1;min-width:0;gap:3px}.area-copy strong{font-size:20px}.area-copy>span{font-size:14px;min-height:0}
-.area-go{font-size:0;gap:0}.area-go svg{width:22px;height:22px}
+.area.area-bonus a{gap:16px;padding:16px}.area-go{font-size:0;gap:0}.area-go svg{width:22px;height:22px}
 .app-chip span{display:none}
 }
 @media (prefers-reduced-motion:reduce){.area{animation:none}.area a,.area a::after,.area-go svg{transition:none}}

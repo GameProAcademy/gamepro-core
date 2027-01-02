@@ -1,6 +1,5 @@
 import { FONT_FACES } from './fonts.js';
 import { SUBSCRIBE_CSS } from './subscribe-styles.js';
-import { BONUS_CSS } from '../bonus/tools/styles.js';
 import { WEBAPP_CSS } from '../webapp/styles.js';
 
 /**
@@ -627,9 +626,6 @@ a.bonus-card:hover,a.bonus-card:focus-visible{border-color:var(--primary);transf
 body.app .bonus-cta{border-color:oklch(0.9 0.19 131 / 45%)}
 .bonus-cta form{margin:0}
 .bonus-price{margin:0;font:700 26px/1.1 var(--font-display);color:var(--primary)}
-.bonus-back{align-self:flex-start;color:var(--muted-foreground);font-size:14px;text-decoration:none;padding:6px 0}
-.bonus-back:hover{color:var(--primary)}
-.bonus-body{display:flex;flex-direction:column;gap:18px}
 .bonus-soon{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:44px 24px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm)}
 .bonus-soon h2{margin:0;font:700 22px/1.2 var(--font-display)}
 .bonus-soon p{margin:0;max-width:52ch;color:var(--muted-foreground);line-height:1.5}
@@ -662,5 +658,4 @@ export const ID_CSS = [
   ADMIN_UI,
   SUBSCRIBE_CSS,
   WEBAPP_CSS,
-  BONUS_CSS,
 ].join('\n');
