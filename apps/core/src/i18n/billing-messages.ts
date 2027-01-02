@@ -30,7 +30,6 @@ const ptBR = {
   invVoid: 'Anulada',
   invUncollectible: 'Não cobrada',
   entAll: 'Acesso completo',
-  entBonus: 'Conteúdo bônus (plano anual)',
   helpTitle: 'Perguntas frequentes',
   helpCancel:
     'Posso cancelar quando quiser? Sim. O cancelamento vale para a próxima renovação e o acesso continua até o fim do período pago.',
@@ -116,7 +115,6 @@ const ptPT: BillingMessages = {
     'E se o pagamento falhar? Tem um período de tolerância com o acesso ativo e recebe avisos por e-mail. Basta atualizar o cartão.',
   helpSwitch:
     'Posso mudar para o anual? Sim, em “Trocar plano”. A Stripe mostra o valor exato antes de confirmar. O conteúdo bónus é exclusivo do anual.',
-  entBonus: 'Conteúdo bónus (plano anual)',
   nav: 'Subscrição',
   title: 'A minha subscrição',
   stTrial: 'Teste grátis',
@@ -181,7 +179,6 @@ const en: BillingMessages = {
   invVoid: 'Void',
   invUncollectible: 'Uncollectible',
   entAll: 'Full access',
-  entBonus: 'Bonus content (yearly plan)',
   helpTitle: 'FAQ',
   helpCancel:
     'Can I cancel anytime? Yes. Cancellation applies to the next renewal and access continues until the end of the paid period.',
@@ -274,7 +271,6 @@ const es: BillingMessages = {
   invVoid: 'Anulada',
   invUncollectible: 'Incobrable',
   entAll: 'Acceso completo',
-  entBonus: 'Contenido bonus (plan anual)',
   helpTitle: 'Preguntas frecuentes',
   helpCancel:
     '¿Puedo cancelar cuando quiera? Sí. La cancelación vale para la próxima renovación y el acceso sigue hasta el final del periodo pagado.',
@@ -367,7 +363,6 @@ const fr: BillingMessages = {
   invVoid: 'Annulée',
   invUncollectible: 'Irrécouvrable',
   entAll: 'Accès complet',
-  entBonus: 'Contenu bonus (formule annuelle)',
   helpTitle: 'Questions fréquentes',
   helpCancel:
     'Puis-je résilier à tout moment ? Oui. La résiliation s’applique au prochain renouvellement et l’accès continue jusqu’à la fin de la période payée.',

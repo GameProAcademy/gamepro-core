@@ -3,6 +3,12 @@
 > Toda sessão começa aqui, confere com o estado real do GitHub (o real prevalece) e atualiza este arquivo
 > ao fim de cada etapa relevante.
 
+## Acessos liberados sem o bônus da Academy (02/01/2027, pedido do dono)
+
+- `/account/subscription`: `accessLabels` mostra uma etiqueta por produto. Saiu "GamePro Academy · Conteúdo bônus" (os bônus vivem no
+  menu Bônus) e o Lobby não repete (`community` + `lobby`). O direito `academy:bonus_content` **continua** no banco: é a chave que
+  abre `/account/bonus`. Não apagar.
+
 ## Ferramentas nos bônus e aviso por e-mail (02/01/2027, pedido do dono)
 
 - Quatro bônus novos em `/account/bonus`, nos 5 idiomas, todos com `waitDays: 7`: `plano-de-treino`, `kit-de-configuracao`,
