@@ -23,9 +23,13 @@
 
 ## Item Bônus no GamePro ID (01/01/2027)
 
-- `/account/bonus` (`src/bonus/`): item no menu para todos. **A lista está vazia**: o dono ainda vai definir os bônus, e a página diz
-  "em breve". Cada item novo em `BONUSES` (`content.ts`, textos nos 5 idiomas) ganha card e página. Com `academy:bonus_content`
-  (anual vigente ou conta admin) o card abre; sem ele, aparece fechado, com o botão. O conteúdo só sai do servidor para quem tem direito.
+- `/account/bonus` (`src/bonus/`): item no menu para todos. Cada item de `BONUSES` (`content.ts`, textos nos 5 idiomas)
+  ganha card, com link externo (`url`) ou página própria (`body`). Com `academy:bonus_content` (anual vigente ou conta admin) o card
+  abre; sem ele, aparece fechado, com o botão. Link e conteúdo só saem do servidor para quem já pode abrir.
+- **1º bônus: 30 dias grátis no Buks Space** (dono, 02/01/2027; `https://buks.space/ativar/`). `waitDays: 7`: abre 7 dias depois do
+  primeiro pagamento confirmado (14 dias desde a assinatura, com os 7 grátis). Regra em `bonus/access.ts`: fatura de R$ 0,00 não conta;
+  importado vale pela data da importação; admin e liberação manual não esperam. No período grátis o card mostra a data prevista.
+  Cada abertura fica na auditoria (`account.bonus.open`).
 - **Mudar para o anual** (`billing/upgrade.ts`): portal da Stripe no fluxo `subscription_update_confirm`, com uma configuração só
   para isso por preço anual (`metadata.gamepro_upgrade_price`), criada na primeira vez. A configuração geral do portal Live continua
   sem troca de plano. O botão "Trocar plano" do mensal em Minha assinatura usa o mesmo caminho.

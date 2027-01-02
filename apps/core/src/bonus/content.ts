@@ -1,7 +1,7 @@
 /**
  * Bônus do plano anual (dono, 01/01/2027): a lista e os textos da página, nos 5 idiomas.
- * A lista começa vazia: o dono ainda vai definir os bônus. Para pôr um no ar, acrescente um item em `BONUSES`; o
- * card, a página dele e a trava do anual já funcionam.
+ * Para pôr um no ar, acrescente um item em `BONUSES`, com `url` (link externo) ou `body` (página própria); o card e a
+ * trava já funcionam.
  * Cada texto é uma tupla na ordem de `ORDER`: pt-BR, pt-PT, en, es, fr.
  */
 import type { Locale } from '../identity/users.js';
@@ -17,11 +17,36 @@ export interface Bonus {
   icon: Icon;
   title: T5;
   short: T5;
-  /** Conteúdo da página do bônus, em HTML já escapado. Só é gerado para quem tem o anual. */
-  body: (l: Locale) => string;
+  /** Dias de espera depois do primeiro pagamento confirmado (`access.ts`). Sem valor: abre com o anual. */
+  waitDays?: number;
+  /** Link externo do bônus. Só sai do servidor para quem já pode abrir. */
+  url?: string;
+  /** Conteúdo da página do bônus, em HTML já escapado. Só é gerado para quem já pode abrir. */
+  body?: (l: Locale) => string;
 }
 
-export const BONUSES: Bonus[] = [];
+export const BONUSES: Bonus[] = [
+  {
+    slug: 'buks-space',
+    icon: 'book',
+    title: [
+      '30 dias grátis no Buks Space',
+      '30 dias grátis no Buks Space',
+      '30 free days on Buks Space',
+      '30 días gratis en Buks Space',
+      '30 jours gratuits sur Buks Space',
+    ],
+    short: [
+      'Mais de 1.400 livros digitais para ler e ouvir. A ativação pede um cartão; depois dos 30 dias, custa R$ 7,90 por mês. Cancele antes e não paga nada.',
+      'Mais de 1.400 livros digitais para ler e ouvir. A ativação pede um cartão; depois dos 30 dias, custa R$ 7,90 (reais) por mês. Cancele antes e não paga nada.',
+      'Over 1,400 digital books to read and listen to, on a site in Portuguese. Activation asks for a card; after 30 days it costs R$ 7.90 (Brazilian reais) a month. Cancel before then and pay nothing.',
+      'Más de 1.400 libros digitales para leer y escuchar, en un sitio en portugués. La activación pide una tarjeta; después de los 30 días cuesta R$ 7,90 (reales) al mes. Cancela antes y no pagas nada.',
+      'Plus de 1 400 livres numériques à lire et à écouter, sur un site en portugais. L’activation demande une carte ; après les 30 jours, c’est 7,90 R$ (réals) par mois. Annulez avant et vous ne payez rien.',
+    ],
+    waitDays: 7,
+    url: 'https://buks.space/ativar/',
+  },
+];
 
 /** Textos da página. */
 export const UI = {
@@ -61,6 +86,29 @@ export const UI = {
     'Tu plan anual está activo. Todos los bonos están desbloqueados.',
     'Votre formule annuelle est active. Tous les bonus sont débloqués.',
   ],
+  waitLead: [
+    'Seu plano anual está ativo. Cada bônus abre na data que aparece no card.',
+    'O seu plano anual está ativo. Cada bónus abre na data que aparece no cartão.',
+    'Your yearly plan is active. Each bonus opens on the date shown on its card.',
+    'Tu plan anual está activo. Cada bono se abre en la fecha que aparece en su tarjeta.',
+    'Votre formule annuelle est active. Chaque bonus s’ouvre à la date indiquée sur sa carte.',
+  ],
+  soonBadge: ['Em breve', 'Em breve', 'Coming up', 'Pronto', 'Bientôt'],
+  opensOn: [
+    'Abre em {date}',
+    'Abre a {date}',
+    'Opens on {date}',
+    'Se abre el {date}',
+    'Ouverture le {date}',
+  ],
+  waitRule: [
+    'Abre {days} dias depois do primeiro pagamento confirmado.',
+    'Abre {days} dias depois do primeiro pagamento confirmado.',
+    'Opens {days} days after your first confirmed payment.',
+    'Se abre {days} días después del primer pago confirmado.',
+    'S’ouvre {days} jours après le premier paiement confirmé.',
+  ],
+  activate: ['Ativar', 'Ativar', 'Activate', 'Activar', 'Activer'],
   open: ['Abrir', 'Abrir', 'Open', 'Abrir', 'Ouvrir'],
   onlyYearly: [
     'Só no anual',

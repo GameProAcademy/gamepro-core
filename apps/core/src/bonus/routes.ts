@@ -11,8 +11,6 @@ import type Provider from 'oidc-provider';
 import { marketFor, send, sessionUser } from '../billing/account-routes.js';
 import { sellablePrices } from '../billing/catalog.js';
 import { trialDaysFor, type BillingRuntime } from '../billing/checkout.js';
-import { effectiveEntitlements } from '../billing/entitlements.js';
-import { getPaymentMode } from '../billing/payment-mode.js';
 import { createYearlyUpgrade, yearlyTarget } from '../billing/upgrade.js';
 import type { Db } from '../db/db.js';
 import { bt } from '../i18n/billing-messages.js';
@@ -23,17 +21,12 @@ import { audit } from '../lib/audit.js';
 import { sameOriginRequest } from '../lib/same-origin.js';
 import { formatMoney } from '../mail/billing-templates.js';
 import { icon } from '../ui/art.js';
+import { bonusAccess, bonusState, type BonusAccess } from './access.js';
 import { BONUSES, UI, pick, type T5 } from './content.js';
 
 const BASE = '/account/bonus';
-
-/** Bônus liberados: direito do anual vigente. Com o Pagamento Global desligado não há plano: libera todos. */
-export async function bonusUnlocked(db: Db, userId: string): Promise<boolean> {
-  if ((await getPaymentMode(db)) === 'free') return true;
-  return (await effectiveEntitlements(db, userId, 'academy')).some(
-    (x) => x.entitlement === 'bonus_content',
-  );
-}
+const day = (d: Date, l: Locale) =>
+  new Intl.DateTimeFormat(l, { dateStyle: 'long', timeZone: 'UTC' }).format(d);
 
 export function registerBonusRoutes(
   app: FastifyInstance,
@@ -91,23 +84,44 @@ export function registerBonusRoutes(
   async function listHtml(
     user: UserRecord,
     l: Locale,
-    unlocked: boolean,
+    access: BonusAccess,
     req: Parameters<typeof marketFor>[2],
     notice = '',
   ): Promise<string> {
     const t = (x: T5) => e(pick(x, l));
-    const cards = BONUSES.map((b) => {
-      const inner = `<span class="bonus-icon">${icon(unlocked ? b.icon : 'lock')}</span>
-  <span class="badge ${unlocked ? 'badge-ok' : 'badge-warn'}">${t(unlocked ? UI.unlocked : UI.onlyYearly)}</span>
+    const { unlocked } = access;
+    const states = BONUSES.map((b) => bonusState(b, access));
+    const cards = BONUSES.map((b, i) => {
+      const { state, at } = states[i] ?? { state: 'locked', at: null };
+      const [ic, tone, label] =
+        state === 'open'
+          ? ([b.icon, 'ok', UI.unlocked] as const)
+          : state === 'waiting'
+            ? (['clock', 'info', UI.soonBadge] as const)
+            : (['lock', 'warn', UI.onlyYearly] as const);
+      const rule = b.waitDays
+        ? `<span>${e(pick(UI.waitRule, l).replace('{days}', String(b.waitDays)))}</span>`
+        : '';
+      const when = at
+        ? `<strong>${e(pick(UI.opensOn, l).replace('{date}', day(at, l)))}</strong>`
+        : '';
+      const inner = `<span class="bonus-icon">${icon(ic)}</span>
+  <span class="badge badge-${tone}">${t(label)}</span>
   <h2>${t(b.title)}</h2><p>${t(b.short)}</p>`;
-      return unlocked
-        ? `<a class="bonus-card" href="${BASE}/${b.slug}${q(l)}">${inner}<span class="bonus-open">${t(UI.open)}${icon('arrow')}</span></a>`
-        : `<article class="bonus-card is-locked">${inner}</article>`;
+      if (state !== 'open')
+        return `<article class="bonus-card is-${state}">${inner}${when || rule ? `<div class="bonus-when">${when}${rule}</div>` : ''}</article>`;
+      const blank = b.url ? ' target="_blank" rel="noopener"' : '';
+      return `<a class="bonus-card" href="${BASE}/${b.slug}${q(l)}"${blank}>${inner}<span class="bonus-open">${t(b.url ? UI.activate : UI.open)}${icon('arrow')}</span></a>`;
     }).join('\n');
+    const lead = !unlocked
+      ? UI.lockedLead
+      : states.some((x) => x.state === 'waiting')
+        ? UI.waitLead
+        : UI.openLead;
     const body = BONUSES.length
       ? `<div class="bonus-grid">${cards}</div>`
       : `<section class="bonus-soon"><span class="bonus-icon">${icon('gift')}</span><h2>${t(UI.soonTitle)}</h2><p>${t(unlocked ? UI.soonOpen : UI.soonLocked)}</p></section>`;
-    return `${hudHead(`GamePro ID // ${pick(UI.nav, l)}`, pick(UI.nav, l), unlocked && !BONUSES.length ? undefined : t(unlocked ? UI.openLead : UI.lockedLead))}
+    return `${hudHead(`GamePro ID // ${pick(UI.nav, l)}`, pick(UI.nav, l), unlocked && !BONUSES.length ? undefined : t(lead))}
 ${notice}
 ${unlocked ? '' : await yearlyCta(user, l, req)}
 <div data-bonus="${unlocked ? 'open' : 'locked'}">${body}</div>`;
@@ -117,8 +131,8 @@ ${unlocked ? '' : await yearlyCta(user, l, req)}
     const s = await sessionUser(provider, db, req, reply);
     const l = pageLocale(req, s?.user.preferred_locale);
     if (!s) return reply.redirect(`/account/login${q(l)}`, 303);
-    const unlocked = await bonusUnlocked(db, s.user.id);
-    const waiting = (req.query as { upgraded?: unknown }).upgraded === '1' && !unlocked;
+    const access = await bonusAccess(db, s.user.id);
+    const waiting = (req.query as { upgraded?: unknown }).upgraded === '1' && !access.unlocked;
     return send(
       reply,
       200,
@@ -128,7 +142,7 @@ ${unlocked ? '' : await yearlyCta(user, l, req)}
         await listHtml(
           s.user,
           l,
-          unlocked,
+          access,
           req,
           waiting ? alertBox('info', pick(UI.waiting, l)) : '',
         ),
@@ -141,9 +155,19 @@ ${unlocked ? '' : await yearlyCta(user, l, req)}
     const l = pageLocale(req, s?.user.preferred_locale);
     if (!s) return reply.redirect(`/account/login${q(l)}`, 303);
     const { slug } = req.params as { slug: string };
-    // Endereço desconhecido ou pessoa sem o anual: volta para a lista, que explica.
+    // Endereço desconhecido, pessoa sem o anual ou bônus ainda em espera: volta para a lista, que explica.
     const b = BONUSES.find((x) => x.slug === slug);
-    if (!b || !(await bonusUnlocked(db, s.user.id))) return reply.redirect(`${BASE}${q(l)}`, 303);
+    if (!b || bonusState(b, await bonusAccess(db, s.user.id)).state !== 'open')
+      return reply.redirect(`${BASE}${q(l)}`, 303);
+    await audit(db, {
+      actorUserId: s.user.id,
+      actorType: 'user',
+      action: 'account.bonus.open',
+      outcome: 'success',
+      ip: req.ip,
+      metadata: { bonus: b.slug },
+    });
+    if (b.url) return reply.redirect(b.url, 303);
     const title = pick(b.title, l);
     return send(
       reply,
@@ -153,7 +177,7 @@ ${unlocked ? '' : await yearlyCta(user, l, req)}
         title,
         `<a class="bonus-back" href="${BASE}${q(l)}">← ${e(pick(UI.back, l))}</a>
 ${hudHead(`GamePro ID // ${pick(UI.nav, l)}`, title, e(pick(b.short, l)))}
-<div class="bonus-body">${b.body(l)}</div>`,
+<div class="bonus-body">${b.body?.(l) ?? ''}</div>`,
       ),
     );
   });
@@ -190,7 +214,7 @@ ${hudHead(`GamePro ID // ${pick(UI.nav, l)}`, title, e(pick(b.short, l)))}
           await listHtml(
             s.user,
             l,
-            await bonusUnlocked(db, s.user.id),
+            await bonusAccess(db, s.user.id),
             req,
             alertBox('error', pick(UI.failed, l)),
           ),
